@@ -2,9 +2,22 @@
 
 A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `vendor/`), for phone, tablet and desktop.
 
-- Drag to rotate, pinch / wheel to zoom.
-- Tap one mini cube, then another, to swap them. Tap the same spot again to reach cubes hidden behind.
-- Goal: every cube back at its home position (the solved cube is a smooth color gradient).
-- Hint highlights wrongly placed cubes; Undo; Reshuffle. Each level needs more swaps.
+**Play:** https://holgerbuick.github.io/3dgame/
 
-Run: `python3 -m http.server` and open http://localhost:8000
+## Install ("download") and share
+- **Android / Chrome / Edge:** tap **⬇ Install** at the top (or browser menu → *Install app*). The game then has its own icon and works offline.
+- **iPhone / iPad:** in Safari tap *Share* → *Add to Home Screen* (the **⬇ Install** button explains this).
+- **Share:** the **Share** button opens the phone's share menu with a link and a picture of the cube (on computers the link is copied).
+
+## Play
+- 1 finger: rotate · tap two cubes: swap them.
+- 2 fingers on cubes: slide = move what they span (one cube, a column, a plane, everything) · pinch = zoom · twist = roll.
+- 2 fingers beside the cube: pinch = spread the mini cubes · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together.
+- Undo takes back any action. Hint shows wrong pieces and, with a piece selected, where it belongs. The preview shows the finished picture.
+- Motifs: brain (Wikimedia Commons scan), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants.
+
+## Files
+- `index.html` – the whole game · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
+- `models/brain.bin` – reduced brain model · `tools/reduce_model.py` + `.github/workflows/reduce-model.yml` – reduce big STL models
+
+Run locally: `python3 -m http.server` and open http://localhost:8000

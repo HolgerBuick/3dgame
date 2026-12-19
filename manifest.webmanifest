@@ -1,0 +1,16 @@
+{
+  "name": "Cube Swap – 3D Puzzle",
+  "short_name": "Cube Swap",
+  "description": "A transparent 3×3×3 cube puzzle: swap the mini cubes until the picture is whole again.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f1a",
+  "theme_color": "#0b0f1a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

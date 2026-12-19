@@ -5,11 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f1a">
 <title>Cube Swap</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cube Swap">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   html,body{margin:0;height:100%;background:#0b0f1a;color:#e8ecf5;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   canvas{display:block;width:100%;height:100%;touch-action:none}
   #hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:flex;justify-content:space-between;pointer-events:none;font-size:15px}
+  #topbtns{display:flex;gap:6px;pointer-events:auto;align-items:center}
+  #topbtns button{min-height:36px;padding:5px 11px;font-size:13px;border-radius:12px}
+  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px);transform:translateX(-50%);background:#000c;padding:9px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
+  #ioshint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#10172bf2;border:1px solid #ffffff40;border-radius:16px;padding:18px 20px;text-align:center;line-height:1.6;font-size:15px;z-index:5}
+  #ioshint button{margin-top:10px;min-height:40px}
   #hud b{font-size:22px;font-variant-numeric:tabular-nums}
   #hud div{background:#ffffff12;padding:6px 12px;border-radius:12px;backdrop-filter:blur(6px)}
   #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
@@ -32,7 +44,11 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
+<div id="hud"><div>Level <b id="lvl">1</b></div>
+  <span id="topbtns"><button id="install" hidden>⬇ Install</button><button id="share">Share</button></span>
+  <div>Moves <b id="moves">0</b></div></div>
+<div id="toast"></div>
+<div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) · pinch = zoom · twist = roll<br>2 fingers beside: pinch = spread the cubes · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
@@ -48,6 +64,8 @@
     <option value="crystals">Crystals</option>
     <option value="bigcrystals">Large crystals</option>
     <option value="planet">Planet</option>
+    <option value="lego">Lego</option>
+    <option value="plants">Plants</option>
   </select>
   <button id="glassmode" class="on">Glass: color</button>
   <button id="prev" class="on">Preview</button>
@@ -174,7 +192,8 @@ let glassMode = 'color';
 let level = 1, moves = 0, history = [], selected = null, busy = false, solved = false, hintOn = false;
 const $ = id => document.getElementById(id);
 
-function isSolved(){ return state.every((ci,s)=>ci===s); }
+// empty pieces look the same, so swapping two of them still counts as solved
+function isSolved(){ return state.every((ci,s)=>ci===s || (!cubes[ci].userData.piece && !cubes[s].userData.piece)); }
 function seedShuffle(n){
   state = [...Array(27).keys()];
   let swaps = 0;
@@ -299,7 +318,9 @@ const pebbleMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xaaa
 const beadMat   = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:140, side:THREE.DoubleSide});
 const gemMat    = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:200, side:THREE.DoubleSide});
 const planetMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x335577, shininess:25, side:THREE.DoubleSide});
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet'];
+const legoMat   = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x666666, shininess:70, side:THREE.DoubleSide});
+const plantMat  = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x222222, shininess:20, side:THREE.DoubleSide});
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants'];
 let motifPref = 'mix', wantBrain = false, brainGeoms = null;
 
 // Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
@@ -426,6 +447,116 @@ function tplFrom(g){
 const sphereTpl = (w,h) => tplCache['s'+w+'x'+h] ||= tplFrom(new THREE.SphereGeometry(1,w,h));
 const octaTpl = () => tplCache.octa ||= tplFrom(new THREE.OctahedronGeometry(1,0));
 const icoTpl  = () => tplCache.ico  ||= tplFrom(new THREE.IcosahedronGeometry(1,0));
+const boxTpl  = () => tplCache.box  ||= tplFrom(new THREE.BoxGeometry(1,1,1));
+const cylTpl  = (seg, open) => tplCache['c'+seg+open] ||= tplFrom(new THREE.CylinderGeometry(1,1,1,seg,1,open));
+
+// Collects transformed template shapes into one mesh, then cuts it into the 27 cells.
+// taper [r0,r1] narrows a cylinder from bottom (r0) to top (r1).
+function meshBuilder(){
+  const P = [], N = [], C = [], F = [], v = new THREE.Vector3(), n = new THREE.Vector3();
+  return {
+    add(T, pos, q, s, col, taper){
+      const base = P.length/3;
+      for (let i=0;i<T.n;i++){
+        const ux = T.pos[i*3], uy = T.pos[i*3+1], uz = T.pos[i*3+2];
+        const f = taper ? taper[0] + (taper[1]-taper[0])*(uy+0.5) : 1;
+        v.set(ux*s[0]*f, uy*s[1], uz*s[2]*f).applyQuaternion(q).add(pos);
+        n.set(T.nor[i*3]/s[0], T.nor[i*3+1]/s[1], T.nor[i*3+2]/s[2]).applyQuaternion(q).normalize();
+        P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(col.r, col.g, col.b);
+      }
+      for (let t=0;t<T.idx.length;t++) F.push(T.idx[t] + base);
+    },
+    cut(){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F)); }
+  };
+}
+const rnd = (a,b) => a + Math.random()*(b-a);
+const QI = new THREE.Quaternion();
+const vivid = c => { const h = {}; c.getHSL(h); return new THREE.Color().setHSL(h.h, Math.min(1, h.s + 0.35), Math.min(.58, Math.max(.36, h.l))); };
+
+// Lego: layers of bricks (1x1 .. 2x4 studs) packed at random, staggered like a real build
+function generateLego(){
+  const colorAt = makePattern(), B = meshBuilder(), box = boxTpl(), cyl = cylTpl(12, false);
+  const NS = 8, u = 2*CR/NS, H = u*1.2, studH = u*0.18, g = u*0.03;
+  const L = Math.floor((2*CR - studH)/H), y0 = -CR + (2*CR - studH - L*H)/2;
+  const sizes = [[2,4],[2,3],[2,2],[1,4],[1,3],[1,2],[1,1]];
+  for (let l=0;l<L;l++){
+    const used = Array.from({length:NS}, () => new Array(NS).fill(false));
+    const cells = []; for (let i=0;i<NS;i++) for (let j=0;j<NS;j++) cells.push([i,j]);
+    cells.sort(() => Math.random()-.5);
+    for (const [i,j] of cells){
+      if (used[i][j]) continue;
+      const opts = sizes.slice(0, 6).sort(() => Math.random()-.5).concat([[1,1]]);
+      for (const [a,b] of opts){
+        const [w,d] = Math.random() < .5 ? [a,b] : [b,a];
+        if (i+w > NS || j+d > NS) continue;
+        let free = true; for (let x=i;x<i+w && free;x++) for (let z=j;z<j+d;z++) if (used[x][z]){ free = false; break; }
+        if (!free) continue;
+        for (let x=i;x<i+w;x++) for (let z=j;z<j+d;z++) used[x][z] = true;
+        const cen = new THREE.Vector3(-CR + (i+w/2)*u, y0 + l*H + H/2, -CR + (j+d/2)*u);
+        const col = vivid(colorAt(cen));
+        B.add(box, cen, QI, [w*u-g, H-g, d*u-g], col);
+        for (let x=0;x<w;x++) for (let z=0;z<d;z++)
+          B.add(cyl, new THREE.Vector3(-CR + (i+x+.5)*u, cen.y + H/2 - g/2 + studH/2, -CR + (j+z+.5)*u), QI, [u*0.3, studH, u*0.3], col);
+        break;
+      }
+    }
+  }
+  return [B.cut(), legoMat];
+}
+
+// Plants: a bed of soil with branching plants, leaves and flowers growing up to the top
+function generatePlants(){
+  const colorAt = makePattern(), B = meshBuilder();
+  const cyl = cylTpl(7, true), joint = sphereTpl(8, 6), small = sphereTpl(6, 4), box = boxTpl();
+  const UP = new THREE.Vector3(0,1,0), X = new THREE.Vector3(1,0,0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+  const soilH = 0.24, floor = -CR + soilH, top = CR - 0.07, side = CR - 0.05;
+  // soil: tiles, slightly tinted by the pattern so every bottom piece looks a bit different
+  const ST = 6, st = 2*CR/ST;
+  for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){
+    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+soilH/2, -CR+(j+.5)*st);
+    B.add(box, c, QI, [st, soilH*rnd(.85,1), st], new THREE.Color(.36,.24,.14).lerp(colorAt(c), .2).multiplyScalar(rnd(.8,1.1)));
+  }
+  const perp = d => { const v = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-1,1)); return v.sub(d.clone().multiplyScalar(v.dot(d))).normalize(); };
+  const clampP = p => { p.x = Math.max(-side, Math.min(side, p.x)); p.z = Math.max(-side, Math.min(side, p.z)); p.y = Math.max(floor, Math.min(top, p.y)); return p; };
+  function grow(p, dir, len, r, depth, stemCol, leafCol){
+    const end = clampP(p.clone().addScaledVector(dir, len));
+    const d = end.clone().sub(p), l = d.length();
+    if (l > 0.01){
+      q.setFromUnitVectors(UP, d.clone().normalize());
+      B.add(cyl, p.clone().add(end).multiplyScalar(.5), q, [1, l, 1], stemCol, [r, r*0.75]);
+      B.add(joint, end, QI, [r*.75, r*.75, r*.75], stemCol);
+    }
+    const dirN = l > 0.01 ? d.normalize() : dir;
+    if (depth < 4) for (let k=0;k<2;k++){                                   // leaves
+      const at = p.clone().lerp(end, rnd(.35,.9)), out = perp(dirN);
+      q.setFromUnitVectors(X, out); q2.setFromAxisAngle(out, rnd(0, Math.PI)); q.premultiply(q2);
+      B.add(small, at.addScaledVector(out, 0.09), q, [0.11, 0.018, 0.05], leafCol.clone().multiplyScalar(rnd(.8,1.15)));
+    }
+    if (depth === 0){                                                        // flower
+      const fc = vivid(colorAt(end)), e1 = perp(dirN), e2 = new THREE.Vector3().crossVectors(dirN, e1);
+      B.add(small, end, QI, [0.04, 0.04, 0.04], new THREE.Color(1, .85, .2));
+      for (let k=0;k<5;k++){
+        const a = k/5*Math.PI*2, rad = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
+        q.setFromUnitVectors(X, rad);
+        B.add(small, end.clone().addScaledVector(rad, 0.055), q, [0.05, 0.012, 0.03], fc);
+      }
+      return;
+    }
+    const kids = Math.random() < .35 ? 3 : 2;
+    for (let k=0;k<kids;k++){
+      const nd = dirN.clone().applyAxisAngle(perp(dirN), rnd(.3,.75)); nd.y += 0.55; nd.normalize();
+      grow(end, nd, len*rnd(.74,.86), r*0.72, depth-1, stemCol, leafCol);
+    }
+  }
+  const NP = 3, sp = 2*(CR-0.3)/(NP-1);
+  for (let i=0;i<NP;i++) for (let j=0;j<NP;j++){
+    const base = new THREE.Vector3(-(CR-0.3) + i*sp + rnd(-.15,.15), floor, -(CR-0.3) + j*sp + rnd(-.15,.15));
+    const tint = colorAt(base.clone().setY(0));
+    const stemCol = new THREE.Color(.35,.45,.18).lerp(tint, .15), leafCol = new THREE.Color(.2,.55,.18).lerp(tint, .3);
+    grow(base, new THREE.Vector3(rnd(-.15,.15), 1, rnd(-.15,.15)).normalize(), rnd(.8,.95), 0.055, 4, stemCol, leafCol);
+  }
+  return [B.cut(), plantMat];
+}
 
 // Fill the cube with a grid of jittered, randomly rotated blobs (pebbles, beads, crystals)
 const BLOB_CFG = {
@@ -512,7 +643,7 @@ function applyMotif(){
   const m = motifPref === 'mix' ? all[Math.random()*all.length|0] : motifPref;
   wantBrain = m === 'brain';
   if (m === 'brain' && brainGeoms) setPieces(brainGeoms, brainMat);
-  else { const [g, mat] = m === 'planet' ? generatePlanet() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
+  else { const [g, mat] = m === 'planet' ? generatePlanet() : m === 'lego' ? generateLego() : m === 'plants' ? generatePlants() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
   $('credit').style.opacity = (m === 'brain' && brainGeoms) ? .45 : 0;
   $('motif').value = motifPref;
 }
@@ -721,6 +852,36 @@ function tap(x, y){
   // always the front cube; tapping the selected cube again just deselects it
   select(hits[0].object.userData.slot);
 }
+
+/* ---------- install as an app, share ---------- */
+function toast(t){ const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.opacity = 0, 2200); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!standalone) $('install').hidden = false; });
+addEventListener('appinstalled', () => { $('install').hidden = true; toast('Installed – find Cube Swap on your home screen'); });
+if (isIOS && !standalone) $('install').hidden = false;       // iOS has no install prompt: show how to do it
+$('install').onclick = async () => {
+  if (installEvt){ installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('install').hidden = true; installEvt = null; }
+  else $('ioshint').hidden = false;
+};
+$('ioshintclose').onclick = () => { $('ioshint').hidden = true; };
+// picture of the cube right now (rendered on demand, so it works without keeping the drawing buffer)
+function snapshot(){ return new Promise(res => { renderer.setScissorTest(false); renderer.setViewport(0,0,innerWidth,innerHeight); renderer.render(scene, camera); canvas.toBlob(res, 'image/png'); }); }
+$('share').onclick = async () => {
+  const url = location.href.split('#')[0].split('?')[0];
+  const text = solved ? `I solved level ${level} of Cube Swap in ${moves} moves! Can you do it?` : 'Cube Swap – a 3D puzzle in the browser. Swap the mini cubes until the picture is whole again!';
+  const data = {title:'Cube Swap', text: text + ' ' + url, url};
+  try { const blob = await snapshot(); const file = new File([blob], 'cube-swap.png', {type:'image/png'});
+        if (navigator.canShare && navigator.canShare({files:[file]})) data.files = [file]; } catch {}
+  if (navigator.share){
+    try { await navigator.share(data); } catch (e){ if (e.name !== 'AbortError') { delete data.files; try { await navigator.share(data); } catch {} } }
+  } else {
+    try { await navigator.clipboard.writeText(url); toast('Link copied – paste it anywhere to share'); }
+    catch { prompt('Copy this link to share the game:', url); }
+  }
+};
 
 /* ---------- loop ---------- */
 function frame(){
