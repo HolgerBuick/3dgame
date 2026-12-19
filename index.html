@@ -34,7 +34,10 @@
   #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
   #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
   body.solved #next{display:block}
-  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glassmode, body.solved #motif, body.solved #prev{display:none}
+  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glassmode, body.solved #motif{display:none}
+  body.solved #pvbox{display:none}
+  #pvbox{position:fixed;right:8px;top:58px;z-index:3;box-sizing:border-box;border-radius:4px;touch-action:manipulation;cursor:pointer}
+  #pvbox.off{background:#8d97b02e;border:1px dashed #ffffff30}
   #bar{gap:6px}
   #bar button{padding:9px 11px;font-size:14px;min-height:44px}
   #bar select{font:inherit;font-size:14px;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:14px;padding:9px 10px;min-height:44px;backdrop-filter:blur(6px)}
@@ -71,6 +74,7 @@
   <div>Moves <b id="moves">0</b></div></div>
 <div id="toast"></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
+<div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
 <div id="gest"></div>
 <div class="finger" id="f0"></div><div class="finger" id="f1"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
@@ -97,7 +101,6 @@
     <option value="town">Town</option>
   </select>
   <button id="glassmode" class="on">Glass: color</button>
-  <button id="prev" class="on">Preview</button>
   <button id="next">Next level ▶</button>
 </div>
 
@@ -327,7 +330,7 @@ function undoAction(h){
   }
   else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
 }
-$('prev').onclick = e => { previewOn = !previewOn; e.currentTarget.classList.toggle('on', previewOn); };
+$('pvbox').onclick = () => { previewOn = !previewOn; $('pvbox').classList.toggle('off', !previewOn); };   // tap the preview to hide it; the grey area stays to bring it back
 $('undo').onclick = () => { tourEv('undo'); if (busy || solved || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
@@ -764,7 +767,7 @@ const visibleAt = (s, p) => { const c = pickCube(p[0], p[1]); return !!c && c.us
 function okScreen(p){                  // not under the HUD, the preview, the tour card or the edges
   const cardTop = $('tour').getBoundingClientRect().top || innerHeight - 200;
   if (p[1] < 75 || p[1] > cardTop - 12 || p[0] < 28 || p[0] > innerWidth - 28) return false;
-  if (previewOn){ const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34); if (p[0] > innerWidth - size - 20 && p[1] < 58 + size + 12) return false; }
+  { const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34); if (p[0] > innerWidth - size - 20 && p[1] < 58 + size + 12) return false; }
   return true;
 }
 function visibleSlots(){ const r = []; for (let s=0;s<27;s++){ const p = slotScreen(s); if (okScreen(p) && visibleAt(s, p)) r.push([s, p]); } return r; }
@@ -882,6 +885,7 @@ function frame(){
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.render(scene, camera);
+  { const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34), b = $('pvbox').style; b.width = b.height = size + 'px'; }   // the tap area always sits where the preview is
   if (previewOn && !solved && pRoot.children.length){
     const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34), x = innerWidth - size - 8, y = innerHeight - size - 58;
     pRoot.quaternion.copy(root.quaternion);
@@ -897,7 +901,7 @@ try {                                                     // coming back from an
   const r = JSON.parse(sessionStorage.getItem('cubeswap-resume') || 'null');
   sessionStorage.removeItem('cubeswap-resume');
   if (r){ level = r.level || 1; motifPref = r.motif || motifPref; setGlassMode(r.glass || 'color');
-          previewOn = r.preview !== false; $('prev').classList.toggle('on', previewOn); }
+          previewOn = r.preview !== false; $('pvbox').classList.toggle('off', !previewOn); }
 } catch {}
 newLevel();
 frame();

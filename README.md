@@ -14,7 +14,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - 1 finger: rotate · tap two cubes: swap them.
 - 2 fingers on cubes: slide = move what they span (one cube, a column, a plane, everything) · pinch = zoom · twist = roll.
 - 2 fingers beside the cube: pinch = spread the mini cubes · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together.
-- Undo takes back any action. Hint shows wrong pieces and, with a piece selected, where it belongs. The preview shows the finished picture.
+- Undo takes back any action. Hint shows wrong pieces and, with a piece selected, where it belongs. The preview (top right) shows the finished picture; tap it to hide it, tap the grey area to show it again.
 - Motifs: brain (Wikimedia Commons scan), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants, forest, fish, town.
 
 ## Files
