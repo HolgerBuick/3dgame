@@ -539,7 +539,11 @@ function endPointer(e){
     }
   }
   if (pointers.size < 2){ layerDrag = null; twoMode = null; gestureSnap = null; }
-  if (pointers.size === 1) downInfo = null;
+  if (pointers.size === 1){                 // one finger stays down: it carries on rotating right away (but is never a tap)
+    const rest = [...pointers.values()][0];
+    downInfo = {x:rest.x, y:rest.y, t:performance.now(), moved:true};
+    vel.x = vel.y = 0;
+  }
   if (pointers.size === 0 && downInfo){
     if (!downInfo.moved && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
     downInfo = null;
