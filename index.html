@@ -20,11 +20,12 @@
   #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
   #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
   body.solved #next{display:block}
-  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glass, body.solved #tint, body.solved #motif{display:none}
-  #bar button{padding:10px 14px}
+  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glass, body.solved #tint, body.solved #motif, body.solved #prev{display:none}
+  #bar{gap:6px}
+  #bar button{padding:9px 11px;font-size:14px;min-height:44px}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
   #credit a{color:inherit}
-  #help{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 62px);text-align:center;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
+  #help{position:fixed;left:8px;right:calc(34vmin + 16px);top:calc(env(safe-area-inset-top) + 62px);text-align:left;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
 </style>
 </head>
 <body>
@@ -40,6 +41,7 @@
   <button id="motif">Motif: Mix</button>
   <button id="glass" class="on">Glass</button>
   <button id="tint" class="on">Colors</button>
+  <button id="prev" class="on">Preview</button>
   <button id="next">Next level ▶</button>
 </div>
 
@@ -136,6 +138,15 @@ function layout(snap){
     u.mat.visible = a > 0.02;
     u.edges.visible = a > 0.02;
     u.edges.material.opacity = 0.9 * a;
+    // Hint on + a cube selected: the place where it belongs blinks
+    if (hintOn && selected !== null && !solved){
+      const target = cubes[state[selected]].userData.home;
+      if (s === target && target !== selected){
+        const pulse = 0.5 + 0.5*Math.sin(performance.now()*0.012);
+        u.mat.opacity = 0.25 + 0.5*pulse; u.mat.visible = true; u.edges.visible = true;
+        u.edges.material.opacity = 1; u.edges.material.color.set(pulse > 0.5 ? 0xffffff : 0xffd34d);
+      }
+    }
     if (u.anim) return;
     tmp.copy(slots[s]).multiplyScalar(V.k);
     tmp.add(SOFF[s]);
@@ -180,11 +191,11 @@ function refresh(){
     let op = hasBrain ? 0.2 : 0.42, glow = 0;
     c.userData.op = op;
     if (hintOn) { op = correct ? 0.08 : 0.6; }
-    if (sel) { op = 0.9; glow = 1; }
+    if (sel) { op = 0.45; glow = 1; }          // see-through, so the piece inside stays visible
     c.userData.op = op;
     const tc = tintOn ? baseColor : NEUTRAL;
     mat.color.copy(tc);
-    mat.emissive.copy(tc).multiplyScalar(sel ? 0.9 : 0);
+    mat.emissive.copy(tc).multiplyScalar(sel ? 0.5 : 0);
     edges.material.color.copy(tc).lerp(WHITE, sel ? 1 : 0.55);
     c.scale.setScalar(sel ? 1.12 : 1);
   });
@@ -248,6 +259,7 @@ function undoAction(h){
   }
   else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
 }
+$('prev').onclick = e => { previewOn = !previewOn; e.currentTarget.classList.toggle('on', previewOn); };
 $('undo').onclick = () => { if (busy || solved || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
@@ -328,11 +340,30 @@ function setPieces(geoms, mat){
     if (old){ c.remove(old); if (old.material !== brainMat) old.geometry.dispose(); c.userData.piece = null; }
     if (geoms[i]){ const m = new THREE.Mesh(geoms[i], mat); c.add(m); c.userData.piece = m; }
   });
+  buildPreview(geoms, mat);
   hasBrain = true;
 }
 
+/* ---------- preview: the finished motif, small in the corner ---------- */
+const pScene = new THREE.Scene();
+pScene.add(new THREE.AmbientLight(0xffffff, 0.9));
+const pdl = new THREE.DirectionalLight(0xffffff, 1.2); pdl.position.set(3,5,4); pScene.add(pdl);
+const pRoot = new THREE.Group(); pScene.add(pRoot);
+const pCam = new THREE.PerspectiveCamera(35, 1, 0.1, 100); pCam.position.set(0,0,10.5); pCam.lookAt(0,0,0);
+let previewOn = true;
+function buildPreview(geoms, mat){
+  pRoot.clear();
+  geoms.forEach((g, i) => {
+    const p = slots[i].clone().multiplyScalar(SIZE/SP);
+    if (g){ const m = new THREE.Mesh(g, mat); m.position.copy(p); pRoot.add(m); }
+    // coloured frame per cell = the glass colour of the piece that belongs here (matches the "Colors" hint)
+    const e = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({color:homeColor(i), transparent:true, opacity:.5}));
+    e.position.copy(p); e.scale.setScalar(0.98); e.userData.frame = true; pRoot.add(e);
+  });
+}
+
 /* ----- synthesized pebbles: nothing is stored, a new picture is generated every level ----- */
-function makePattern(){
+function basePattern(){
   const kind = ['rainbow','blobs','shells','stripes'][Math.random()*4|0], h0 = Math.random(), R = 1.8;
   const col = (h, sat, l) => new THREE.Color().setHSL(((h%1)+1)%1, sat, l);
   if (kind === 'rainbow'){
@@ -348,9 +379,24 @@ function makePattern(){
       return m.multiplyScalar(1/wsum); };
   }
   const bands = 5, pal = Array.from({length:bands}, (_,i) => col(h0 + i*0.19, .75, .5 + (i%2)*.08));
-  if (kind === 'shells') return p => pal[Math.min(bands-1, Math.floor(p.length()/(R*1.74)*bands))];
+  if (kind === 'shells'){ const c0 = new THREE.Vector3((Math.random()*2-1)*1.1,(Math.random()*2-1)*1.1,(Math.random()*2-1)*1.1);
+    return p => pal[Math.min(bands-1, Math.floor(p.distanceTo(c0)/(R*2.4)*bands))]; }
   const ax = Math.random()*3|0;
   return p => pal[Math.min(bands-1, Math.max(0, Math.floor((p.getComponent(ax)+R)/(2*R)*bands)))];
+}
+// Make every one of the 27 pieces look different: on top of the pattern, lightness changes along one random
+// direction, saturation along a second and hue along a third (all perpendicular), so no two cells share the same colours.
+function makePattern(){
+  const base = basePattern(), R = 1.8;
+  const u = new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize();
+  const v = new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).cross(u).normalize();
+  const w = new THREE.Vector3().crossVectors(u, v);           // third direction: hue shift
+  const hsl = {};
+  return p => {
+    const c = base(p).clone().getHSL(hsl);
+    const lu = p.dot(u)/R, sv = p.dot(v)/R, hw = p.dot(w)/R;  // each about -1 .. 1
+    return new THREE.Color().setHSL(((hsl.h + hw*0.08)%1+1)%1, Math.min(1, Math.max(.25, hsl.s + sv*0.3)), Math.min(.8, Math.max(.22, hsl.l + lu*0.22)));
+  };
 }
 
 const tplCache = {};
@@ -367,7 +413,7 @@ const icoTpl  = () => tplCache.ico  ||= tplFrom(new THREE.IcosahedronGeometry(1,
 // Fill the cube with a grid of jittered, randomly rotated blobs (pebbles, beads, crystals)
 const BLOB_CFG = {
   pebbles:  {NG:8, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
-  beads:    {NG:7, jit:0,   r:[.97,.97], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
+  beads:    {NG:7, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
   crystals: {NG:10, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
 };
 function generateBlobs(kind){
@@ -673,13 +719,24 @@ function frame(){
   root.quaternion.normalize();
   camera.position.set(0,0,dist);
   camera.lookAt(0,0,0);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.render(scene, camera);
+  if (previewOn && !solved && pRoot.children.length){
+    const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34), x = innerWidth - size - 8, y = innerHeight - size - 58;
+    pRoot.quaternion.copy(root.quaternion);
+    pRoot.children.forEach(o => { if (o.userData.frame) o.visible = tintOn; });
+    renderer.setScissorTest(true); renderer.setScissor(x, y, size, size); renderer.setViewport(x, y, size, size);
+    renderer.setClearColor(0x161d33); renderer.clear();
+    renderer.render(pScene, pCam);
+    renderer.setClearColor(0x0b0f1a); renderer.setScissorTest(false);
+  }
   requestAnimationFrame(frame);
 }
 newLevel();
 frame();
 // debug / test hook
-window.__game = {tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
