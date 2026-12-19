@@ -28,6 +28,11 @@
   #menu button.active{color:#ffb866}
   #menu button.active svg{stroke:#ffb866}
   #menu button:active{background:#ffffff22}
+  #lvlrow{display:flex;align-items:center;gap:8px;padding:2px 6px 2px 12px;min-height:44px;font-size:15px}
+  #lvlrow svg{width:20px;height:20px;stroke:#9fb6ff;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  #lvlrow span{flex:1}
+  #menu #lvlrow button{width:38px;min-height:38px;padding:0;justify-content:center;font-size:20px;border:1px solid #ffffff30;background:#ffffff10}
+  #lvlrow b{min-width:24px;text-align:center}
   #menu button svg{width:20px;height:20px;stroke:#9fb6ff;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   [hidden]{display:none !important}
   #update{background:#2fa86666;border-color:#2fa866;color:#fff;font-size:20px}
@@ -36,7 +41,6 @@
   #ioshint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#10172bf2;border:1px solid #ffffff40;border-radius:16px;padding:18px 20px;text-align:center;line-height:1.6;font-size:15px;z-index:5}
   #ioshint button{margin-top:10px;min-height:40px}
   #ioshint button,#tour button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:12px;padding:8px 14px}
-  #next{font:inherit;color:#fff;border-radius:14px;padding:12px 22px;min-height:48px}
   #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
   #bar button{pointer-events:auto}
   button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:14px;padding:12px 18px;min-height:48px;backdrop-filter:blur(6px)}
@@ -51,11 +55,6 @@
   @keyframes okhalo{0%{transform:scale(.7);opacity:.8}100%{transform:scale(3.6);opacity:0}}
   #tour .ic svg{width:30px;height:30px;stroke:#7ee0a8;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
-  #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
-  body.solved #next{display:block}
-  body.solved #tools > :not(#menubtn):not(#update){display:none}
-  body.solved #bar{padding-bottom:calc(env(safe-area-inset-bottom) + 78px)}
-  body.solved #pvbox{display:none}
   #pvbox{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:3;box-sizing:border-box;border-radius:4px;touch-action:manipulation;cursor:pointer}
   #pvbox.off{background:#8d97b02e;border:1px dashed #ffffff30}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
@@ -87,6 +86,8 @@
 <canvas id="c"></canvas>
 <span id="lvl" hidden>1</span><span id="moves" hidden>0</span>
 <div id="menu">
+  <div id="lvlrow"><svg viewBox="0 0 24 24"><path d="M4 20V14M10 20V9M16 20V5M22 20H2"/></svg><span>Level</span><button id="lvdn" aria-label="Easier">−</button><b id="lvtxt">1</b><button id="lvup" aria-label="Harder">+</button></div>
+  <button id="newpuz"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>New puzzle</button>
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
@@ -135,7 +136,6 @@
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
-  <button id="next">Next level ▶</button>
 </div>
 
 
@@ -224,7 +224,7 @@ function layout(snap){
     }
     LT.q.setFromAxisAngle(LT.axis, LT.angle);
   }
-  const base = ASSEMBLED, gT = (V.glass || hintOn || rotHintOn) && !solved ? 1 : 0;       // helpers need the glass      // packing together: cubes close up without any gap
+  const base = ASSEMBLED, gT = (V.glass || hintOn || rotHintOn) ? 1 : 0;       // helpers need the glass      // packing together: cubes close up without any gap
   let displaced = false;
   for (const o of SOFF){
     if (V.packing){ o.multiplyScalar(0.82); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
@@ -310,6 +310,7 @@ function commitTurn(slotsArr, axis, k){                  // new positions and or
   return perm;
 }
 function startTurn(slotsArr, axis, fromAngle, steps, record){
+  if (steps) clearSolved();
   if (!layerTurn) layerTurn = {slots:slotsArr, set:new Set(slotsArr), axis, q:new THREE.Quaternion(), angle:fromAngle};
   const lt = layerTurn; lt.from = fromAngle; lt.to = steps*Math.PI/2; lt.t0 = performance.now(); lt.dragging = false; lt.record = record; lt.steps = steps;
   lt.dur = Math.max(130, Math.min(280, Math.abs(lt.to - lt.from)*160)); busy = true;
@@ -347,7 +348,7 @@ function newLevel(restore){
   }
   rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
   moves = 0; history = []; selected = null; solved = false;
-  $('lvl').textContent = level; $('moves').textContent = 0;
+  $('lvl').textContent = level; $('lvtxt').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
   SOFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
@@ -366,7 +367,7 @@ function refresh(){
     const {mat, edges, home, slot, baseColor} = c.userData;
     const correct = home === slot;
     const sel = selected === slot, gr = grabSet !== null && grabSet.has(slot);
-    let op = hasBrain ? 0.2 : 0.42, glow = 0;
+    let op = hasBrain ? 0.1 : 0.21, glow = 0;
     c.userData.op = op;
     if (hintOn) { op = correct ? 0.08 : 0.6; }
     const rw = rotHintOn && tracksRot();
@@ -383,6 +384,7 @@ function refresh(){
 
 function swapSlots(a, b, record=true){
   if (busy) return;
+  clearSolved();
   busy = true;
   const ca = cubes[state[a]], cb = cubes[state[b]];
   ca.userData.anim = cb.userData.anim = true;
@@ -405,10 +407,17 @@ function swapSlots(a, b, record=true){
   })(t0);
 }
 
+let preGlass = null;
+function clearSolved(){                          // the player turns the puzzle again after solving it
+  if (!solved) return;
+  solved = false; document.body.classList.remove('solved'); $('msg').style.opacity = 0; spin = 0;
+  moves = 0; $('moves').textContent = 0;
+  if (preGlass) setGlassMode(preGlass); preGlass = null;
+}
 function checkWin(){
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
-  cubesPref = V.glass;                       // remember the player's choice for the next level
+  if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   V.spreadK = ASSEMBLED;
   document.body.classList.add('solved');
   $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div><small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`;
@@ -417,7 +426,7 @@ function checkWin(){
 }
 
 function select(slot){
-  if (busy || solved) return;
+  if (busy) return;
   if (selected === null){ selected = slot; refresh(); tourEv('select'); return; }
   if (selected === slot){ selected = null; refresh(); return; }
   const a = selected; selected = null; refresh();
@@ -432,7 +441,7 @@ function setGlassMode(m){
   const b = $('glassmode'); b.classList.toggle('on', m !== 'off'); b.title = m === 'off' ? 'Glass off' : 'Glass on';
   refresh();
 }
-$('glassmode').onclick = () => setGlassMode(GLASS_MODES[(GLASS_MODES.indexOf(glassMode)+1) % GLASS_MODES.length]);
+$('glassmode').onclick = () => { preGlass = null; setGlassMode(GLASS_MODES[(GLASS_MODES.indexOf(glassMode)+1) % GLASS_MODES.length]); };
 // ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
 function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
@@ -449,12 +458,12 @@ function undoAction(h){
   else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
 }
 $('pvbox').onclick = () => { previewOn = !previewOn; $('pvbox').classList.toggle('off', !previewOn); };   // tap the preview to hide it; the grey area stays to bring it back
-$('undo').onclick = () => { tourEv('undo'); if (busy || solved || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
+$('undo').onclick = () => { tourEv('undo'); if (busy || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
   const snap = viewSnapshot(), base = ASSEMBLED;
   const changed = snap.offs.some(o=>o.lengthSq() > 1e-4) || Math.abs(snap.spread-base) > 0.01 || snap.pos.lengthSq() > 1e-4;
-  if (changed && !solved) pushAction({type:'pack', offs:snap.offs, spread:snap.spread, pos:snap.pos});
+  if (changed) pushAction({type:'pack', offs:snap.offs, spread:snap.spread, pos:snap.pos});
   V.packing = true;
   tourEv('pack');
 }
@@ -470,8 +479,16 @@ function setMode(m, quiet){
 const setSuper = (on, quiet) => setMode(on ? 'heavy' : 'normal', quiet);
 $('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
 $('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
-$('motif').onchange = e => { if (solved) return; motifPref = e.target.value; e.target.blur(); newLevel(); };
-$('next').onclick = () => { if (updateReady) return applyUpdate(); level++; newLevel(); };
+$('motif').onchange = e => { motifPref = e.target.value; e.target.blur(); newLevel(); };
+const MAXLEVEL = 10;
+function setLevel(n){
+  n = Math.max(1, Math.min(MAXLEVEL, n)); if (n === level) return;
+  if (moves > 0 && !solved && !confirm('Start a new puzzle at level ' + n + '?')) return;
+  level = n; newLevel();
+}
+$('lvdn').onclick = e => { e.stopPropagation(); setLevel(level-1); };
+$('lvup').onclick = e => { e.stopPropagation(); setLevel(level+1); };
+$('newpuz').onclick = () => { if (moves > 0 && !solved && !confirm('Start a new puzzle?')) return; newLevel(); };
 
 
 
@@ -588,7 +605,7 @@ const ray = new THREE.Raycaster();
 canvas.addEventListener('pointerdown', e=>{
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
-  if (pointers.size === 1){ const pc = superMode && selected !== null && !busy && !solved ? pickCube(e.clientX, e.clientY) : null;
+  if (pointers.size === 1){ const pc = superMode && selected !== null && !busy ? pickCube(e.clientX, e.clientY) : null;
     rotDrag = pc && pc.userData.slot === selected ? {ci:state[selected], x:e.clientX, y:e.clientY, axis:null, angle:0, base:pc.userData.rot.clone()} : null; }
   rubDrag = null;
   if (pointers.size === 1 && rubikMode && !busy && !solved && !layerTurn){        // Rubik's Cube: a drag that starts on a cube turns a layer
@@ -608,7 +625,7 @@ canvas.addEventListener('pointerdown', e=>{
     layerDrag = rubikMode ? null : g.layer; onCubes = g.both;       // (no pulling out of layers in Rubik's Cube mode)
     twoTap = {t:performance.now(), simul:!!downInfo && performance.now()-downInfo.t < 260, sa:g.both && !rubikMode ? g.sa : null, sb:g.both && !rubikMode ? g.sb : null};
     twoMode = 'pending';                     // decided later, after clearly visible movement
-    if (layerDrag && !solved){ grabSet = new Set(layerDrag.slots); refresh(); }
+    if (layerDrag){ grabSet = new Set(layerDrag.slots); refresh(); }
     gestureSnap = viewSnapshot(); V.spreadStart = V.spreadK;
   }
   vel.x = vel.y = 0; spin = 0;
@@ -671,7 +688,8 @@ function finishRubDrag(){
 function finishRotDrag(){
   const d = rotDrag; rotDrag = null; if (!d || !d.axis) return;
   const u = cubes[d.ci].userData, steps = Math.round(d.angle/(Math.PI/2));
-  if (steps === 0){ u.rot.copy(d.base); return; }                                  // too short: back to where it was
+  if (steps === 0){ u.rot.copy(d.base); return; }
+  clearSolved();                                  // too short: back to where it was
   u.rot.copy(snapRot(new THREE.Quaternion().setFromAxisAngle(d.axis, d.sgn*steps*Math.PI/2).multiply(d.base)));   // clicks into the new position
   pushAction({type:'rot', ci:d.ci, from:d.base.clone()}); moves++; $('moves').textContent = moves;
   refresh(); checkWin(); tourEv('rotcube');
@@ -683,7 +701,7 @@ function endPointer(e){
   if (rubDrag && pointers.size === 0) finishRubDrag();
   if (pointers.size === 1 && twoMode === 'pending' && twoTap && twoTap.simul && twoTap.sa != null && performance.now()-twoTap.t < 450)
     tryMerge(twoTap.sa, twoTap.sb);                 // quick two-finger tap on two separated parts
-  if (pointers.size < 2 && gestureSnap && twoMode && !solved){
+  if (pointers.size < 2 && gestureSnap && twoMode){
     const g = gestureSnap;
     if (twoMode === 'layer' && layerDrag){
       if (SOFF[layerDrag.slots[0]].distanceTo(layerDrag.starts[0]) > 0.02){ pushAction({type:'layer', slots:layerDrag.slots, from:layerDrag.starts}); tourEv('layer'); }
@@ -779,7 +797,7 @@ function tryMerge(sa, sb){
   if (!fit){ V.shake = {slots:new Set([...A,...B]), t0:performance.now()}; return; }
   // the part that is farther away from the grid moves back to the other one
   const [keep, move, target] = da.length() <= db.length() ? [A, B, da] : [B, A, db];
-  if (!solved) pushAction({type:'layer', slots:move, from:move.map(s => SOFF[s].clone())});
+  pushAction({type:'layer', slots:move, from:move.map(s => SOFF[s].clone())});
   move.forEach(s => SOFF[s].copy(target));
   V.packing = false;
   tourEv('merge');
@@ -856,8 +874,8 @@ const gameInProgress = () => moves > 0 && !solved;
 function saveGame(){
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
-    localStorage.setItem('cubeswap-save', JSON.stringify(solved ? {...base, level: level+1} :
-      {...base, level, shown: shownMotif, seed: genSeed, state, moves, rots: cubes.map(c => c.userData.rot.toArray())}));
+    localStorage.setItem('cubeswap-save', JSON.stringify(
+      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, state, moves, rots: cubes.map(c => c.userData.rot.toArray())}));
   } catch {}
 }
 setInterval(saveGame, 2000);
@@ -866,7 +884,7 @@ addEventListener('pagehide', saveGame);
 function applyUpdate(){
   saveGame();
   // keep the player's progress and settings across the reload
-  try { sessionStorage.setItem('cubeswap-resume', JSON.stringify({level: solved ? level+1 : level, motif: motifPref, glass: glassMode, preview: previewOn, mode: curMode()})); } catch {}
+  try { sessionStorage.setItem('cubeswap-resume', JSON.stringify({level, motif: motifPref, glass: glassMode, preview: previewOn, mode: curMode()})); } catch {}
   location.reload();
 }
 async function checkForUpdate(){
@@ -967,7 +985,6 @@ function tourShow(){
   tour.settle = ['layer','merge','spread','pack'].includes(st.demo) ? (st.demo === 'spread' || st.demo === 'pack' ? 1.2 : 1) : 0;
 }
 function startTour(){
-  if (solved) return;
   tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => (!st.only || st.only === curMode()) && st.not !== curMode());
   tour.on = true; tour.i = 0; tourShow();
 }
@@ -1145,7 +1162,7 @@ function frame(){
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.render(scene, camera);
   { const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34), b = $('pvbox').style; b.width = b.height = size + 'px'; }   // the tap area always sits where the preview is
-  if (previewOn && !solved && pRoot.children.length){
+  if (previewOn && pRoot.children.length){
     const rc = $('pvbox').getBoundingClientRect(), size = Math.round(rc.width), x = Math.round(rc.left), y = Math.round(innerHeight - rc.bottom);
     pRoot.quaternion.copy(root.quaternion);
     pRoot.children.forEach(o => { if (o.userData.frame) o.visible = tintOn; });
@@ -1174,6 +1191,7 @@ if (savedGame){
   previewOn = savedGame.preview !== false; $('pvbox').classList.toggle('off', !previewOn);
 }
 newLevel(savedGame && savedGame.state ? savedGame : null);
+if (savedGame && savedGame.state && moves > 0 && isSolved()) checkWin();
 frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(startTour, 1200);
