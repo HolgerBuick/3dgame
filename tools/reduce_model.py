@@ -7,7 +7,7 @@ Output (little endian): uint32 nVerts, uint32 nTris, float32[nVerts*3], uint32[n
 The mesh is centered and scaled so its longest side is 1.0.
 Requires: pip install numpy fast-simplification
 """
-import sys, struct, numpy as np, fast_simplification
+import os, sys, struct, numpy as np, fast_simplification
 
 src, dst = sys.argv[1], sys.argv[2]
 target = int(sys.argv[3]) if len(sys.argv) > 3 else 60000
@@ -32,6 +32,7 @@ print(f'reduced to {len(f2)} triangles, {len(v2)} vertices')
 lo, hi = v2.min(0), v2.max(0)
 v2 = (v2 - (lo + hi) / 2) / (hi - lo).max()          # center, longest side = 1
 
+os.makedirs(os.path.dirname(dst) or '.', exist_ok=True)
 with open(dst, 'wb') as f:
     f.write(struct.pack('<II', len(v2), len(f2)))
     f.write(v2.astype('<f4').tobytes())
