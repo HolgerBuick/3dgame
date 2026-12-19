@@ -12,12 +12,14 @@
   #hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:flex;justify-content:space-between;pointer-events:none;font-size:15px}
   #hud b{font-size:22px;font-variant-numeric:tabular-nums}
   #hud div{background:#ffffff12;padding:6px 12px;border-radius:12px;backdrop-filter:blur(6px)}
-  #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:14px;padding:12px 18px;min-height:48px;backdrop-filter:blur(6px)}
   button:active{background:#ffffff40}
   button.on{background:#4f7cff;border-color:#4f7cff}
   #msg{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;font-size:34px;font-weight:700;text-shadow:0 2px 20px #000}
   #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
+  #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
+  #credit a{color:inherit}
   #help{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 62px);text-align:center;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
 </style>
 </head>
@@ -26,9 +28,11 @@
 <div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
 <div id="help">Drag to rotate · pinch to zoom · twist with 2 fingers to roll · tap two cubes to swap them</div>
 <div id="msg"></div>
+<div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
   <button id="hint">Hint</button>
   <button id="undo">Undo</button>
+  <button id="tint" class="on">Colors</button>
   <button id="reset">Reshuffle</button>
 </div>
 
@@ -64,7 +68,7 @@ addEventListener('resize', resize); resize();
 dist = camera.userMin;
 
 /* ---------- cubes ---------- */
-const SP = 1.25, SIZE = 0.8;
+const SP = 1.25, SIZE = 1.1;
 const geo = new THREE.BoxGeometry(SIZE, SIZE, SIZE);
 const edgeGeo = new THREE.EdgesGeometry(geo);
 const slots = [];          // 27 slot positions
@@ -93,6 +97,7 @@ function place(){ state.forEach((ci, s) => { cubes[ci].position.copy(slots[s]); 
 place();
 
 /* ---------- game logic ---------- */
+let tintOn = true, hasBrain = false;
 let level = 1, moves = 0, history = [], selected = null, busy = false, solved = false, hintOn = false;
 const $ = id => document.getElementById(id);
 
@@ -114,17 +119,20 @@ function newLevel(){
   $('msg').style.opacity = 0;
   place(); refresh();
 }
+const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1);
 function refresh(){
   cubes.forEach(c=>{
     const {mat, edges, home, slot, baseColor} = c.userData;
     const correct = home === slot;
     const sel = selected === slot;
-    let op = 0.42, glow = 0;
-    if (hintOn) { op = correct ? 0.12 : 0.75; }
+    let op = hasBrain ? 0.2 : 0.42, glow = 0;
+    if (hintOn) { op = correct ? 0.08 : 0.6; }
     if (sel) { op = 0.9; glow = 1; }
     mat.opacity = op;
-    mat.emissive.copy(baseColor).multiplyScalar(sel ? 0.9 : 0);
-    edges.material.color.copy(baseColor).lerp(new THREE.Color(1,1,1), sel ? 1 : 0.55);
+    const tc = tintOn ? baseColor : NEUTRAL;
+    mat.color.copy(tc);
+    mat.emissive.copy(tc).multiplyScalar(sel ? 0.9 : 0);
+    edges.material.color.copy(tc).lerp(WHITE, sel ? 1 : 0.55);
     c.scale.setScalar(sel ? 1.12 : 1);
   });
 }
@@ -170,8 +178,80 @@ function select(slot){
 }
 
 $('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('on', hintOn); refresh(); };
+$('tint').onclick = e => { tintOn = !tintOn; e.currentTarget.classList.toggle('on', tintOn); refresh(); };
 $('undo').onclick = () => { if (busy || solved || !history.length) return; const [a,b] = history.pop(); selected = null; refresh(); swapSlots(a,b,false); };
 $('reset').onclick = () => { if (!solved) newLevel(); };
+
+
+/* ---------- brain model: cut into 27 pieces, one per cube ---------- */
+// Orientation of the model inside the cube grid (adjust if the brain looks tilted)
+const BRAIN_ROT = new THREE.Euler(0, 0, 0);
+async function loadBrain(){
+  const buf = await (await fetch('models/brain.bin')).arrayBuffer();
+  const [nv, nf] = new Uint32Array(buf, 0, 2);
+  const P = new Float32Array(buf, 8, nv*3).slice();
+  const F = new Uint32Array(buf, 8 + nv*12, nf*3);
+  // rotate, then stretch each axis a little so the brain fills the 3x3x3 grid better
+  const rot = new THREE.Matrix4().makeRotationFromEuler(BRAIN_ROT), v = new THREE.Vector3();
+  const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
+  for (let i=0;i<nv;i++){ v.set(P[i*3],P[i*3+1],P[i*3+2]).applyMatrix4(rot); P.set([v.x,v.y,v.z], i*3);
+    for (let k=0;k<3;k++){ lo[k]=Math.min(lo[k],P[i*3+k]); hi[k]=Math.max(hi[k],P[i*3+k]); } }
+  const ext = [0,1,2].map(k=>hi[k]-lo[k]), st = ext.map(e=>Math.pow(1/e, 0.6));
+  const mx = Math.max(...ext.map((e,k)=>e*st[k])), fit = 3*SP*0.97/mx;
+  for (let i=0;i<nv;i++) for (let k=0;k<3;k++) P[i*3+k] = (P[i*3+k] - (lo[k]+hi[k])/2) * st[k] * fit;
+  // smooth vertex normals
+  const N = new Float32Array(nv*3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t=0;t<nf;t++){
+    const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
+    a.fromArray(P,i0*3); b.fromArray(P,i1*3); c.fromArray(P,i2*3);
+    c.sub(a); b.sub(a); c.crossVectors(b,c);
+    for (const i of [i0,i1,i2]){ N[i*3]+=c.x; N[i*3+1]+=c.y; N[i*3+2]+=c.z; }
+  }
+  for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
+
+  // clip every triangle against each cell box it touches (Sutherland-Hodgman), keep position+normal
+  const h = SIZE/2, out = Array.from({length:27}, ()=>[]);
+  const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
+    const res = [];
+    for (let i=0;i<poly.length;i++){
+      const p = poly[i], q = poly[(i+1)%poly.length];
+      const dp = sign*(p[axis]-limit), dq = sign*(q[axis]-limit);
+      if (dp <= 0) res.push(p);
+      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)){
+        const t = dp/(dp-dq); res.push(p.map((x,k)=>x+(q[k]-x)*t));
+      }
+    }
+    return res;
+  };
+  const cellRange = (mn, mxv) => { const r=[]; for (let ci=0;ci<3;ci++){ const cc=(ci-1)*SP; if (mxv>=cc-h && mn<=cc+h) r.push(ci); } return r; };
+  for (let t=0;t<nf;t++){
+    const vs = [0,1,2].map(j=>{ const i=F[t*3+j]; return [P[i*3],P[i*3+1],P[i*3+2],N[i*3],N[i*3+1],N[i*3+2]]; });
+    const rx = cellRange(Math.min(vs[0][0],vs[1][0],vs[2][0]), Math.max(vs[0][0],vs[1][0],vs[2][0]));
+    const ry = cellRange(Math.min(vs[0][1],vs[1][1],vs[2][1]), Math.max(vs[0][1],vs[1][1],vs[2][1]));
+    const rz = cellRange(Math.min(vs[0][2],vs[1][2],vs[2][2]), Math.max(vs[0][2],vs[1][2],vs[2][2]));
+    for (const cx of rx) for (const cy of ry) for (const cz of rz){
+      const cen = [(cx-1)*SP,(cy-1)*SP,(cz-1)*SP];
+      let poly = vs;
+      for (let ax=0; ax<3 && poly.length>=3; ax++){ poly = clip(poly, ax, 1, cen[ax]+h); if (poly.length>=3) poly = clip(poly, ax, -1, cen[ax]-h); }
+      if (poly.length < 3) continue;
+      const o = out[cx*9+cy*3+cz];
+      for (let k=1;k<poly.length-1;k++) for (const p of [poly[0],poly[k],poly[k+1]])
+        o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5]);
+    }
+  }
+  const bmat = new THREE.MeshPhongMaterial({color:0xe9a9ad, specular:0x555555, shininess:35, side:THREE.DoubleSide});
+  let pieces = 0;
+  out.forEach((arr, i) => {
+    if (arr.length < 18) return;
+    const g = new THREE.BufferGeometry(), n = arr.length/6, pos = new Float32Array(n*3), nor = new Float32Array(n*3);
+    for (let j=0;j<n;j++){ pos.set(arr.slice(j*6,j*6+3), j*3); nor.set(arr.slice(j*6+3,j*6+6), j*3); }
+    g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('normal', new THREE.BufferAttribute(nor,3));
+    cubes[i].add(new THREE.Mesh(g, bmat)); pieces++;
+  });
+  hasBrain = true; refresh();
+  console.log('brain pieces:', pieces);
+}
+loadBrain().catch(err => console.warn('Brain model not loaded, using plain cubes', err));
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
@@ -258,7 +338,7 @@ function frame(){
 newLevel();
 frame();
 // debug / test hook
-window.__game = {get state(){return state;}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
