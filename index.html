@@ -20,13 +20,9 @@
   #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
   #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
   body.solved #next{display:block}
-  body.solved #hint, body.solved #undo, body.solved #reset{display:none}
-  #panel{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 80px);max-width:420px;margin:0 auto;background:#10172bd0;border:1px solid #ffffff30;border-radius:16px;padding:12px 14px;display:none;font-size:14px;backdrop-filter:blur(8px)}
-  #panel.open{display:block}
-  #panel .row{display:flex;align-items:center;gap:8px;margin:7px 0;flex-wrap:wrap}
-  #panel label{min-width:62px;opacity:.8}
-  #panel input[type=range]{flex:1;min-width:120px;height:28px}
-  #panel button{min-height:40px;padding:6px 12px;border-radius:10px}
+  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glass, body.solved #tint{display:none}
+  #pack{display:none}
+  #bar button{padding:10px 14px}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
   #credit a{color:inherit}
   #help{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 62px);text-align:center;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
@@ -35,25 +31,19 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
-<div id="help">Drag to rotate · pinch to zoom · twist with 2 fingers to roll · tap two cubes to swap them</div>
+<div id="help">1 finger: rotate · tap two cubes: swap · 2 fingers on a layer: pull it out · 2 fingers beside the cube: zoom / roll</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
   <button id="hint">Hint</button>
   <button id="undo">Undo</button>
   <button id="reset">Reshuffle</button>
+  <button id="glass" class="on">Glass</button>
+  <button id="tint" class="on">Colors</button>
+  <button id="pack">Pack together</button>
   <button id="next">Next level ▶</button>
-  <button id="viewbtn">View</button>
 </div>
-<div id="panel">
-  <div class="row"><label>Cubes</label><button id="glass" class="on">Glass</button><button id="tint" class="on">Colors</button></div>
-  <div class="row"><label>Spread</label><input id="spread" type="range" min="0" max="100" value="0"></div>
-  <div class="row"><label>Layer</label>
-    <button class="ax" data-ax="0">X</button><button class="ax" data-ax="1">Y</button><button class="ax" data-ax="2">Z</button>
-    <button class="ly" data-ly="0">1</button><button class="ly" data-ly="1">2</button><button class="ly" data-ly="2">3</button></div>
-  <div class="row"><label>Pull out</label><input id="pull" type="range" min="0" max="100" value="0"></div>
-  <div class="row"><label></label><button id="solo">Only this layer</button></div>
-</div>
+
 
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module">
@@ -114,35 +104,38 @@ for (let i=0;i<27;i++){
 let state = [...Array(27).keys()];
 function place(){ state.forEach((ci, s) => { cubes[ci].userData.slot = s; }); layout(true); }
 
-/* view settings (all animated smoothly) */
+/* view settings */
 const ASSEMBLED = SIZE / SP * 0.997;            // spacing factor at which neighbouring pieces touch
-const V = { spread:0, axis:-1, layer:1, pull:0, solo:false, glass:true,
-            k:1, layerOff:0, glassA:1 };
+const V = { glass:true, k:1, glassA:1, packing:false };
 const AXDIR = [0,1,2].map(a => { const d = new THREE.Vector3(); d.setComponent(a,1); return d; });
 const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 : s%3;
-const inLayer = s => V.axis >= 0 && slotCoord(s, V.axis) === V.layer;
+// every one of the 9 layers (3 axes x 3 positions) can be pulled out freely; offset in cube space
+const OFF = Array.from({length:9}, () => new THREE.Vector3());
+const tmp = new THREE.Vector3();
 function layout(snap){
-  const kT = (solved ? ASSEMBLED : 1) + V.spread*0.9;
-  const lT = V.axis >= 0 ? V.pull * 2.4 * SP : 0;
-  const gT = V.glass && !solved ? 1 : 0;
-  if (snap){ V.k = kT; V.layerOff = lT; V.glassA = gT; }
-  else { V.k += (kT-V.k)*0.14; V.layerOff += (lT-V.layerOff)*0.14; V.glassA += (gT-V.glassA)*0.14; }
+  const kT = solved ? ASSEMBLED : 1, gT = V.glass && !solved ? 1 : 0;
+  if (snap){ V.k = kT; V.glassA = gT; }
+  else { V.k += (kT-V.k)*0.14; V.glassA += (gT-V.glassA)*0.14; }
+  let displaced = false;
+  for (const o of OFF){
+    if (V.packing){ o.multiplyScalar(0.82); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
+    if (o.lengthSq() > 1e-4) displaced = true;
+  }
+  if (!displaced) V.packing = false;
+  if (!solved || displaced) $('pack').style.display = displaced ? 'block' : '';
   cubes.forEach(c => {
     const u = c.userData, s = u.slot;
-    const hidden = V.solo && V.axis >= 0 && !inLayer(s);
-    u.hidden = hidden;
-    if (u.piece) u.piece.visible = !hidden;
     const sel = selected === s;
     const wrong = hintOn && s !== u.home;
-    let a = sel ? Math.max(V.glassA, 0.6) : wrong ? 1 : V.glassA;
-    if (hidden) a = 0;
+    const a = sel ? Math.max(V.glassA, 0.6) : wrong ? 1 : V.glassA;
     u.mat.opacity = u.op * a;
     u.mat.visible = a > 0.02;
     u.edges.visible = a > 0.02;
     u.edges.material.opacity = 0.9 * a;
     if (u.anim) return;
-    c.position.copy(slots[s]).multiplyScalar(V.k);
-    if (inLayer(s)) c.position.addScaledVector(AXDIR[V.axis], (V.layer === 0 ? -1 : 1) * V.layerOff);
+    tmp.copy(slots[s]).multiplyScalar(V.k);
+    for (let ax=0; ax<3; ax++) tmp.add(OFF[ax*3 + slotCoord(s,ax)]);
+    if (snap) c.position.copy(tmp); else c.position.lerp(tmp, 0.35);
   });
 }
 
@@ -168,6 +161,7 @@ function newLevel(){
   $('lvl').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
+  OFF.forEach(o => o.set(0,0,0));
   V.glass = cubesPref; $('glass').classList.toggle('on', V.glass);
   place(); refresh();
 }
@@ -237,20 +231,8 @@ $('tint').onclick = e => { tintOn = !tintOn; e.currentTarget.classList.toggle('o
 $('undo').onclick = () => { if (busy || solved || !history.length) return; const [a,b] = history.pop(); selected = null; refresh(); swapSlots(a,b,false); };
 $('reset').onclick = () => { if (!solved) newLevel(); };
 $('next').onclick = () => { level++; newLevel(); };
-$('viewbtn').onclick = e => { const o = $('panel').classList.toggle('open'); e.currentTarget.classList.toggle('on', o); };
 $('glass').onclick = e => { V.glass = !V.glass; cubesPref = V.glass; e.currentTarget.classList.toggle('on', V.glass); };
-$('spread').oninput = e => { V.spread = e.target.value/100; };
-$('pull').oninput = e => { V.pull = e.target.value/100; };
-$('solo').onclick = e => { V.solo = !V.solo; e.currentTarget.classList.toggle('on', V.solo); };
-document.querySelectorAll('.ax').forEach(b => b.onclick = () => {
-  const a = +b.dataset.ax; V.axis = V.axis === a ? -1 : a;
-  document.querySelectorAll('.ax').forEach(x => x.classList.toggle('on', +x.dataset.ax === V.axis));
-});
-document.querySelectorAll('.ly').forEach(b => b.onclick = () => {
-  V.layer = +b.dataset.ly;
-  document.querySelectorAll('.ly').forEach(x => x.classList.toggle('on', +x.dataset.ly === V.layer));
-});
-document.querySelector('.ly[data-ly="1"]').classList.add('on');
+$('pack').onclick = () => { V.packing = true; };
 
 
 /* ---------- brain model: cut into 27 pieces, one per cube ---------- */
@@ -325,7 +307,7 @@ loadBrain().catch(err => console.warn('Brain model not loaded, using plain cubes
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
+let layerDrag = null, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
 const ray = new THREE.Raycaster();
 let lastTap = {x:-99,y:-99,k:0};
 
@@ -333,7 +315,13 @@ canvas.addEventListener('pointerdown', e=>{
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false};
-  else { if (downInfo) downInfo.moved = true; const [a,b] = [...pointers.values()]; pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = Math.atan2(b.y-a.y, b.x-a.x); }
+  else if (pointers.size === 2){
+    if (downInfo) downInfo.moved = true;
+    const [a,b] = [...pointers.values()];
+    pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = Math.atan2(b.y-a.y, b.x-a.x);
+    layerDrag = grabLayer(a, b, pinchDist0);
+    if (layerDrag) V.packing = false;
+  }
   vel.x = vel.y = 0; spin = 0;
   $('help').style.opacity = 0;
 });
@@ -341,6 +329,18 @@ canvas.addEventListener('pointermove', e=>{
   const p = pointers.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2 && layerDrag){
+    const [a,b] = [...pointers.values()];
+    const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;   // world units per pixel
+    const mx = (a.x+b.x)/2 - layerDrag.mid.x, my = (a.y+b.y)/2 - layerDrag.mid.y;
+    const dz = (Math.hypot(a.x-b.x,a.y-b.y) - layerDrag.d0) * 0.5;                        // spread fingers = towards you
+    const w = new THREE.Vector3(mx*wpp, -my*wpp, dz*wpp);
+    w.applyQuaternion(root.quaternion.clone().invert());                                   // screen space -> cube space
+    const o = OFF[layerDrag.key];
+    o.copy(layerDrag.start).add(w);
+    if (o.length() > 7) o.setLength(7);
+    return;
+  }
   if (pointers.size === 2){
     const [a,b] = [...pointers.values()];
     dist = clampDist(pinchStart * pinchDist0 / Math.max(10, Math.hypot(a.x-b.x,a.y-b.y)));
@@ -365,6 +365,8 @@ canvas.addEventListener('pointermove', e=>{
 function endPointer(e){
   const had = pointers.delete(e.pointerId);
   if (!had) return;
+  if (pointers.size < 2) layerDrag = null;
+  if (pointers.size === 1) downInfo = null;
   if (pointers.size === 0 && downInfo){
     if (!downInfo.moved && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
     downInfo = null;
@@ -375,10 +377,33 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', e=>{ e.preventDefault(); dist = clampDist(dist * (1 + e.deltaY*0.001)); }, {passive:false});
 function clampDist(d){ return Math.min(camera.userMin*1.6, Math.max(camera.userMin*0.55, d)); }
 
+function pickCube(x, y){
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
+  const hits = ray.intersectObjects(cubes, false);
+  return hits.length ? hits[0].object : null;
+}
+// two fingers on cubes that share a layer -> grab that layer
+function grabLayer(a, b, d0){
+  const ca = pickCube(a.x, a.y), cb = pickCube(b.x, b.y);
+  if (!ca || !cb) return null;
+  const sa = ca.userData.slot, sb = cb.userData.slot;
+  let best = -1, bestScore = -1;
+  for (let ax=0; ax<3; ax++){
+    if (slotCoord(sa,ax) !== slotCoord(sb,ax)) continue;
+    // if several layers are shared (e.g. two cubes in one row) take the one facing the viewer
+    const score = Math.abs(AXDIR[ax].clone().applyQuaternion(root.quaternion).z);
+    if (score > bestScore){ bestScore = score; best = ax; }
+  }
+  if (best < 0) return null;
+  const key = best*3 + slotCoord(sa,best);
+  return { key, start: OFF[key].clone(), mid: {x:(a.x+b.x)/2, y:(a.y+b.y)/2}, d0 };
+}
+
 function tap(x, y){
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
-  const hits = ray.intersectObjects(cubes.filter(c=>!c.userData.hidden), false);
+  const hits = ray.intersectObjects(cubes, false);
   if (!hits.length){ selected = null; refresh(); return; }
   // distinct cubes along the ray, front to back
   const list = [...new Set(hits.map(h=>h.object))];
