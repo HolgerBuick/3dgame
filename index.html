@@ -48,7 +48,15 @@
   button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:14px;padding:12px 18px;min-height:48px;backdrop-filter:blur(6px)}
   button:active{background:#ffffff40}
   #msg{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 70px);text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;font-size:28px;font-weight:700;text-shadow:0 2px 20px #000}
-  #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
+  #msg .okring{width:72px;height:72px;display:block;margin:0 auto 12px}
+  #msg .okring circle{fill:none;stroke:#9fb6ff;stroke-width:1.6;stroke-dasharray:176;stroke-dashoffset:176;transform:rotate(-90deg);transform-origin:center;animation:okdraw .9s .1s ease forwards}
+  #msg .okring path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:50;stroke-dashoffset:50;animation:okdraw .5s .85s ease forwards}
+  #msg .halo{position:absolute;left:50%;top:36px;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;border:1px solid #9fb6ff99;opacity:0;animation:okhalo 2.2s .8s ease-out forwards}
+  #msg .t{font-size:20px;font-weight:600;letter-spacing:.32em;text-transform:uppercase;padding-left:.32em;color:#e8ecf5}
+  @keyframes okdraw{to{stroke-dashoffset:0}}
+  @keyframes okhalo{0%{transform:scale(.7);opacity:.8}100%{transform:scale(3.6);opacity:0}}
+  #tour .ic svg{width:30px;height:30px;stroke:#7ee0a8;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
   #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
   body.solved #next{display:block}
   body.solved #tools{display:none}
@@ -90,6 +98,7 @@
 <div id="menu">
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
+  <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
   <button id="tourbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>How to play</button>
   <button id="install" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>Install</button>
 </div>
@@ -204,7 +213,16 @@ const tmp = new THREE.Vector3();
 // how far a slot is currently pulled out of the grid (sum of the offsets of the 3 layers it sits in)
 const slotDisp = s => SOFF[s];
 function layout(snap){
-  const base = ASSEMBLED, gT = V.glass && !solved ? 1 : 0;      // packing together: cubes close up without any gap
+  const LT = layerTurn;
+  if (LT){
+    if (!LT.dragging){
+      const t = Math.min(1, (performance.now() - LT.t0) / LT.dur), c1 = 1.1, e = 1 + (c1+1)*Math.pow(t-1,3) + c1*Math.pow(t-1,2);   // settles with a little overshoot: it clicks in
+      LT.angle = LT.from + (LT.to - LT.from)*e;
+      if (t >= 1){ finishTurn(); return; }
+    }
+    LT.q.setFromAxisAngle(LT.axis, LT.angle);
+  }
+  const base = ASSEMBLED, gT = (V.glass || hintOn || rotHintOn) && !solved ? 1 : 0;       // helpers need the glass      // packing together: cubes close up without any gap
   let displaced = false;
   for (const o of SOFF){
     if (V.packing){ o.multiplyScalar(0.82); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
@@ -233,12 +251,16 @@ function layout(snap){
         u.edges.material.opacity = 1; u.edges.material.color.set(pulse > 0.5 ? 0xffffff : 0xffd34d);
       }
     }
-    if (u.piece){ if (!isSame(u.rotVis, u.rot)) u.rotVis.slerp(u.rot, 0.35); else u.rotVis.copy(u.rot); u.piece.quaternion.copy(u.rotVis); }
+    if (!isSame(u.rotVis, u.rot)) u.rotVis.slerp(u.rot, 0.35); else u.rotVis.copy(u.rot);
+    c.quaternion.copy(u.rotVis);                                   // the glass cube turns together with the piece inside
+    const inTurn = LT && LT.set.has(s);
+    if (inTurn) c.quaternion.premultiply(LT.q);
     if (u.anim) return;
     tmp.copy(slots[s]).multiplyScalar(V.k);
     tmp.add(SOFF[s]);
+    if (inTurn) tmp.applyQuaternion(LT.q);                        // a layer of the Rubik's Cube turning around the centre
     if (V.shake && V.shake.slots.has(s)){ const t = performance.now()-V.shake.t0; if (t < 450) tmp.x += Math.sin(t*0.045)*0.09*(1-t/450); else if (t > 600) V.shake = null; }
-    if (snap) c.position.copy(tmp); else c.position.lerp(tmp, 0.35);
+    if (snap || inTurn) c.position.copy(tmp); else c.position.lerp(tmp, 0.35);
   });
 }
 
@@ -251,7 +273,9 @@ const $ = id => document.getElementById(id);
 
 // empty pieces look the same, so swapping two of them still counts as solved
 // ---- Super Heavy mode: every piece can also be turned inside its own cube (24 possible orientations) ----
-let superMode = false, rotHintOn = false, rotDrag = null;
+let superMode = false, rubikMode = false, rotHintOn = false, rotDrag = null, rubDrag = null, layerTurn = null;
+const tracksRot = () => superMode || rubikMode;                      // modes in which the orientation of a piece matters
+const curMode = () => rubikMode ? 'rubik' : superMode ? 'heavy' : 'normal';
 const ROT24 = (() => {
   const gens = [new THREE.Vector3(1,0,0), new THREE.Vector3(0,1,0)].map(a => new THREE.Quaternion().setFromAxisAngle(a, Math.PI/2));
   const list = [new THREE.Quaternion()];
@@ -260,7 +284,7 @@ const ROT24 = (() => {
 })();
 const isId = q => Math.abs(q.w) > 0.9999, isSame = (a, b) => Math.abs(a.dot(b)) > 0.99999;
 const snapRot = q => ROT24.reduce((b, r) => Math.abs(r.dot(q)) > Math.abs(b.dot(q)) ? r : b, ROT24[0]).clone();
-const wrongRot = c => superMode && !!c.userData.piece && !isId(c.userData.rot);
+const wrongRot = c => tracksRot() && !!c.userData.piece && !isId(c.userData.rot);
 function isSolved(){ return state.every((ci,s)=>ci===s || (!cubes[ci].userData.piece && !cubes[s].userData.piece)) && !cubes.some(wrongRot); }
 function seedShuffle(n){
   state = [...Array(27).keys()];
@@ -271,15 +295,55 @@ function seedShuffle(n){
     [state[a], state[b]] = [state[b], state[a]]; swaps++;
   }
 }
+// ---- Rubik's Cube mode: only whole layers (9 cubes) turn, by quarter turns around the centre ----
+const idxOf = (x,y,z) => x*9 + y*3 + z;
+function turnPerm(slotsArr, axis, k){
+  const q = new THREE.Quaternion().setFromAxisAngle(axis, k*Math.PI/2), v = new THREE.Vector3();
+  return slotsArr.map(s => { v.set(slotCoord(s,0)-1, slotCoord(s,1)-1, slotCoord(s,2)-1).applyQuaternion(q); return idxOf(Math.round(v.x)+1, Math.round(v.y)+1, Math.round(v.z)+1); });
+}
+function commitTurn(slotsArr, axis, k){                  // new positions and orientations after k quarter turns
+  const q = new THREE.Quaternion().setFromAxisAngle(axis, k*Math.PI/2), perm = turnPerm(slotsArr, axis, k), old = state.slice();
+  slotsArr.forEach((sl, i) => { const ci = old[sl]; state[perm[i]] = ci; const u = cubes[ci].userData; u.rot.copy(snapRot(q.clone().multiply(u.rot))); u.rotVis.copy(u.rot); });
+  place();
+  return perm;
+}
+function startTurn(slotsArr, axis, fromAngle, steps, record){
+  if (!layerTurn) layerTurn = {slots:slotsArr, set:new Set(slotsArr), axis, q:new THREE.Quaternion(), angle:fromAngle};
+  const lt = layerTurn; lt.from = fromAngle; lt.to = steps*Math.PI/2; lt.t0 = performance.now(); lt.dragging = false; lt.record = record; lt.steps = steps;
+  lt.dur = Math.max(130, Math.min(280, Math.abs(lt.to - lt.from)*160)); busy = true;
+}
+function finishTurn(){
+  const lt = layerTurn; layerTurn = null; busy = false;
+  if (lt.steps){
+    const perm = commitTurn(lt.slots, lt.axis, lt.steps);
+    if (lt.record){ pushAction({type:'turn', slots:perm, axis:lt.axis.clone(), k:lt.steps}); moves++; $('moves').textContent = moves; }
+    refresh(); checkWin(); tourEv('turn');
+  } else refresh();
+}
+function rubikScramble(n){
+  state = [...Array(27).keys()];
+  cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); });
+  let lj = -1, ll = -1;
+  for (let i=0;i<n;i++){
+    let j, l; do { j = Math.random()*3|0; l = Math.random()*3|0; } while (j === lj && l === ll);
+    lj = j; ll = l;
+    commitTurn([...Array(27).keys()].filter(sl => slotCoord(sl, j) === l), AXDIR[j], [1,1,-1,2][Math.random()*4|0]);
+  }
+  if (isSolved()) rubikScramble(n + 1);
+}
 function newLevel(){
   applyMotif();
   const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
+  layerTurn = null; busy = false; rubDrag = null;
+  if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(Math.min(8 + level*2, 24)); }
+  else {
   // Super Heavy: some pieces start turned the wrong way (more of them in higher levels)
   const pTurn = Math.min(0.85, 0.35 + level*0.05);
   cubes.forEach(c => { const q = superMode && Math.random() < pTurn ? ROT24[1 + (Math.random()*23|0)] : ROT24[0]; c.userData.rot.copy(q); c.userData.rotVis.copy(q); });
   if (superMode && !cubes.some(wrongRot)){ const c = cubes.find(c => c.userData.piece); if (c){ c.userData.rot.copy(ROT24[1 + (Math.random()*23|0)]); c.userData.rotVis.copy(c.userData.rot); } }
-  rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
   seedShuffle(n);
+  }
+  rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
   moves = 0; history = []; selected = null; solved = false;
   $('lvl').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0;
@@ -298,7 +362,7 @@ function refresh(){
     let op = hasBrain ? 0.2 : 0.42, glow = 0;
     c.userData.op = op;
     if (hintOn) { op = correct ? 0.08 : 0.6; }
-    const rw = rotHintOn && superMode;
+    const rw = rotHintOn && tracksRot();
     if (rw) op = wrongRot(c) ? 0.6 : 0.08;
     if (sel) { op = 0.45; glow = 1; }          // see-through, so the piece inside stays visible
     c.userData.op = op;
@@ -340,7 +404,7 @@ function checkWin(){
   cubesPref = V.glass;                       // remember the player's choice for the next level
   V.spreadK = ASSEMBLED;
   document.body.classList.add('solved');
-  $('msg').innerHTML = `Solved! 🎉<small>${moves} moves</small>`;
+  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div><small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`;
   $('msg').style.opacity = 1;
   spin = 0.004; $('help').style.opacity = 0; refresh();
 }
@@ -368,6 +432,7 @@ function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), di
 function undoAction(h){
   V.packing = false;
   if (h.type === 'swap') swapSlots(h.a, h.b, false);
+  else if (h.type === 'turn'){ moves = Math.max(0, moves-1); $('moves').textContent = moves; startTurn(h.slots, h.axis, 0, -h.k, false); }
   else if (h.type === 'rot'){ cubes[h.ci].userData.rot.copy(h.from); moves = Math.max(0, moves-1); $('moves').textContent = moves; refresh(); }
   else if (h.type === 'layer') h.slots.forEach((sl,i) => SOFF[sl].copy(h.from[i]));
   else if (h.type === 'view'){
@@ -386,15 +451,18 @@ function packTogether(){
   V.packing = true;
   tourEv('pack');
 }
-function setSuper(on, quiet){
-  if (on === superMode) return;
-  if (!quiet && moves > 0 && !solved && !confirm(on ? 'Start a new level in Super Heavy mode?' : 'Leave Super Heavy mode and start a new level?')) return;
-  superMode = on; try { localStorage.setItem('cubeswap-heavy', on ? '1' : '0'); } catch {}
-  $('heavytxt').textContent = 'Super Heavy: ' + (on ? 'on' : 'off'); $('heavy').classList.toggle('active', on);
-  $('rothint').hidden = !on;
-  if (!quiet){ newLevel(); toast(on ? 'Super Heavy: tap a cube, then drag over it to turn it' : 'Super Heavy off'); }
+function setMode(m, quiet){
+  if (m === curMode()) return;
+  if (!quiet && moves > 0 && !solved && !confirm('Start a new level in this mode?')) return;
+  superMode = m === 'heavy'; rubikMode = m === 'rubik'; try { localStorage.setItem('cubeswap-mode', m); } catch {}
+  $('heavytxt').textContent = 'Super Heavy: ' + (superMode ? 'on' : 'off'); $('heavy').classList.toggle('active', superMode);
+  $('rubiktxt').textContent = "Rubik's Cube: " + (rubikMode ? 'on' : 'off'); $('rubik').classList.toggle('active', rubikMode);
+  $('rothint').hidden = m === 'normal';
+  if (!quiet){ newLevel(); toast(m === 'heavy' ? 'Super Heavy: tap a cube, then drag over it to turn it' : m === 'rubik' ? "Rubik's Cube: drag across the cubes to turn a layer" : 'Normal mode'); }
 }
-$('heavy').onclick = () => setSuper(!superMode);
+const setSuper = (on, quiet) => setMode(on ? 'heavy' : 'normal', quiet);
+$('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
+$('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
 $('motif').onchange = e => { if (solved) return; motifPref = e.target.value; e.target.blur(); newLevel(); };
 $('next').onclick = () => { if (updateReady) return applyUpdate(); level++; newLevel(); };
 
@@ -498,16 +566,23 @@ canvas.addEventListener('pointerdown', e=>{
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (pointers.size === 1){ const pc = superMode && selected !== null && !busy && !solved ? pickCube(e.clientX, e.clientY) : null;
     rotDrag = pc && pc.userData.slot === selected ? {ci:state[selected], x:e.clientX, y:e.clientY, axis:null, angle:0, base:pc.userData.rot.clone()} : null; }
+  rubDrag = null;
+  if (pointers.size === 1 && rubikMode && !busy && !solved && !layerTurn){        // Rubik's Cube: a drag that starts on a cube turns a layer
+    const h = pickHit(e.clientX, e.clientY);
+    if (h){ const r = root.worldToLocal(h.point.clone()), rel = r.clone().sub(h.object.position);
+      rubDrag = {x:e.clientX, y:e.clientY, slot:h.object.userData.slot, r, k:[0,1,2].reduce((b,i) => Math.abs(rel.getComponent(i)) > Math.abs(rel.getComponent(b)) ? i : b, 0), t:null, angle:0}; }
+  }
   if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false, stopOnly: Math.abs(vel.x)+Math.abs(vel.y) > 0.01};   // a tap on a spinning cube just stops it
   else if (pointers.size === 2){
     if (rotDrag){ const u = cubes[rotDrag.ci].userData; u.rot.copy(rotDrag.base); rotDrag = null; }     // a second finger cancels the turn
+    if (rubDrag){ if (layerTurn && layerTurn.dragging) layerTurn = null; rubDrag = null; }
     if (downInfo) downInfo.moved = true;
     const [a,b] = [...pointers.values()];
     pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = angle0 = Math.atan2(b.y-a.y, b.x-a.x);
     mid0 = {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; panMid = {x:mid0.x, y:mid0.y};
     const g = grabGroup(a, b);               // what do the two fingers span? (cube / column / plane / whole cube)
-    layerDrag = g.layer; onCubes = g.both;
-    twoTap = {t:performance.now(), simul:!!downInfo && performance.now()-downInfo.t < 260, sa:g.both ? g.sa : null, sb:g.both ? g.sb : null};
+    layerDrag = rubikMode ? null : g.layer; onCubes = g.both;       // (no pulling out of layers in Rubik's Cube mode)
+    twoTap = {t:performance.now(), simul:!!downInfo && performance.now()-downInfo.t < 260, sa:g.both && !rubikMode ? g.sa : null, sb:g.both && !rubikMode ? g.sb : null};
     twoMode = 'pending';                     // decided later, after clearly visible movement
     if (layerDrag && !solved){ grabSet = new Set(layerDrag.slots); refresh(); }
     gestureSnap = viewSnapshot(); V.spreadStart = V.spreadK;
@@ -522,6 +597,7 @@ canvas.addEventListener('pointermove', e=>{
   if (pointers.size === 2) return;     // handled in twoFingerStep() once per frame
   if (downInfo && !downInfo.moved && Math.hypot(e.clientX-downInfo.x, e.clientY-downInfo.y) > 8) downInfo.moved = true;
   if (rotDrag && pointers.size === 1){ if (downInfo && downInfo.moved) updateRotDrag(e.clientX, e.clientY); return; }
+  if (rubDrag && pointers.size === 1){ if (downInfo && downInfo.moved) updateRubDrag(e.clientX, e.clientY); return; }
   if (downInfo && downInfo.moved){
     // trackball-style rotation around screen axes
     const k = 0.006;
@@ -547,6 +623,27 @@ function updateRotDrag(x, y){
   const u = cubes[d.ci].userData;
   u.rot.copy(new THREE.Quaternion().setFromAxisAngle(d.axis, d.sgn*d.angle).multiply(d.base)); u.rotVis.copy(u.rot);   // follows the finger
 }
+function updateRubDrag(x, y){
+  const d = rubDrag, dx = x - d.x, dy = y - d.y;
+  if (!d.t){
+    if (Math.hypot(dx, dy) < 12) return;
+    // layer axes are the two cube axes lying in the touched face; pick the one whose turn moves the touched point along the drag
+    let best = null, bestDot = -Infinity;
+    for (const j of [0,1,2]) if (j !== d.k) for (const sg of [1,-1]){
+      const t = AXDIR[j].clone().multiplyScalar(sg), v = new THREE.Vector3().crossVectors(t, d.r).applyQuaternion(root.quaternion);
+      const dot = v.x*dx - v.y*dy; if (dot > bestDot){ bestDot = dot; best = {t, j, v}; }
+    }
+    d.t = best.t; d.dir = new THREE.Vector2(best.v.x, -best.v.y).normalize();
+    d.slots = [...Array(27).keys()].filter(sl => slotCoord(sl, best.j) === slotCoord(d.slot, best.j));
+    layerTurn = {slots:d.slots, set:new Set(d.slots), axis:d.t, q:new THREE.Quaternion(), angle:0, dragging:true};
+  }
+  d.angle = Math.max(-Math.PI, Math.min(Math.PI, (dx*d.dir.x + dy*d.dir.y) * 0.017));     // about 90 px per quarter turn
+  layerTurn.angle = d.angle;
+}
+function finishRubDrag(){
+  const d = rubDrag; rubDrag = null; if (!d || !d.t || !layerTurn) return;
+  startTurn(d.slots, d.t, d.angle, Math.round(d.angle/(Math.PI/2)), true);
+}
 function finishRotDrag(){
   const d = rotDrag; rotDrag = null; if (!d || !d.axis) return;
   const u = cubes[d.ci].userData, steps = Math.round(d.angle/(Math.PI/2));
@@ -559,6 +656,7 @@ function endPointer(e){
   const had = pointers.delete(e.pointerId);
   if (!had) return;
   if (rotDrag && pointers.size === 0) finishRotDrag();
+  if (rubDrag && pointers.size === 0) finishRubDrag();
   if (pointers.size === 1 && twoMode === 'pending' && twoTap && twoTap.simul && twoTap.sa != null && performance.now()-twoTap.t < 450)
     tryMerge(twoTap.sa, twoTap.sb);                 // quick two-finger tap on two separated parts
   if (pointers.size < 2 && gestureSnap && twoMode && !solved){
@@ -663,6 +761,12 @@ function tryMerge(sa, sb){
   tourEv('merge');
 }
 
+function pickHit(x, y){
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
+  const hits = ray.intersectObjects(cubes, false);
+  return hits.length ? hits[0] : null;
+}
 function pickCube(x, y){
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
@@ -699,6 +803,7 @@ function tap(x, y){
     else lastEmptyTap = {t:now, x, y};
     return;
   }
+  if (rubikMode) return;                                  // no swapping in Rubik's Cube mode
   // always the front cube; tapping the selected cube again just deselects it
   select(hits[0].object.userData.slot);
 }
@@ -725,7 +830,7 @@ async function runningPageHash(){
 const gameInProgress = () => moves > 0 && !solved;
 function applyUpdate(){
   // keep the player's progress and settings across the reload
-  try { sessionStorage.setItem('cubeswap-resume', JSON.stringify({level: solved ? level+1 : level, motif: motifPref, glass: glassMode, preview: previewOn, heavy: superMode})); } catch {}
+  try { sessionStorage.setItem('cubeswap-resume', JSON.stringify({level: solved ? level+1 : level, motif: motifPref, glass: glassMode, preview: previewOn, mode: curMode()})); } catch {}
   location.reload();
 }
 async function checkForUpdate(){
@@ -792,25 +897,28 @@ $('share').onclick = async () => {
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const TOUR_TOUCH = [
   {ic:'👆', t:'Turn the cube', x:'Drag with one finger.', ev:'rotate', demo:'rotate'},
-  {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap'},
+  {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Two fingers on the cube: pinch open or closed.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Pull cubes out', x:'Two fingers on a row of cubes, then slide. What they span moves: one cube, a row, a plane or everything.', ev:'layer', demo:'layer'},
-  {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge'},
+  {ic:'✥', t:'Pull cubes out', x:'Two fingers on a row of cubes, then slide. What they span moves: one cube, a row, a plane or everything.', ev:'layer', demo:'layer', not:'rubik'},
+  {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
   {ic:'⤢', t:'Spread out', x:'Two fingers beside the cube: pinch open to make gaps.', ev:'spread', demo:'spread'},
   {ic:'📦', t:'Pack together', x:'Double-tap beside the cube.', ev:'pack', demo:'pack'},
-  {ic:'🌀', t:'Turn a cube', x:'Super Heavy: tap a cube, then drag over it. It turns and clicks into place. The ⟳ button shows what is still turned wrong.', ev:'rotcube', demo:'rotcube', heavy:true},
+  {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.", ev:'turn', demo:'turnlayer', only:'rubik'},
+  {ic:'🌀', t:'Turn a cube', x:'Super Heavy: tap a cube, then drag over it. It turns and clicks into place. The ⟳ button shows what is still turned wrong.', ev:'rotcube', demo:'rotcube', only:'heavy'},
   {ic:'↩', t:'Undo', x:'Undo takes back any step – swaps and moves.', ev:'undo', demo:'undo'},
 ];
 const TOUR_MOUSE = [
   {ic:'🖱️', t:'Turn the cube', x:'Drag with the mouse.', ev:'rotate', demo:'rotate'},
-  {ic:'🔀', t:'Swap two cubes', x:'Click one cube, then another one.', x2:'Now click a second cube.', ev:'swap', demo:'swap'},
+  {ic:'🔀', t:'Swap two cubes', x:'Click one cube, then another one.', x2:'Now click a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Turn the mouse wheel.', ev:'zoom', demo:null},
   {ic:'⤢', t:'Spread out', x:'Hold Shift and turn the mouse wheel.', ev:'spread', demo:null},
   {ic:'📦', t:'Pack together', x:'Double-click beside the cube.', ev:'pack', demo:'pack'},
-  {ic:'🌀', t:'Turn a cube', x:'Super Heavy: click a cube, then drag over it.', ev:'rotcube', demo:'rotcube', heavy:true},
+  {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a layer.", ev:'turn', demo:'turnlayer', only:'rubik'},
+  {ic:'🌀', t:'Turn a cube', x:'Super Heavy: click a cube, then drag over it.', ev:'rotcube', demo:'rotcube', only:'heavy'},
   {ic:'↩', t:'Undo', x:'Undo takes back any step.', ev:'undo', demo:'undo'},
 ];
+const CHECK_SVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/></svg>';
 const tour = {on:false, steps:TOUCH ? TOUR_TOUCH : TOUR_MOUSE, i:0, acc:0, done:false, t0:0, plan:null};
 function tourShow(){
   const el = $('tour'), st = tour.steps[tour.i];
@@ -824,7 +932,7 @@ function tourShow(){
 }
 function startTour(){
   if (solved) return;
-  tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => !st.heavy || superMode);
+  tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => (!st.only || st.only === curMode()) && st.not !== curMode());
   tour.on = true; tour.i = 0; tourShow();
 }
 function endTour(){
@@ -837,8 +945,8 @@ function tourNext(){
   if (tour.i < tour.steps.length) return tourShow();
   // finished
   const el = $('tour'); el.classList.add('ok'); $('undo').classList.remove('pulse');
-  el.querySelector('.ic').textContent = '🎉'; el.querySelector('.tt').textContent = "You're ready!";
-  el.querySelector('.tx').textContent = 'Swap the cubes until the picture is whole again. Open ☰ → How to play to see this tour again.';
+  el.querySelector('.ic').innerHTML = CHECK_SVG; el.querySelector('.tt').textContent = "You're ready";
+  el.querySelector('.tx').textContent = 'Bring every piece back to its place. Open ☰ → How to play to see this tour again.';
   el.querySelector('.dots').innerHTML = tour.steps.map(() => '<i class="d"></i>').join('');
   $('tourskip').hidden = true; $('tourend').textContent = '▶ Play';
   tour.done = true; tour.plan = null; $('f0').style.opacity = $('f1').style.opacity = 0;
@@ -849,7 +957,7 @@ function tourEv(name, amount){
   if (name === 'select' && st.x2){ $('tour').querySelector('.tx').textContent = st.x2; return; }
   if (name !== st.ev) return;
   if (name === 'rotate'){ tour.acc += amount; if (tour.acc < 160) return; }
-  tour.done = true; $('tour').classList.add('ok'); $('tour').querySelector('.ic').textContent = '✅';
+  tour.done = true; $('tour').classList.add('ok'); $('tour').querySelector('.ic').innerHTML = CHECK_SVG;
   $('f0').style.opacity = $('f1').style.opacity = 0;
   setTimeout(() => { if (tour.on) tourNext(); }, 900);
 }
@@ -890,7 +998,7 @@ function freeArea(){                     // a spot beside the cube where two fin
 function tourPlan(kind){
   const c = cubeCenter();
   if (kind === 'rotate' || kind === 'zoom' || kind === 'roll') return {c};
-  if (kind === 'rotcube'){ const vis = visibleSlots().sort((a,b) => Math.hypot(a[1][0]-c[0], a[1][1]-c[1]) - Math.hypot(b[1][0]-c[0], b[1][1]-c[1])); return vis.length ? {a:vis[0][1]} : {c}; }
+  if (kind === 'rotcube' || kind === 'turnlayer'){ const vis = visibleSlots().sort((a,b) => Math.hypot(a[1][0]-c[0], a[1][1]-c[1]) - Math.hypot(b[1][0]-c[0], b[1][1]-c[1])); return vis.length ? {a:vis[0][1]} : {c}; }
   if (kind === 'swap'){
     const vis = visibleSlots(); if (vis.length < 2) return {c};
     let best = null, bd = 0;
@@ -959,6 +1067,7 @@ function tourFrame(now){
       break;
     case 'merge': if (pl.a && u > .2 && u < .55){ f0 = pl.a; f1 = pl.b; pr0 = pr1 = u > .3 && u < .42; } break;
     case 'spread': if (on){ const r = 22 + 60*m; f0 = pl.vert ? [pl.c[0], pl.c[1]-r] : [pl.c[0]-r, pl.c[1]]; f1 = pl.vert ? [pl.c[0], pl.c[1]+r] : [pl.c[0]+r, pl.c[1]]; pr0 = pr1 = true; } break;
+    case 'turnlayer': if (pl.a && u > .15 && u < .65){ f0 = [pl.a[0] + 100*ease((u-.15)/.5), pl.a[1]]; pr0 = true; } break;
     case 'rotcube':
       if (pl.a){ if (u > .08 && u < .3){ f0 = pl.a; pr0 = u > .14 && u < .24; } else if (u >= .34 && u < .74){ f0 = [pl.a[0] + 90*ease((u-.34)/.4), pl.a[1]]; pr0 = true; } }
       break;
@@ -1004,11 +1113,11 @@ function frame(){
   }
   requestAnimationFrame(frame);
 }
-try { setSuper(localStorage.getItem('cubeswap-heavy') === '1', true); } catch {}
+try { setMode(localStorage.getItem('cubeswap-mode') || (localStorage.getItem('cubeswap-heavy') === '1' ? 'heavy' : 'normal'), true); } catch {}
 try {                                                     // coming back from an update: same level and settings
   const r = JSON.parse(sessionStorage.getItem('cubeswap-resume') || 'null');
   sessionStorage.removeItem('cubeswap-resume');
-  if (r && typeof r.heavy === 'boolean') setSuper(r.heavy, true);
+  if (r && r.mode) setMode(r.mode, true);
   if (r){ level = r.level || 1; motifPref = r.motif || motifPref; setGlassMode(r.glass || 'clear');
           previewOn = r.preview !== false; $('pvbox').classList.toggle('off', !previewOn); }
 } catch {}
@@ -1017,7 +1126,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(startTour, 1200);
 // debug / test hook
-window.__game = {setSuper, get superMode(){return superMode}, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
