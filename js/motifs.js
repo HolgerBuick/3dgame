@@ -88,6 +88,8 @@ export function cutMesh(P, N, C, F, TG){
     const inset = 0.0005 + 0.0005*(7 - grp % 8);          // lids of different bodies never share one plane (later body in front)
     const a = (ax+1)%3, b = (ax+2)%3, uniq = [];
     for (const p of pts) if (!uniq.some(q => Math.abs(q[a]-p[a]) < 1e-4 && Math.abs(q[b]-p[b]) < 1e-4)) uniq.push(p);
+    const ci = [Math.floor(cell/9), Math.floor(cell/3)%3, cell%3][ax];
+    if ((ci === 0 && sg < 0) || (ci === 2 && sg > 0)) continue;       // outer wall of the whole cube: nothing is cut there
     if (uniq.length < 3) continue;
     uniq.sort((p,q) => p[a]-q[a] || p[b]-q[b]);
     const cr = (o,p,q) => (p[a]-o[a])*(q[b]-o[b]) - (p[b]-o[b])*(q[a]-o[a]);
