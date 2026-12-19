@@ -112,11 +112,12 @@
       <option value="forest">🌲 Forest</option>
       <option value="fish">🐟 Fish</option>
       <option value="town">🏙️ Town</option>
-      <option value="menger">🧽 Menger sponge</option>
-      <option value="sierpinski">🔺 Sierpinski pyramid</option>
       <option value="hilbert">🐍 Hilbert curve</option>
       <option value="knot">➰ Knot</option>
       <option value="pipes">🚰 Pipes</option>
+      <option value="coral">🪸 Coral reef</option>
+      <option value="lattice">⚛️ Diamond lattice</option>
+      <option value="skull">💀 Skull</option>
     </select></div>
   <button id="update" class="ibtn" aria-label="Update" hidden>⟳</button>
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -141,7 +142,7 @@
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
 import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
-import { generateMenger, generateSierpinski, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
+import { generateCoral, generateLattice, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
@@ -473,10 +474,17 @@ $('next').onclick = () => { if (updateReady) return applyUpdate(); level++; newL
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','menger','sierpinski','hilbert','knot','pipes'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', menger:'Menger sponge', sierpinski:'Sierpinski pyramid', hilbert:'Hilbert curve', knot:'Knot', pipes:'Pipes'};
-const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, menger:generateMenger, sierpinski:generateSierpinski, hilbert:generateHilbert, knot:generateKnot, pipes:generatePipes};
-let motifPref = 'mix', wantBrain = false, brainGeoms = null;
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','lattice','skull'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', knot:'Knot', pipes:'Pipes'};
+const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, lattice:generateLattice, knot:generateKnot, pipes:generatePipes};
+let motifPref = 'mix', wantScan = null; const scanGeoms = {};
+// scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
+const SCANS = {
+  brain: {file:'models/brain.bin', color:[0.914,0.663,0.678], mat:() => brainMat, rot:[0,0,0],
+          credit:'Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)'},
+  skull: {file:'models/skull.bin', color:[0.93,0.89,0.79], mat:() => brainMat, rot:[-Math.PI/2,0,0],
+          credit:'Skull model: DrCoretti, <a href="https://commons.wikimedia.org/wiki/File:High_quality_skull.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY-SA 4.0 (simplified)'},
+};
 
 function setPieces(geoms, mat){
   cubes.forEach((c, i) => {
@@ -514,29 +522,33 @@ function applyMotif(restore){
   genSeed = restore && restore.seed ? restore.seed : (Math.random()*4294967295|0) || 1;
   const realRandom = Math.random; Math.random = seededRandom(genSeed);          // same seed = the very same pieces again (for saving)
   try {
-  wantBrain = m === 'brain';
-  if (m === 'brain' && brainGeoms) setPieces(brainGeoms, brainMat);
+  wantScan = SCANS[m] ? m : null;
+  if (SCANS[m] && !scanGeoms[m] && !scanLoading[m]) loadScan(m).catch(err => console.warn('Model not loaded, using pebbles only', err));
+  if (SCANS[m] && scanGeoms[m]) setPieces(scanGeoms[m], SCANS[m].mat());
   else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
   } finally { Math.random = realRandom; }
-  $('credit').style.opacity = (m === 'brain' && brainGeoms) ? .45 : 0;
+  showCredit(m);
   $('motif').value = motifPref;
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', menger:'🧽', sierpinski:'🔺', hilbert:'🐍', knot:'➰', pipes:'🚰'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', knot:'➰', pipes:'🚰'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
 }
 
 // Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
-async function loadBrain(){
-  const buf = await (await fetch('models/brain.bin')).arrayBuffer();
+const scanLoading = {};
+function showCredit(m){ const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').style.opacity = 0; }
+async function loadScan(key){
+  scanLoading[key] = true; const S = SCANS[key];
+  const buf = await (await fetch(S.file)).arrayBuffer();
   const [nv, nf] = new Uint32Array(buf, 0, 2);
   const P = new Float32Array(buf, 8, nv*3).slice();
   const F = new Uint32Array(buf, 8 + nv*12, nf*3);
   // rotate, then stretch each axis a little so the brain fills the 3x3x3 grid better
-  const rot = new THREE.Matrix4().makeRotationFromEuler(BRAIN_ROT), v = new THREE.Vector3();
+  const rot = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...S.rot)), v = new THREE.Vector3();
   const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
   for (let i=0;i<nv;i++){ v.set(P[i*3],P[i*3+1],P[i*3+2]).applyMatrix4(rot); P.set([v.x,v.y,v.z], i*3);
     for (let k=0;k<3;k++){ lo[k]=Math.min(lo[k],P[i*3+k]); hi[k]=Math.max(hi[k],P[i*3+k]); } }
@@ -552,13 +564,11 @@ async function loadBrain(){
     for (const i of [i0,i1,i2]){ N[i*3]+=c.x; N[i*3+1]+=c.y; N[i*3+2]+=c.z; }
   }
   for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
-  const C = new Float32Array(nv*3); for (let i=0;i<nv;i++){ C[i*3]=0.914; C[i*3+1]=0.663; C[i*3+2]=0.678; }
-  brainGeoms = cutMesh(P, N, C, F);
-  if (wantBrain){ setPieces(brainGeoms, brainMat); $('credit').style.opacity = .45; refresh(); }
+  const C = new Float32Array(nv*3); for (let i=0;i<nv;i++){ C[i*3]=S.color[0]; C[i*3+1]=S.color[1]; C[i*3+2]=S.color[2]; }
+  scanGeoms[key] = cutMesh(P, N, C, F);
+  if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); showCredit(key); refresh(); }
 }
-// Orientation of the model inside the cube grid (adjust if the brain looks tilted)
-const BRAIN_ROT = new THREE.Euler(0, 0, 0);
-loadBrain().catch(err => console.warn('Brain model not loaded, using pebbles only', err));
+loadScan('brain').catch(err => console.warn('Brain model not loaded, using pebbles only', err));
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();

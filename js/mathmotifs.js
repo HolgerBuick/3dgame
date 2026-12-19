@@ -11,35 +11,6 @@ function rod(B, cyl, a, b, r, col){
 }
 const rainbow = t => new THREE.Color().setHSL(((t*.85)%1+1)%1, .78, .52);
 
-// Menger sponge (level 3): from every cube take out the middle cross, again and again
-export function generateMenger(){
-  const colorAt = makePattern(), B = meshBuilder(), box = boxTpl(), L = 3, N = Math.pow(3, L), u = 2*CR/N;
-  const keep = (x, y, z) => { for (let l=0;l<L;l++){ const a = x%3 === 1, b = y%3 === 1, c = z%3 === 1; if ((a?1:0)+(b?1:0)+(c?1:0) >= 2) return false; x = Math.floor(x/3); y = Math.floor(y/3); z = Math.floor(z/3); } return true; };
-  const c = new THREE.Vector3();
-  for (let x=0;x<N;x++) for (let y=0;y<N;y++) for (let z=0;z<N;z++){
-    if (!keep(x, y, z)) continue;
-    c.set(-CR+(x+.5)*u, -CR+(y+.5)*u, -CR+(z+.5)*u);
-    B.add(box, c.clone(), QI, [u*.985, u*.985, u*.985], colorAt(c));
-  }
-  return [B.cut(), gemMat];
-}
-
-// Sierpinski tetrahedron: a tetrahedron made of four half-size ones, again and again
-export function generateSierpinski(){
-  const colorAt = makePattern(), B = meshBuilder(), tet = tplFromTetra(), LV = 4;
-  const D = [[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(a => new THREE.Vector3(...a).normalize());
-  const build = (c, s, l) => {      // a tetrahedron of radius s: its four half-size copies sit half way towards the corners
-    if (l === 0){ B.add(tet, c, QI, [s, s, s], colorAt(c)); return; }
-    for (const d of D) build(c.clone().addScaledVector(d, s/2), s/2, l-1);
-  };
-  build(new THREE.Vector3(), CR*Math.sqrt(3)*.99, LV);
-  return [B.cut(), legoMat];
-}
-function tplFromTetra(){
-  const g = new THREE.TetrahedronGeometry(1, 0);
-  return {pos:g.attributes.position.array, nor:g.attributes.normal.array, idx:Uint32Array.from({length:g.attributes.position.count}, (_,i)=>i), n:g.attributes.position.count};
-}
-
 // 3D Hilbert curve (Skilling's algorithm): one thread through all 8x8x8 points, rainbow along its length
 export function hilbert3(b){
   const n = 3, N = 1 << b, out = [];
@@ -113,4 +84,52 @@ export function generatePipes(){
     });
   }
   return [B.cut(), legoMat];
+}
+
+// Coral reef: branching corals growing up from the sea floor, every colony in its own colour, round tips
+export function generateCoral(){
+  const colorAt = makePattern(), B = meshBuilder(), cyl = cylTpl(8, false), ball = sphereTpl(8, 6), lim = CR*.96;
+  const inside = p => Math.abs(p.x) < lim && Math.abs(p.y) < lim && Math.abs(p.z) < lim;
+  const grow = (p, dir, len, r, depth, col) => {
+    const q = p.clone().addScaledVector(dir, len);
+    if (!inside(q)) return;
+    rod(B, cyl, p, q, r, col);
+    B.add(ball, q, QI, [r*1.15, r*1.15, r*1.15], depth === 0 ? col.clone().offsetHSL(0, 0, .15) : col);
+    if (depth === 0) return;
+    const kids = Math.random() < .35 ? 3 : 2;
+    for (let k=0;k<kids;k++){
+      const nd = dir.clone().add(new THREE.Vector3(rnd(-.8,.8), rnd(.1,.7), rnd(-.8,.8))).normalize();
+      grow(q, nd, len*rnd(.8,.95), r*.82, depth-1, col);
+    }
+  };
+  const NG = 5, sp = 2*CR/NG;
+  for (let a=0;a<NG;a++) for (let b=0;b<NG;b++){
+    const p = new THREE.Vector3(-CR+(a+.5)*sp+rnd(-.12,.12), -CR+.05, -CR+(b+.5)*sp+rnd(-.12,.12));
+    const col = colorAt(p).clone().offsetHSL(rnd(-.06,.06), .1, 0);
+    B.add(ball, p, QI, [.2, .1, .2], col.clone().offsetHSL(0, 0, -.1));      // base
+    grow(p, new THREE.Vector3(rnd(-.15,.15), 1, rnd(-.15,.15)).normalize(), rnd(.8,.95), .13, 5, col);
+  }
+  return [B.cut(), beadMat];
+}
+
+// Diamond lattice: carbon atoms (balls) and their bonds, 2 x 2 x 2 unit cells, coloured by position
+export function generateLattice(){
+  const colorAt = makePattern(), B = meshBuilder(), cyl = cylTpl(10, false), ball = sphereTpl(14, 10);
+  const S = CR*.9/1, pts = [];                                   // unit cells of size 1 -> a 2 x 2 x 2 block spanning [0,2]
+  const base = [[0,0,0],[0,.5,.5],[.5,0,.5],[.5,.5,0]];
+  for (let x=0;x<=2;x++) for (let y=0;y<=2;y++) for (let z=0;z<=2;z++) for (const b of base) for (const sh of [0,.25]){
+    const p = [x+b[0]+sh, y+b[1]+sh, z+b[2]+sh];
+    if (p.every(v => v <= 2.0001) && !pts.some(q => q.every((v,k) => Math.abs(v-p[k]) < 1e-6))) pts.push(p);
+  }
+  const W = p => new THREE.Vector3(p[0]-1, p[1]-1, p[2]-1).multiplyScalar(S);
+  const bond = Math.sqrt(3)/4, r = S*.11;
+  for (let i=0;i<pts.length;i++){
+    const a = W(pts[i]), col = colorAt(a);
+    B.add(ball, a, QI, [S*.2, S*.2, S*.2], col);
+    for (let j=i+1;j<pts.length;j++){
+      const d = Math.hypot(pts[i][0]-pts[j][0], pts[i][1]-pts[j][1], pts[i][2]-pts[j][2]);
+      if (Math.abs(d-bond) < 1e-3) rod(B, cyl, a, W(pts[j]), r, colorAt(a.clone().add(W(pts[j])).multiplyScalar(.5)).clone().offsetHSL(0, -.1, .12));
+    }
+  }
+  return [B.cut(), gemMat];
 }
