@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1a">
+<title>Cube Swap</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0f1a;color:#e8ecf5;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:flex;justify-content:space-between;pointer-events:none;font-size:15px}
+  #hud b{font-size:22px;font-variant-numeric:tabular-nums}
+  #hud div{background:#ffffff12;padding:6px 12px;border-radius:12px;backdrop-filter:blur(6px)}
+  #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:14px;padding:12px 18px;min-height:48px;backdrop-filter:blur(6px)}
+  button:active{background:#ffffff40}
+  button.on{background:#4f7cff;border-color:#4f7cff}
+  #msg{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;font-size:34px;font-weight:700;text-shadow:0 2px 20px #000}
+  #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
+  #help{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 62px);text-align:center;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
+<div id="help">Drag to rotate · pinch to zoom · tap two cubes to swap them</div>
+<div id="msg"></div>
+<div id="bar">
+  <button id="hint">Hint</button>
+  <button id="undo">Undo</button>
+  <button id="reset">Reshuffle</button>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ---------- setup ---------- */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x0b0f1a);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(3,5,4); scene.add(dl);
+
+const root = new THREE.Group();      // rotated by the user
+scene.add(root);
+root.quaternion.setFromEuler(new THREE.Euler(0.5, -0.7, 0));
+
+let dist = 9;
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w/h;
+  // keep the cube fully visible on narrow (portrait) screens
+  camera.userMin = camera.aspect < 1 ? 9 / camera.aspect * 0.78 : 9;
+  dist = Math.max(dist, camera.userMin * 0.7);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+dist = camera.userMin;
+
+/* ---------- cubes ---------- */
+const SP = 1.25, SIZE = 0.8;
+const geo = new THREE.BoxGeometry(SIZE, SIZE, SIZE);
+const edgeGeo = new THREE.EdgesGeometry(geo);
+const slots = [];          // 27 slot positions
+for (let x=-1;x<=1;x++) for (let y=-1;y<=1;y++) for (let z=-1;z<=1;z++) slots.push(new THREE.Vector3(x*SP,y*SP,z*SP));
+
+// every cube's color is defined by its home slot -> solved state is a smooth rainbow gradient
+function homeColor(i){
+  const p = slots[i];
+  const c = new THREE.Color();
+  c.setRGB(0.15 + 0.85*(p.x/SP+1)/2, 0.15 + 0.85*(p.y/SP+1)/2, 0.15 + 0.85*(p.z/SP+1)/2);
+  return c;
+}
+const cubes = [];          // cubes[i] = mesh with home index i
+for (let i=0;i<27;i++){
+  const col = homeColor(i);
+  const mat = new THREE.MeshPhongMaterial({color:col, transparent:true, opacity:0.42, shininess:90, depthWrite:false, side:THREE.DoubleSide});
+  const m = new THREE.Mesh(geo, mat);
+  const edges = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({color:col.clone().lerp(new THREE.Color(1,1,1),0.55), transparent:true, opacity:0.9}));
+  m.add(edges);
+  m.userData = {home:i, mat, edges, baseColor:col};
+  root.add(m); cubes.push(m);
+}
+// state[slot] = cube index currently sitting in that slot
+let state = [...Array(27).keys()];
+function place(){ state.forEach((ci, s) => { cubes[ci].position.copy(slots[s]); cubes[ci].userData.slot = s; }); }
+place();
+
+/* ---------- game logic ---------- */
+let level = 1, moves = 0, history = [], selected = null, busy = false, solved = false, hintOn = false;
+const $ = id => document.getElementById(id);
+
+function isSolved(){ return state.every((ci,s)=>ci===s); }
+function seedShuffle(n){
+  state = [...Array(27).keys()];
+  let swaps = 0;
+  while (swaps < n || isSolved()){
+    const a = Math.floor(Math.random()*27), b = Math.floor(Math.random()*27);
+    if (a===b) continue;
+    [state[a], state[b]] = [state[b], state[a]]; swaps++;
+  }
+}
+function newLevel(){
+  const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
+  seedShuffle(n);
+  moves = 0; history = []; selected = null; solved = false;
+  $('lvl').textContent = level; $('moves').textContent = 0;
+  $('msg').style.opacity = 0;
+  place(); refresh();
+}
+function refresh(){
+  cubes.forEach(c=>{
+    const {mat, edges, home, slot, baseColor} = c.userData;
+    const correct = home === slot;
+    const sel = selected === slot;
+    let op = 0.42, glow = 0;
+    if (hintOn) { op = correct ? 0.12 : 0.75; }
+    if (sel) { op = 0.9; glow = 1; }
+    mat.opacity = op;
+    mat.emissive.copy(baseColor).multiplyScalar(sel ? 0.9 : 0);
+    edges.material.color.copy(baseColor).lerp(new THREE.Color(1,1,1), sel ? 1 : 0.55);
+    c.scale.setScalar(sel ? 1.12 : 1);
+  });
+}
+
+function swapSlots(a, b, record=true){
+  if (busy) return;
+  busy = true;
+  const ca = cubes[state[a]], cb = cubes[state[b]];
+  [state[a], state[b]] = [state[b], state[a]];
+  ca.userData.slot = b; cb.userData.slot = a;
+  if (record){ history.push([a,b]); moves++; $('moves').textContent = moves; }
+  else { moves = Math.max(0, moves-1); $('moves').textContent = moves; }
+  const pa = ca.position.clone(), pb = cb.position.clone();
+  const t0 = performance.now(), D = 420;
+  // arc the cubes outward so they pass around each other
+  const lift = new THREE.Vector3().subVectors(pb, pa).length() * 0.35;
+  const up = new THREE.Vector3(0,1,0).applyQuaternion(root.quaternion.clone().invert()); // screen-up in local space
+  (function step(now){
+    let t = Math.min(1, (now - t0)/D), e = t<.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+    const arc = Math.sin(Math.PI*e) * lift;
+    ca.position.lerpVectors(pa, pb, e).addScaledVector(up, arc);
+    cb.position.lerpVectors(pb, pa, e).addScaledVector(up, -arc);
+    if (t<1) requestAnimationFrame(step);
+    else { ca.position.copy(pb); cb.position.copy(pa); busy = false; refresh(); checkWin(); }
+  })(t0);
+}
+
+function checkWin(){
+  if (solved || !isSolved()) return;
+  solved = true; hintOn = false; $('hint').classList.remove('on'); refresh();
+  $('msg').innerHTML = `Solved! 🎉<small>${moves} moves — next level…</small>`;
+  $('msg').style.opacity = 1;
+  spin = 0.12;
+  setTimeout(()=>{ level++; spin = 0; newLevel(); }, 2600);
+}
+
+function select(slot){
+  if (busy || solved) return;
+  if (selected === null){ selected = slot; refresh(); return; }
+  if (selected === slot){ selected = null; refresh(); return; }
+  const a = selected; selected = null; refresh();
+  swapSlots(a, slot);
+}
+
+$('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('on', hintOn); refresh(); };
+$('undo').onclick = () => { if (busy || solved || !history.length) return; const [a,b] = history.pop(); selected = null; refresh(); swapSlots(a,b,false); };
+$('reset').onclick = () => { if (!solved) newLevel(); };
+
+/* ---------- input: rotate, zoom, tap-to-select ---------- */
+const pointers = new Map();
+let downInfo = null, pinchStart = 0, pinchDist0 = 0, spin = 0, vel = {x:0,y:0};
+const ray = new THREE.Raycaster();
+let lastTap = {x:-99,y:-99,k:0};
+
+canvas.addEventListener('pointerdown', e=>{
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false};
+  else { if (downInfo) downInfo.moved = true; const [a,b] = [...pointers.values()]; pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; }
+  vel.x = vel.y = 0;
+  $('help').style.opacity = 0;
+});
+canvas.addEventListener('pointermove', e=>{
+  const p = pointers.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2){
+    const [a,b] = [...pointers.values()];
+    dist = clampDist(pinchStart * pinchDist0 / Math.max(10, Math.hypot(a.x-b.x,a.y-b.y)));
+    return;
+  }
+  if (downInfo && !downInfo.moved && Math.hypot(e.clientX-downInfo.x, e.clientY-downInfo.y) > 8) downInfo.moved = true;
+  if (downInfo && downInfo.moved){
+    // trackball-style rotation around screen axes
+    const k = 0.006;
+    const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), dx*k);
+    const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), dy*k);
+    root.quaternion.premultiply(qy).premultiply(qx);
+    vel.x = dx*k; vel.y = dy*k;
+  }
+});
+function endPointer(e){
+  const had = pointers.delete(e.pointerId);
+  if (!had) return;
+  if (pointers.size === 0 && downInfo){
+    if (!downInfo.moved && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
+    downInfo = null;
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e=>{ e.preventDefault(); dist = clampDist(dist * (1 + e.deltaY*0.001)); }, {passive:false});
+function clampDist(d){ return Math.min(camera.userMin*1.6, Math.max(camera.userMin*0.55, d)); }
+
+function tap(x, y){
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
+  const hits = ray.intersectObjects(cubes, false);
+  if (!hits.length){ selected = null; refresh(); return; }
+  // distinct cubes along the ray, front to back
+  const list = [...new Set(hits.map(h=>h.object))];
+  // tapping the same spot again reaches deeper cubes
+  const same = Math.hypot(x-lastTap.x, y-lastTap.y) < 14;
+  lastTap.k = same ? (lastTap.k + 1) % list.length : 0;
+  lastTap.x = x; lastTap.y = y;
+  select(list[lastTap.k].userData.slot);
+}
+
+/* ---------- loop ---------- */
+function frame(){
+  if (pointers.size === 0){
+    if (spin) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin));
+    else if (Math.abs(vel.x)+Math.abs(vel.y) > 1e-4){      // inertia after a flick
+      root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), vel.x))
+                     .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), vel.y));
+      vel.x *= 0.94; vel.y *= 0.94;
+    }
+  }
+  root.quaternion.normalize();
+  camera.position.set(0,0,dist);
+  camera.lookAt(0,0,0);
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+newLevel();
+frame();
+// debug / test hook
+window.__game = {get state(){return state;}, swapSlots, select, isSolved, cubes, camera, root};
+</script>
+</body>
+</html>
