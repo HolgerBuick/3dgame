@@ -30,7 +30,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) · pinch = zoom · twist = roll<br>2 fingers beside: pinch = spread the cubes · double-tap beside: pack together</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) · pinch = zoom · twist = roll<br>2 fingers beside: pinch = spread the cubes · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -106,7 +106,7 @@ function place(){ state.forEach((ci, s) => { cubes[ci].userData.slot = s; }); la
 /* view settings */
 const ASSEMBLED = SIZE / SP * 0.997;            // spacing factor at which neighbouring pieces touch
 const SPREAD_MAX = 2.6;
-const V = { glass:true, k:1, glassA:1, packing:false, spreadK:1, spreadStart:1 };
+const V = { shake:null, glass:true, k:1, glassA:1, packing:false, spreadK:1, spreadStart:1 };
 const AXDIR = [0,1,2].map(a => { const d = new THREE.Vector3(); d.setComponent(a,1); return d; });
 const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 : s%3;
 // groups of cubes can be pulled out freely; offsets are in cube space
@@ -139,6 +139,7 @@ function layout(snap){
     if (u.anim) return;
     tmp.copy(slots[s]).multiplyScalar(V.k);
     tmp.add(SOFF[s]);
+    if (V.shake && V.shake.slots.has(s)){ const t = performance.now()-V.shake.t0; if (t < 450) tmp.x += Math.sin(t*0.045)*0.09*(1-t/450); else if (t > 600) V.shake = null; }
     if (snap) c.position.copy(tmp); else c.position.lerp(tmp, 0.35);
   });
 }
@@ -485,7 +486,7 @@ loadBrain().catch(err => console.warn('Brain model not loaded, using pebbles onl
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
+let twoTap = null, onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
 const ray = new THREE.Raycaster();
 let lastTap = {x:-99,y:-99,k:0};
 
@@ -500,6 +501,7 @@ canvas.addEventListener('pointerdown', e=>{
     mid0 = {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; panMid = {x:mid0.x, y:mid0.y};
     const g = grabGroup(a, b);               // what do the two fingers span? (cube / column / plane / whole cube)
     layerDrag = g.layer; onCubes = g.both;
+    twoTap = {t:performance.now(), simul:!!downInfo && performance.now()-downInfo.t < 260, sa:g.both ? g.sa : null, sb:g.both ? g.sb : null};
     twoMode = 'pending';                     // decided later, after clearly visible movement
     gestureSnap = viewSnapshot(); V.spreadStart = V.spreadK;
   }
@@ -524,6 +526,8 @@ canvas.addEventListener('pointermove', e=>{
 function endPointer(e){
   const had = pointers.delete(e.pointerId);
   if (!had) return;
+  if (pointers.size === 1 && twoMode === 'pending' && twoTap && twoTap.simul && twoTap.sa != null && performance.now()-twoTap.t < 450)
+    tryMerge(twoTap.sa, twoTap.sb);                 // quick two-finger tap on two separated parts
   if (pointers.size < 2 && gestureSnap && twoMode && !solved){
     const g = gestureSnap;
     if (twoMode === 'layer' && layerDrag){
@@ -595,6 +599,22 @@ function twoFingerStep(){
     return;
 }
 
+// Quick two-finger tap on two separated parts: join them again if they belong together (touch each other in the grid)
+function tryMerge(sa, sb){
+  const da = SOFF[sa].clone(), db = SOFF[sb].clone();
+  if (da.distanceTo(db) <= 0.05) return;                                   // same part already
+  const part = d => { const r = []; for (let s=0;s<27;s++) if (SOFF[s].distanceTo(d) <= 0.05) r.push(s); return r; };
+  const A = part(da), B = part(db);
+  const manhattan = (s,t) => [0,1,2].reduce((m,ax) => m + Math.abs(slotCoord(s,ax)-slotCoord(t,ax)), 0);
+  const fit = A.some(s => B.some(t => manhattan(s,t) === 1));
+  if (!fit){ V.shake = {slots:new Set([...A,...B]), t0:performance.now()}; return; }
+  // the part that is farther away from the grid moves back to the other one
+  const [keep, move, target] = da.length() <= db.length() ? [A, B, da] : [B, A, db];
+  if (!solved) pushAction({type:'layer', slots:move, from:move.map(s => SOFF[s].clone())});
+  move.forEach(s => SOFF[s].copy(target));
+  V.packing = false;
+}
+
 function pickCube(x, y){
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
@@ -608,7 +628,7 @@ function grabGroup(a, b){
   if (!ca || !cb) return {both:false, layer:null};
   const sa = ca.userData.slot, sb = cb.userData.slot;
   // touched cubes that have been pulled apart are not a unit any more
-  if (slotDisp(sa).distanceTo(slotDisp(sb)) > 0.05) return {both:true, layer:null};
+  if (slotDisp(sa).distanceTo(slotDisp(sb)) > 0.05) return {both:true, layer:null, sa, sb};
   const d = slotDisp(sa);
   const differ = [0,1,2].filter(ax => slotCoord(sa,ax) !== slotCoord(sb,ax));
   let group = [];
@@ -617,7 +637,7 @@ function grabGroup(a, b){
     if (differ.length < 3 && slotDisp(s).distanceTo(d) > 0.05) continue;                                                    // separated cubes stay put
     group.push(s);
   }
-  return {both:true, layer:{ slots:group, starts:group.map(s => SOFF[s].clone()) }};
+  return {both:true, layer:{ slots:group, starts:group.map(s => SOFF[s].clone()) }, sa, sb};
 }
 
 function tap(x, y){
@@ -661,7 +681,7 @@ function frame(){
 newLevel();
 frame();
 // debug / test hook
-window.__game = {grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
