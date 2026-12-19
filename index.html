@@ -20,7 +20,7 @@
   #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
   #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
   body.solved #next{display:block}
-  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glass, body.solved #tint{display:none}
+  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glass, body.solved #tint, body.solved #motif{display:none}
   #bar button{padding:10px 14px}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
   #credit a{color:inherit}
@@ -37,6 +37,7 @@
   <button id="hint">Hint</button>
   <button id="undo">Undo</button>
   <button id="reset">Reshuffle</button>
+  <button id="motif">Motif: Mix</button>
   <button id="glass" class="on">Glass</button>
   <button id="tint" class="on">Colors</button>
   <button id="next">Next level ▶</button>
@@ -155,6 +156,7 @@ function seedShuffle(n){
   }
 }
 function newLevel(){
+  applyMotif();
   const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
   seedShuffle(n);
   moves = 0; history = []; selected = null; solved = false;
@@ -231,14 +233,139 @@ $('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('o
 $('tint').onclick = e => { tintOn = !tintOn; e.currentTarget.classList.toggle('on', tintOn); refresh(); };
 $('undo').onclick = () => { if (busy || solved || !history.length) return; const [a,b] = history.pop(); selected = null; refresh(); swapSlots(a,b,false); };
 $('reset').onclick = () => { if (!solved) newLevel(); };
+$('motif').onclick = () => { if (solved) return; motifPref = MOTIFS[(MOTIFS.indexOf(motifPref)+1)%MOTIFS.length]; newLevel(); };
 $('next').onclick = () => { level++; newLevel(); };
 $('glass').onclick = e => { V.glass = !V.glass; cubesPref = V.glass; e.currentTarget.classList.toggle('on', V.glass); };
 
 
 
-/* ---------- brain model: cut into 27 pieces, one per cube ---------- */
-// Orientation of the model inside the cube grid (adjust if the brain looks tilted)
-const BRAIN_ROT = new THREE.Euler(0, 0, 0);
+/* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
+const brainMat  = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x555555, shininess:35, side:THREE.DoubleSide});
+const pebbleMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xaaaaaa, shininess:90, side:THREE.DoubleSide});
+const MOTIFS = ['mix','brain','pebbles'], MOTIF_LABEL = {mix:'Mix', brain:'Brain', pebbles:'Pebbles'};
+let motifPref = 'mix', wantBrain = false, brainGeoms = null;
+
+// Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
+function cutMesh(P, N, C, F){
+  const nf = F.length/3, h = SIZE/2, out = Array.from({length:27}, ()=>[]);
+  const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
+    const res = [];
+    for (let i=0;i<poly.length;i++){
+      const p = poly[i], q = poly[(i+1)%poly.length];
+      const dp = sign*(p[axis]-limit), dq = sign*(q[axis]-limit);
+      if (dp <= 0) res.push(p);
+      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)){
+        const t = dp/(dp-dq); res.push(p.map((x,k)=>x+(q[k]-x)*t));
+      }
+    }
+    return res;
+  };
+  const cellRange = (mn, mxv) => { const r=[]; for (let ci=0;ci<3;ci++){ const cc=(ci-1)*SP; if (mxv>=cc-h && mn<=cc+h) r.push(ci); } return r; };
+  const fullyIn = (mn, mxv, ci) => { const cc=(ci-1)*SP; return mn>=cc-h && mxv<=cc+h; };
+  const vert = i => [P[i*3],P[i*3+1],P[i*3+2],N[i*3],N[i*3+1],N[i*3+2],C[i*3],C[i*3+1],C[i*3+2]];
+  for (let t=0;t<nf;t++){
+    const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
+    if (i0===i1 || i1===i2 || i0===i2) continue;
+    const vs = [vert(i0), vert(i1), vert(i2)];
+    const mn = [0,1,2].map(k=>Math.min(vs[0][k],vs[1][k],vs[2][k])), mx = [0,1,2].map(k=>Math.max(vs[0][k],vs[1][k],vs[2][k]));
+    const rx = cellRange(mn[0],mx[0]), ry = cellRange(mn[1],mx[1]), rz = cellRange(mn[2],mx[2]);
+    if (rx.length===1 && ry.length===1 && rz.length===1 && fullyIn(mn[0],mx[0],rx[0]) && fullyIn(mn[1],mx[1],ry[0]) && fullyIn(mn[2],mx[2],rz[0])){
+      const o = out[rx[0]*9+ry[0]*3+rz[0]], cen = [(rx[0]-1)*SP,(ry[0]-1)*SP,(rz[0]-1)*SP];
+      for (const p of vs) o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8]);
+      continue;
+    }
+    for (const cx of rx) for (const cy of ry) for (const cz of rz){
+      const cen = [(cx-1)*SP,(cy-1)*SP,(cz-1)*SP];
+      let poly = vs;
+      for (let ax=0; ax<3 && poly.length>=3; ax++){ poly = clip(poly, ax, 1, cen[ax]+h); if (poly.length>=3) poly = clip(poly, ax, -1, cen[ax]-h); }
+      if (poly.length < 3) continue;
+      const o = out[cx*9+cy*3+cz];
+      for (let k=1;k<poly.length-1;k++) for (const p of [poly[0],poly[k],poly[k+1]])
+        o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8]);
+    }
+  }
+  return out.map(arr => {
+    if (arr.length < 27) return null;
+    const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(new Float32Array(arr), 9);
+    g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib,3,0));
+    g.setAttribute('normal',   new THREE.InterleavedBufferAttribute(ib,3,3));
+    g.setAttribute('color',    new THREE.InterleavedBufferAttribute(ib,3,6));
+    return g;
+  });
+}
+
+function setPieces(geoms, mat){
+  cubes.forEach((c, i) => {
+    const old = c.userData.piece;
+    if (old){ c.remove(old); if (old.material === pebbleMat) old.geometry.dispose(); c.userData.piece = null; }
+    if (geoms[i]){ const m = new THREE.Mesh(geoms[i], mat); c.add(m); c.userData.piece = m; }
+  });
+  hasBrain = true;
+}
+
+/* ----- synthesized pebbles: nothing is stored, a new picture is generated every level ----- */
+function makePattern(){
+  const kind = ['rainbow','blobs','shells','stripes'][Math.random()*4|0], h0 = Math.random(), R = 1.8;
+  const col = (h, sat, l) => new THREE.Color().setHSL(((h%1)+1)%1, sat, l);
+  if (kind === 'rainbow'){
+    const d = new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize();
+    const norm = R*(Math.abs(d.x)+Math.abs(d.y)+Math.abs(d.z));
+    return p => col(h0 + (p.dot(d)/norm*.5+.5)*0.85, .75, .52);
+  }
+  if (kind === 'blobs'){
+    const n = 4 + (Math.random()*2|0);
+    const seeds = Array.from({length:n}, (_,i) => ({p:new THREE.Vector3((Math.random()*2-1)*1.4,(Math.random()*2-1)*1.4,(Math.random()*2-1)*1.4), c:col(h0 + i/n + Math.random()*.05, .8, .5)}));
+    return p => { const m = new THREE.Color(0,0,0); let wsum = 0;
+      for (const sd of seeds){ const w = 1/Math.pow(p.distanceToSquared(sd.p)+0.15, 2); m.r+=sd.c.r*w; m.g+=sd.c.g*w; m.b+=sd.c.b*w; wsum+=w; }
+      return m.multiplyScalar(1/wsum); };
+  }
+  const bands = 5, pal = Array.from({length:bands}, (_,i) => col(h0 + i*0.19, .75, .5 + (i%2)*.08));
+  if (kind === 'shells') return p => pal[Math.min(bands-1, Math.floor(p.length()/(R*1.74)*bands))];
+  const ax = Math.random()*3|0;
+  return p => pal[Math.min(bands-1, Math.max(0, Math.floor((p.getComponent(ax)+R)/(2*R)*bands)))];
+}
+
+let sphereTpl = null;
+function generatePebbles(){
+  if (!sphereTpl){ const g = new THREE.SphereGeometry(1, 14, 10); sphereTpl = {pos:g.attributes.position.array, idx:g.index.array, n:g.attributes.position.count}; }
+  const {pos:SU, idx:SI, n:SN} = sphereTpl;
+  const NG = 8, LIM = 1.8, sp = 2*LIM/NG, total = NG*NG*NG;
+  const P = new Float32Array(total*SN*3), N = new Float32Array(total*SN*3), C = new Float32Array(total*SN*3), F = new Uint32Array(total*SI.length);
+  const colorAt = makePattern(), v = new THREE.Vector3(), nrm = new THREE.Vector3(), cen = new THREE.Vector3(), q = new THREE.Quaternion(), eul = new THREE.Euler();
+  let pi = 0;
+  for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++, pi++){
+    const J = () => (Math.random()-.5)*sp*0.35;
+    cen.set(-LIM+(i+.5)*sp+J(), -LIM+(j+.5)*sp+J(), -LIM+(k+.5)*sp+J());
+    const r = sp*0.5*(1.1+Math.random()*0.4);
+    const sx = r*(0.8+Math.random()*.4), sy = r*(0.8+Math.random()*.4), sz = r*(0.8+Math.random()*.4);
+    q.setFromEuler(eul.set(Math.random()*6.28, Math.random()*6.28, Math.random()*6.28));
+    const ph = [Math.random()*6.28, Math.random()*6.28, Math.random()*6.28];
+    const c = colorAt(cen).clone(); c.offsetHSL((Math.random()-.5)*0.03, 0, (Math.random()-.5)*0.14);
+    const base = pi*SN;
+    for (let n=0;n<SN;n++){
+      const ux = SU[n*3], uy = SU[n*3+1], uz = SU[n*3+2];
+      const bump = 1 + 0.07*Math.sin(ux*3+ph[0]) + 0.07*Math.sin(uy*4+ph[1]) + 0.06*Math.sin(uz*3.5+ph[2]);
+      v.set(ux*sx*bump, uy*sy*bump, uz*sz*bump).applyQuaternion(q).add(cen);
+      v.x = Math.max(-LIM+.005, Math.min(LIM-.005, v.x)); v.y = Math.max(-LIM+.005, Math.min(LIM-.005, v.y)); v.z = Math.max(-LIM+.005, Math.min(LIM-.005, v.z));
+      nrm.set(ux/sx, uy/sy, uz/sz).applyQuaternion(q).normalize();
+      const o = (base+n)*3;
+      P[o]=v.x; P[o+1]=v.y; P[o+2]=v.z; N[o]=nrm.x; N[o+1]=nrm.y; N[o+2]=nrm.z; C[o]=c.r; C[o+1]=c.g; C[o+2]=c.b;
+    }
+    for (let t=0;t<SI.length;t++) F[pi*SI.length+t] = SI[t] + base;
+  }
+  return cutMesh(P, N, C, F);
+}
+
+function applyMotif(){
+  let m = motifPref === 'mix' ? (Math.random() < 0.5 ? 'brain' : 'pebbles') : motifPref;
+  wantBrain = m === 'brain';
+  if (m === 'brain' && brainGeoms) setPieces(brainGeoms, brainMat);
+  else setPieces(generatePebbles(), pebbleMat);       // also the fallback while the brain is still loading
+  $('credit').style.opacity = (m === 'brain' && brainGeoms) ? .45 : 0;
+  $('motif').textContent = 'Motif: ' + MOTIF_LABEL[motifPref];
+}
+
+// Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
 async function loadBrain(){
   const buf = await (await fetch('models/brain.bin')).arrayBuffer();
   const [nv, nf] = new Uint32Array(buf, 0, 2);
@@ -261,50 +388,13 @@ async function loadBrain(){
     for (const i of [i0,i1,i2]){ N[i*3]+=c.x; N[i*3+1]+=c.y; N[i*3+2]+=c.z; }
   }
   for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
-
-  // clip every triangle against each cell box it touches (Sutherland-Hodgman), keep position+normal
-  const h = SIZE/2, out = Array.from({length:27}, ()=>[]);
-  const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
-    const res = [];
-    for (let i=0;i<poly.length;i++){
-      const p = poly[i], q = poly[(i+1)%poly.length];
-      const dp = sign*(p[axis]-limit), dq = sign*(q[axis]-limit);
-      if (dp <= 0) res.push(p);
-      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)){
-        const t = dp/(dp-dq); res.push(p.map((x,k)=>x+(q[k]-x)*t));
-      }
-    }
-    return res;
-  };
-  const cellRange = (mn, mxv) => { const r=[]; for (let ci=0;ci<3;ci++){ const cc=(ci-1)*SP; if (mxv>=cc-h && mn<=cc+h) r.push(ci); } return r; };
-  for (let t=0;t<nf;t++){
-    const vs = [0,1,2].map(j=>{ const i=F[t*3+j]; return [P[i*3],P[i*3+1],P[i*3+2],N[i*3],N[i*3+1],N[i*3+2]]; });
-    const rx = cellRange(Math.min(vs[0][0],vs[1][0],vs[2][0]), Math.max(vs[0][0],vs[1][0],vs[2][0]));
-    const ry = cellRange(Math.min(vs[0][1],vs[1][1],vs[2][1]), Math.max(vs[0][1],vs[1][1],vs[2][1]));
-    const rz = cellRange(Math.min(vs[0][2],vs[1][2],vs[2][2]), Math.max(vs[0][2],vs[1][2],vs[2][2]));
-    for (const cx of rx) for (const cy of ry) for (const cz of rz){
-      const cen = [(cx-1)*SP,(cy-1)*SP,(cz-1)*SP];
-      let poly = vs;
-      for (let ax=0; ax<3 && poly.length>=3; ax++){ poly = clip(poly, ax, 1, cen[ax]+h); if (poly.length>=3) poly = clip(poly, ax, -1, cen[ax]-h); }
-      if (poly.length < 3) continue;
-      const o = out[cx*9+cy*3+cz];
-      for (let k=1;k<poly.length-1;k++) for (const p of [poly[0],poly[k],poly[k+1]])
-        o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5]);
-    }
-  }
-  const bmat = new THREE.MeshPhongMaterial({color:0xe9a9ad, specular:0x555555, shininess:35, side:THREE.DoubleSide});
-  let pieces = 0;
-  out.forEach((arr, i) => {
-    if (arr.length < 18) return;
-    const g = new THREE.BufferGeometry(), n = arr.length/6, pos = new Float32Array(n*3), nor = new Float32Array(n*3);
-    for (let j=0;j<n;j++){ pos.set(arr.slice(j*6,j*6+3), j*3); nor.set(arr.slice(j*6+3,j*6+6), j*3); }
-    g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('normal', new THREE.BufferAttribute(nor,3));
-    const pm = new THREE.Mesh(g, bmat); cubes[i].add(pm); cubes[i].userData.piece = pm; pieces++;
-  });
-  hasBrain = true; refresh();
-  console.log('brain pieces:', pieces);
+  const C = new Float32Array(nv*3); for (let i=0;i<nv;i++){ C[i*3]=0.914; C[i*3+1]=0.663; C[i*3+2]=0.678; }
+  brainGeoms = cutMesh(P, N, C, F);
+  if (wantBrain){ setPieces(brainGeoms, brainMat); $('credit').style.opacity = .45; refresh(); }
 }
-loadBrain().catch(err => console.warn('Brain model not loaded, using plain cubes', err));
+// Orientation of the model inside the cube grid (adjust if the brain looks tilted)
+const BRAIN_ROT = new THREE.Euler(0, 0, 0);
+loadBrain().catch(err => console.warn('Brain model not loaded, using pebbles only', err));
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
