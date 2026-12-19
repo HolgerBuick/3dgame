@@ -193,7 +193,7 @@ function swapSlots(a, b, record=true){
   ca.userData.anim = cb.userData.anim = true;
   [state[a], state[b]] = [state[b], state[a]];
   ca.userData.slot = b; cb.userData.slot = a;
-  if (record){ history.push([a,b]); moves++; $('moves').textContent = moves; }
+  if (record){ pushAction({type:'swap', a, b}); moves++; $('moves').textContent = moves; }
   else { moves = Math.max(0, moves-1); $('moves').textContent = moves; }
   const pa = ca.position.clone(), pb = cb.position.clone();
   const t0 = performance.now(), D = 420;
@@ -231,7 +231,27 @@ function select(slot){
 
 $('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('on', hintOn); refresh(); };
 $('tint').onclick = e => { tintOn = !tintOn; e.currentTarget.classList.toggle('on', tintOn); refresh(); };
-$('undo').onclick = () => { if (busy || solved || !history.length) return; const [a,b] = history.pop(); selected = null; refresh(); swapSlots(a,b,false); };
+// ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
+function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
+function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:OFF.map(o=>o.clone())}; }
+function undoAction(h){
+  V.packing = false;
+  if (h.type === 'swap') swapSlots(h.a, h.b, false);
+  else if (h.type === 'layer') OFF[h.key].copy(h.from);
+  else if (h.type === 'view'){
+    V.spreadK = h.spread; root.position.copy(h.pos); dist = h.dist;
+    root.quaternion.premultiply(h.qDelta.clone().invert());            // take back the roll of that gesture
+  }
+  else if (h.type === 'pack'){ h.offs.forEach((o,i) => OFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
+}
+$('undo').onclick = () => { if (busy || solved || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
+function packTogether(){
+  if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
+  const snap = viewSnapshot(), base = solved ? ASSEMBLED : 1;
+  const changed = snap.offs.some(o=>o.lengthSq() > 1e-4) || Math.abs(snap.spread-base) > 0.01 || snap.pos.lengthSq() > 1e-4;
+  if (changed && !solved) pushAction({type:'pack', offs:snap.offs, spread:snap.spread, pos:snap.pos});
+  V.packing = true;
+}
 $('reset').onclick = () => { if (!solved) newLevel(); };
 $('motif').onclick = () => { if (solved) return; motifPref = MOTIFS[(MOTIFS.indexOf(motifPref)+1)%MOTIFS.length]; newLevel(); };
 $('next').onclick = () => { level++; newLevel(); };
@@ -462,7 +482,7 @@ loadBrain().catch(err => console.warn('Brain model not loaded, using pebbles onl
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
+let gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
 const ray = new THREE.Raycaster();
 let lastTap = {x:-99,y:-99,k:0};
 
@@ -480,6 +500,7 @@ canvas.addEventListener('pointerdown', e=>{
     // both on cubes, no shared layer: zoom.  fingers outside the cube: spread the mini cubes.
     twoMode = !g.both ? 'spread' : g.layer ? 'pending' : 'zoom';
     panMid = {x:(a.x+b.x)/2, y:(a.y+b.y)/2};
+    gestureSnap = viewSnapshot();
     if (twoMode === 'spread'){ V.packing = false; layerDrag = {spread0: V.spreadK, d0: pinchDist0}; }
   }
   vel.x = vel.y = 0; spin = 0;
@@ -543,7 +564,17 @@ canvas.addEventListener('pointermove', e=>{
 function endPointer(e){
   const had = pointers.delete(e.pointerId);
   if (!had) return;
-  if (pointers.size < 2){ layerDrag = null; twoMode = null; }
+  if (pointers.size < 2 && gestureSnap && twoMode && !solved){
+    const g = gestureSnap;
+    if (twoMode === 'layer' && layerDrag){
+      if (OFF[layerDrag.key].distanceTo(layerDrag.start) > 0.02) pushAction({type:'layer', key:layerDrag.key, from:layerDrag.start});
+    } else if (twoMode === 'zoom' || twoMode === 'spread'){
+      const qDelta = root.quaternion.clone().multiply(g.q.clone().invert());
+      if (Math.abs(V.spreadK-g.spread) > 0.01 || root.position.distanceTo(g.pos) > 0.02 || Math.abs(dist-g.dist) > 0.05 || qDelta.angleTo(new THREE.Quaternion()) > 0.02)
+        pushAction({type:'view', spread:g.spread, pos:g.pos, dist:g.dist, qDelta});
+    }
+  }
+  if (pointers.size < 2){ layerDrag = null; twoMode = null; gestureSnap = null; }
   if (pointers.size === 1) downInfo = null;
   if (pointers.size === 0 && downInfo){
     if (!downInfo.moved && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
@@ -557,7 +588,7 @@ canvas.addEventListener('wheel', e=>{
   if (e.shiftKey || e.ctrlKey) V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadK * (1 - e.deltaY*0.001)));
   else dist = clampDist(dist * (1 + e.deltaY*0.001));
 }, {passive:false});
-canvas.addEventListener('dblclick', e => { if (!pickCube(e.clientX, e.clientY)) V.packing = true; });
+canvas.addEventListener('dblclick', e => { if (!pickCube(e.clientX, e.clientY)) packTogether(); });
 function clampDist(d){ return Math.min(camera.userMin*1.6, Math.max(camera.userMin*0.55, d)); }
 
 function pickCube(x, y){
@@ -590,7 +621,7 @@ function tap(x, y){
   if (!hits.length){
     selected = null; refresh();
     const now = performance.now();
-    if (now - lastEmptyTap.t < 380 && Math.hypot(x-lastEmptyTap.x, y-lastEmptyTap.y) < 50){ V.packing = true; lastEmptyTap.t = 0; }
+    if (now - lastEmptyTap.t < 380 && Math.hypot(x-lastEmptyTap.x, y-lastEmptyTap.y) < 50){ packTogether(); lastEmptyTap.t = 0; }
     else lastEmptyTap = {t:now, x, y};
     return;
   }
@@ -623,7 +654,7 @@ function frame(){
 newLevel();
 frame();
 // debug / test hook
-window.__game = {get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, OFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, OFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
