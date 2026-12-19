@@ -20,9 +20,11 @@
   #msg small{display:block;font-size:16px;font-weight:400;margin-top:8px}
   #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
   body.solved #next{display:block}
-  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glass, body.solved #tint, body.solved #motif, body.solved #prev{display:none}
+  body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glassmode, body.solved #motif, body.solved #prev{display:none}
   #bar{gap:6px}
   #bar button{padding:9px 11px;font-size:14px;min-height:44px}
+  #bar select{font:inherit;font-size:14px;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:14px;padding:9px 10px;min-height:44px;backdrop-filter:blur(6px)}
+  #bar select option{background:#10172b;color:#e8ecf5}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
   #credit a{color:inherit}
   #help{position:fixed;left:8px;right:calc(34vmin + 16px);top:calc(env(safe-area-inset-top) + 62px);text-align:left;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
@@ -38,9 +40,16 @@
   <button id="hint">Hint</button>
   <button id="undo">Undo</button>
   <button id="reset">Reshuffle</button>
-  <button id="motif">Motif: Mix</button>
-  <button id="glass" class="on">Glass</button>
-  <button id="tint" class="on">Colors</button>
+  <select id="motif" aria-label="Motif">
+    <option value="mix">Motif: Mix</option>
+    <option value="brain">Brain</option>
+    <option value="pebbles">Pebbles</option>
+    <option value="beads">Beads</option>
+    <option value="crystals">Crystals</option>
+    <option value="bigcrystals">Large crystals</option>
+    <option value="planet">Planet</option>
+  </select>
+  <button id="glassmode" class="on">Glass: color</button>
   <button id="prev" class="on">Preview</button>
   <button id="next">Next level ▶</button>
 </div>
@@ -160,6 +169,8 @@ function layout(snap){
 
 /* ---------- game logic ---------- */
 let tintOn = true, hasBrain = false, cubesPref = true;
+const GLASS_MODES = ['color','clear','off'], GLASS_LABEL = {color:'Glass: color', clear:'Glass: clear', off:'Glass: off'};
+let glassMode = 'color';
 let level = 1, moves = 0, history = [], selected = null, busy = false, solved = false, hintOn = false;
 const $ = id => document.getElementById(id);
 
@@ -182,7 +193,7 @@ function newLevel(){
   $('msg').style.opacity = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
   SOFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
-  V.glass = cubesPref; $('glass').classList.toggle('on', V.glass);
+  V.glass = glassMode !== 'off';
   place(); refresh();
 }
 const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1);
@@ -248,7 +259,12 @@ function select(slot){
 }
 
 $('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('on', hintOn); refresh(); };
-$('tint').onclick = e => { tintOn = !tintOn; e.currentTarget.classList.toggle('on', tintOn); refresh(); };
+function setGlassMode(m){
+  glassMode = m; V.glass = m !== 'off'; tintOn = m === 'color'; cubesPref = V.glass;
+  const b = $('glassmode'); b.textContent = GLASS_LABEL[m]; b.classList.toggle('on', m !== 'off');
+  refresh();
+}
+$('glassmode').onclick = () => setGlassMode(GLASS_MODES[(GLASS_MODES.indexOf(glassMode)+1) % GLASS_MODES.length]);
 // ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
 function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
@@ -272,9 +288,8 @@ function packTogether(){
   V.packing = true;
 }
 $('reset').onclick = () => { if (!solved) newLevel(); };
-$('motif').onclick = () => { if (solved) return; motifPref = MOTIFS[(MOTIFS.indexOf(motifPref)+1)%MOTIFS.length]; newLevel(); };
+$('motif').onchange = e => { if (solved) return; motifPref = e.target.value; e.target.blur(); newLevel(); };
 $('next').onclick = () => { level++; newLevel(); };
-$('glass').onclick = e => { V.glass = !V.glass; cubesPref = V.glass; e.currentTarget.classList.toggle('on', V.glass); };
 
 
 
@@ -284,8 +299,7 @@ const pebbleMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xaaa
 const beadMat   = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:140, side:THREE.DoubleSide});
 const gemMat    = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:200, side:THREE.DoubleSide});
 const planetMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x335577, shininess:25, side:THREE.DoubleSide});
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','planet'];
-const MOTIF_LABEL = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', planet:'Planet'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet'];
 let motifPref = 'mix', wantBrain = false, brainGeoms = null;
 
 // Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
@@ -418,6 +432,7 @@ const BLOB_CFG = {
   pebbles:  {NG:8, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
   beads:    {NG:7, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
   crystals: {NG:10, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
+  bigcrystals: {NG:5, jit:.5, r:[1.0,1.5], axv:.15,bump:0, rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},   // twice as big
 };
 function generateBlobs(kind){
   const cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = CR, sp = 2*LIM/NG, total = NG*NG*NG;
@@ -493,13 +508,13 @@ function generatePlanet(){
 }
 
 function applyMotif(){
-  const all = ['brain','pebbles','beads','crystals','planet'];
+  const all = MOTIFS.filter(x => x !== 'mix');
   const m = motifPref === 'mix' ? all[Math.random()*all.length|0] : motifPref;
   wantBrain = m === 'brain';
   if (m === 'brain' && brainGeoms) setPieces(brainGeoms, brainMat);
   else { const [g, mat] = m === 'planet' ? generatePlanet() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
   $('credit').style.opacity = (m === 'brain' && brainGeoms) ? .45 : 0;
-  $('motif').textContent = 'Motif: ' + MOTIF_LABEL[motifPref];
+  $('motif').value = motifPref;
 }
 
 // Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
