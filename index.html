@@ -515,7 +515,7 @@ function generatePlants(){
   const ST = 6, st = 2*CR/ST;
   for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){
     const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+soilH/2, -CR+(j+.5)*st);
-    B.add(box, c, QI, [st, soilH*rnd(.85,1), st], new THREE.Color(.36,.24,.14).lerp(colorAt(c), .2).multiplyScalar(rnd(.8,1.1)));
+    B.add(box, c, QI, [st, soilH, st], new THREE.Color(.24,.16,.10).lerp(colorAt(c), .12).multiplyScalar(rnd(.9,1.05)));
   }
   const perp = d => { const v = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-1,1)); return v.sub(d.clone().multiplyScalar(v.dot(d))).normalize(); };
   const clampP = p => { p.x = Math.max(-side, Math.min(side, p.x)); p.z = Math.max(-side, Math.min(side, p.z)); p.y = Math.max(floor, Math.min(top, p.y)); return p; };
@@ -549,12 +549,35 @@ function generatePlants(){
       grow(end, nd, len*rnd(.74,.86), r*0.72, depth-1, stemCol, leafCol);
     }
   }
+  // roots: light, winding, branching roots on the soil surface. They run across the soil tiles and towards
+  // the neighbouring plants, so the bottom pieces can be matched by following the roots.
+  const rootCyl = cylTpl(6, true), rootJoint = sphereTpl(6, 4);
+  function root(p, ang, len, r, depth, col){
+    let pos = p.clone(), a = ang, left = len;
+    while (left > 0 && r > 0.006){
+      const stepL = Math.min(0.13, left);
+      a += rnd(-.45, .45);
+      const nxt = pos.clone().add(new THREE.Vector3(Math.cos(a)*stepL, 0, Math.sin(a)*stepL));
+      if (Math.abs(nxt.x) > side || Math.abs(nxt.z) > side) break;
+      const r2 = r*0.9;
+      nxt.y = floor - r2*0.35;                                            // half sunk into the soil
+      const d = nxt.clone().sub(pos);
+      q.setFromUnitVectors(UP, d.clone().normalize());
+      B.add(rootCyl, pos.clone().add(nxt).multiplyScalar(.5), q, [1, d.length(), 1], col, [r, r2]);
+      B.add(rootJoint, nxt, QI, [r2, r2, r2], col);
+      if (depth > 0 && Math.random() < .3) root(nxt, a + (Math.random()<.5?-1:1)*rnd(.6,1.2), left*rnd(.35,.6), r2*0.7, depth-1, col);
+      pos = nxt; r = r2; left -= stepL;
+    }
+  }
   const NP = 3, sp = 2*(CR-0.3)/(NP-1);
   for (let i=0;i<NP;i++) for (let j=0;j<NP;j++){
     const base = new THREE.Vector3(-(CR-0.3) + i*sp + rnd(-.15,.15), floor, -(CR-0.3) + j*sp + rnd(-.15,.15));
     const tint = colorAt(base.clone().setY(0));
     const stemCol = new THREE.Color(.35,.45,.18).lerp(tint, .15), leafCol = new THREE.Color(.2,.55,.18).lerp(tint, .3);
     grow(base, new THREE.Vector3(rnd(-.15,.15), 1, rnd(-.15,.15)).normalize(), rnd(.8,.95), 0.055, 4, stemCol, leafCol);
+    const rootCol = new THREE.Color(.92,.82,.62).lerp(tint, .25);
+    const nRoots = 5 + (Math.random()*3|0), a0 = Math.random()*6.28;
+    for (let k=0;k<nRoots;k++) root(base.clone().setY(floor - 0.01), a0 + k/nRoots*6.28 + rnd(-.3,.3), rnd(.7,1.15), rnd(.03,.04), 2, rootCol);
   }
   return [B.cut(), plantMat];
 }
