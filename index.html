@@ -92,6 +92,9 @@
     <option value="planet">Planet</option>
     <option value="lego">Lego</option>
     <option value="plants">Plants</option>
+    <option value="forest">Forest</option>
+    <option value="fish">Fish</option>
+    <option value="town">Town</option>
   </select>
   <button id="glassmode" class="on">Glass: color</button>
   <button id="prev" class="on">Preview</button>
@@ -103,7 +106,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
-import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
+import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
@@ -341,7 +344,9 @@ $('next').onclick = () => { if (updateReady) return applyUpdate(); level++; newL
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants'];
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town'};
+const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown};
 let motifPref = 'mix', wantBrain = false, brainGeoms = null;
 
 function setPieces(geoms, mat){
@@ -377,9 +382,14 @@ function applyMotif(){
   const m = motifPref === 'mix' ? all[Math.random()*all.length|0] : motifPref;
   wantBrain = m === 'brain';
   if (m === 'brain' && brainGeoms) setPieces(brainGeoms, brainMat);
-  else { const [g, mat] = m === 'planet' ? generatePlanet() : m === 'lego' ? generateLego() : m === 'plants' ? generatePlants() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
+  else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
   $('credit').style.opacity = (m === 'brain' && brainGeoms) ? .45 : 0;
   $('motif').value = motifPref;
+  shownMotif = m; updateMotifLabel();
+}
+let shownMotif = null;
+function updateMotifLabel(){      // with "Mix" the menu says which motif is on screen right now
+  const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Motif: Mix';
 }
 
 // Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
@@ -419,7 +429,7 @@ let twoTap = null, onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = 
 const GEST_LABEL = {layer:'✥ move', zoom:'🔍 zoom', spread:'⤢ spread', roll:'⟳ roll', pan:'✥ move all'};
 function showGesture(mode, x, y){
   const el = $('gest');
-  if (!mode){ el.style.opacity = 0; return; }
+  if (!mode || !tour.on){ el.style.opacity = 0; return; }
   el.textContent = GEST_LABEL[mode]; el.style.left = Math.min(innerWidth-70, Math.max(70, x))+'px'; el.style.top = Math.max(40, y-70)+'px'; el.style.opacity = 1;
 }
 const ray = new THREE.Raycaster();

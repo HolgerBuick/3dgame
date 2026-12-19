@@ -15,7 +15,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - 2 fingers on cubes: slide = move what they span (one cube, a column, a plane, everything) · pinch = zoom · twist = roll.
 - 2 fingers beside the cube: pinch = spread the mini cubes · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together.
 - Undo takes back any action. Hint shows wrong pieces and, with a piece selected, where it belongs. The preview shows the finished picture.
-- Motifs: brain (Wikimedia Commons scan), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants.
+- Motifs: brain (Wikimedia Commons scan), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants, forest, fish, town.
 
 ## Files
 - `index.html` – game logic, input, tour · `js/motifs.js` – motif generators (pebbles, Lego, plants …) · `js/consts.js` – shared sizes · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
