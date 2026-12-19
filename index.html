@@ -112,6 +112,8 @@ const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 
 // every one of the 9 layers (3 axes x 3 positions) can be pulled out freely; offset in cube space
 const OFF = Array.from({length:9}, () => new THREE.Vector3());
 const tmp = new THREE.Vector3();
+// how far a slot is currently pulled out of the grid (sum of the offsets of the 3 layers it sits in)
+const slotDisp = s => { const d = new THREE.Vector3(); for (let ax=0; ax<3; ax++) d.add(OFF[ax*3 + slotCoord(s,ax)]); return d; };
 function layout(snap){
   const base = solved ? ASSEMBLED : 1, gT = V.glass && !solved ? 1 : 0;
   let displaced = false;
@@ -602,6 +604,8 @@ function grabLayer(a, b, d0){
   const ca = pickCube(a.x, a.y), cb = pickCube(b.x, b.y);
   if (!ca || !cb) return {both:false, layer:null};
   const sa = ca.userData.slot, sb = cb.userData.slot;
+  // cubes that have been pulled apart (other layers moved) no longer form a slab on screen -> no layer to grab
+  if (slotDisp(sa).distanceTo(slotDisp(sb)) > 0.05) return {both:true, layer:null};
   let best = -1, bestScore = -1;
   for (let ax=0; ax<3; ax++){
     if (slotCoord(sa,ax) !== slotCoord(sb,ax)) continue;
@@ -654,7 +658,7 @@ function frame(){
 newLevel();
 frame();
 // debug / test hook
-window.__game = {get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, OFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {grabLayer, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, OFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
