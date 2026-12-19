@@ -3,13 +3,33 @@
 import * as THREE from 'three';
 import { CP, CR } from './consts.js';
 
-export const brainMat  = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x555555, shininess:35, side:THREE.DoubleSide});
-export const pebbleMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xaaaaaa, shininess:90, side:THREE.DoubleSide});
-export const beadMat   = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:140, side:THREE.DoubleSide});
-export const gemMat    = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:200, side:THREE.DoubleSide});
-export const planetMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x335577, shininess:25, side:THREE.DoubleSide});
-export const legoMat   = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x666666, shininess:70, side:THREE.DoubleSide});
-export const plantMat  = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x222222, shininess:20, side:THREE.DoubleSide});
+// The lid of a cut (aCut = 1) looks like a ground section: matte, a little paler, fine diagonal hatching and grain.
+function cutLook(m){
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aCut;\nvarying float vCut;\nvarying vec3 vLoc;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = aCut; vLoc = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vCut;\nvarying vec3 vLoc;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vCut > 0.5){
+          float gr = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 base = mix(diffuseColor.rgb, vec3(gr), 0.4) * 0.88 + 0.07;
+          float stripe = step(0.55, fract((vLoc.x + vLoc.y + vLoc.z) * 30.0));
+          float grain = fract(sin(dot(floor(vLoc * 220.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+          diffuseColor.rgb = base * mix(0.74, 1.0, stripe) * (0.9 + 0.2*grain);
+        }`)
+      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nif (vCut > 0.5) specularStrength = 0.0;');
+  };
+  return m;
+}
+export const brainMat  = cutLook(new THREE.MeshPhongMaterial({vertexColors:true, specular:0x555555, shininess:35, side:THREE.DoubleSide}));
+export const pebbleMat = cutLook(new THREE.MeshPhongMaterial({vertexColors:true, specular:0xaaaaaa, shininess:90, side:THREE.DoubleSide}));
+export const beadMat   = cutLook(new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:140, side:THREE.DoubleSide}));
+export const gemMat    = cutLook(new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:200, side:THREE.DoubleSide}));
+export const planetMat = cutLook(new THREE.MeshPhongMaterial({vertexColors:true, specular:0x335577, shininess:25, side:THREE.DoubleSide}));
+export const legoMat   = cutLook(new THREE.MeshPhongMaterial({vertexColors:true, specular:0x666666, shininess:70, side:THREE.DoubleSide}));
+export const plantMat  = cutLook(new THREE.MeshPhongMaterial({vertexColors:true, specular:0x222222, shininess:20, side:THREE.DoubleSide}));
 
 // Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
 // TG (optional): group id per triangle (one group = one convex primitive). With it, every cut gets a lid, so cut
@@ -40,7 +60,7 @@ export function cutMesh(P, N, C, F, TG){
     const rx = cellRange(mn[0],mx[0]), ry = cellRange(mn[1],mx[1]), rz = cellRange(mn[2],mx[2]);
     if (rx.length===1 && ry.length===1 && rz.length===1 && fullyIn(mn[0],mx[0],rx[0]) && fullyIn(mn[1],mx[1],ry[0]) && fullyIn(mn[2],mx[2],rz[0])){
       const o = out[rx[0]*9+ry[0]*3+rz[0]], cen = [(rx[0]-1)*CP,(ry[0]-1)*CP,(rz[0]-1)*CP];
-      for (const p of vs) o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8]);
+      for (const p of vs) o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8],0);
       continue;
     }
     for (const cx of rx) for (const cy of ry) for (const cz of rz){
@@ -60,11 +80,12 @@ export function cutMesh(P, N, C, F, TG){
       }
       const o = out[cx*9+cy*3+cz];
       for (let k=1;k<poly.length-1;k++) for (const p of [poly[0],poly[k],poly[k+1]])
-        o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8]);
+        o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8],0);
     }
   }
   if (caps) for (const [key, pts] of caps){            // lids: convex hull of the points on the cell wall
-    const plane = key % 6, ax = plane >> 1, sg = plane % 2 === 0 ? 1 : -1, cell = Math.floor(key/6) % 27;
+    const plane = key % 6, ax = plane >> 1, sg = plane % 2 === 0 ? 1 : -1, cell = Math.floor(key/6) % 27, grp = Math.floor(key/162);
+    const inset = 0.0005 + 0.0005*(7 - grp % 8);          // lids of different bodies never share one plane (later body in front)
     const a = (ax+1)%3, b = (ax+2)%3, uniq = [];
     for (const p of pts) if (!uniq.some(q => Math.abs(q[a]-p[a]) < 1e-4 && Math.abs(q[b]-p[b]) < 1e-4)) uniq.push(p);
     if (uniq.length < 3) continue;
@@ -78,20 +99,21 @@ export function cutMesh(P, N, C, F, TG){
     let area = 0; for (let i=0;i<hull.length;i++){ const p = hull[i], q = hull[(i+1)%hull.length]; area += p[a]*q[b] - q[a]*p[b]; }
     if (Math.abs(area) < 2e-5) continue;
     const m = [0,0,0,0,0,0]; for (const p of hull) for (let k=0;k<6;k++) m[k] += p[k]/hull.length;
-    m[ax] = sg*h;
+    m[ax] = sg*(h - inset);
     const nrm = [0,0,0]; nrm[ax] = sg;
     const o = out[cell];
     for (let i=0;i<hull.length;i++){
       const p = hull[i], q = hull[(i+1)%hull.length];
-      for (const v of [m, p, q]){ const pos = v.slice(0,3); pos[ax] = sg*h; o.push(pos[0],pos[1],pos[2], nrm[0],nrm[1],nrm[2], v[3],v[4],v[5]); }
+      for (const v of [m, p, q]){ const pos = v.slice(0,3); pos[ax] = sg*(h - inset); o.push(pos[0],pos[1],pos[2], nrm[0],nrm[1],nrm[2], v[3],v[4],v[5], 1); }
     }
   }
   return out.map(arr => {
-    if (arr.length < 27) return null;
-    const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(new Float32Array(arr), 9);
+    if (arr.length < 30) return null;
+    const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(new Float32Array(arr), 10);
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib,3,0));
     g.setAttribute('normal',   new THREE.InterleavedBufferAttribute(ib,3,3));
     g.setAttribute('color',    new THREE.InterleavedBufferAttribute(ib,3,6));
+    g.setAttribute('aCut',     new THREE.InterleavedBufferAttribute(ib,1,9));      // 1 = lid of a cut
     return g;
   });
 }
@@ -306,7 +328,7 @@ export const BLOB_CFG = {
 export function generateBlobs(kind){
   const cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = CR, sp = 2*LIM/NG, total = NG*NG*NG;
   const maxN = Math.max(sphereTpl(20,14).n, octaTpl().n, icoTpl().n), maxI = Math.max(sphereTpl(20,14).idx.length, octaTpl().idx.length, icoTpl().idx.length);
-  const P = new Float32Array(total*maxN*3), N = new Float32Array(total*maxN*3), C = new Float32Array(total*maxN*3), F = new Uint32Array(total*maxI);
+  const P = new Float32Array(total*maxN*3), N = new Float32Array(total*maxN*3), C = new Float32Array(total*maxN*3), F = new Uint32Array(total*maxI), G = new Uint32Array(total*maxI/3);
   const colorAt = makePattern(), v = new THREE.Vector3(), nrm = new THREE.Vector3(), cen = new THREE.Vector3(), q = new THREE.Quaternion(), eul = new THREE.Euler();
   const rnd = (a,b) => a + Math.random()*(b-a);
   let vo = 0, fo = 0;
@@ -329,9 +351,10 @@ export function generateBlobs(kind){
       P[o]=v.x; P[o+1]=v.y; P[o+2]=v.z; N[o]=nrm.x; N[o+1]=nrm.y; N[o+2]=nrm.z; C[o]=c.r; C[o+1]=c.g; C[o+2]=c.b;
     }
     for (let t=0;t<T.idx.length;t++) F[fo+t] = T.idx[t] + vo;
+    G.fill(i*NG*NG + j*NG + k + 1, fo/3, (fo + T.idx.length)/3);
     vo += T.n; fo += T.idx.length;
   }
-  return [cutMesh(P.subarray(0,vo*3), N.subarray(0,vo*3), C.subarray(0,vo*3), F.subarray(0,fo)), cfg.mat];
+  return [cutMesh(P.subarray(0,vo*3), N.subarray(0,vo*3), C.subarray(0,vo*3), F.subarray(0,fo), G.subarray(0,fo/3)), cfg.mat];
 }
 
 // Planet with continents, oceans, polar caps and a glowing core (random each time)
@@ -365,7 +388,8 @@ export function generatePlanet(){
   let nv = 0, nfTot = 0; parts.forEach(p => { nv += p.n; nfTot += p.F.length; });
   const P = new Float32Array(nv*3), C = new Float32Array(nv*3), F = new Uint32Array(nfTot), N = new Float32Array(nv*3);
   let vo = 0, fo = 0;
-  parts.forEach(p => { P.set(p.P, vo*3); C.set(p.C, vo*3); for (let t=0;t<p.F.length;t++) F[fo+t] = p.F[t]+vo; vo += p.n; fo += p.F.length; });
+  const TG = new Uint32Array(nfTot/3);
+  parts.forEach((p, pi) => { P.set(p.P, vo*3); C.set(p.C, vo*3); for (let t=0;t<p.F.length;t++) F[fo+t] = p.F[t]+vo; TG.fill(pi+1, fo/3, (fo+p.F.length)/3); vo += p.n; fo += p.F.length; });
   const a = new THREE.Vector3(), b = new THREE.Vector3(), cc = new THREE.Vector3();
   for (let t=0;t<F.length/3;t++){
     const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
@@ -373,7 +397,7 @@ export function generatePlanet(){
     for (const i of [i0,i1,i2]){ N[i*3]+=cc.x; N[i*3+1]+=cc.y; N[i*3+2]+=cc.z; }
   }
   for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
-  return [cutMesh(P, N, C, F), planetMat];
+  return [cutMesh(P, N, C, F, TG), planetMat];
 }
 
 
