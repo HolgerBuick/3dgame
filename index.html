@@ -149,14 +149,14 @@ const tmp = new THREE.Vector3();
 // how far a slot is currently pulled out of the grid (sum of the offsets of the 3 layers it sits in)
 const slotDisp = s => SOFF[s];
 function layout(snap){
-  const base = solved ? ASSEMBLED : 1, gT = V.glass && !solved ? 1 : 0;
+  const base = ASSEMBLED, gT = V.glass && !solved ? 1 : 0;      // packing together: cubes close up without any gap
   let displaced = false;
   for (const o of SOFF){
     if (V.packing){ o.multiplyScalar(0.82); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
     if (o.lengthSq() > 1e-4) displaced = true;
   }
   if (V.packing){ V.spreadK += (base - V.spreadK) * 0.18; root.position.multiplyScalar(0.82); if (root.position.lengthSq() < 1e-5) root.position.set(0,0,0); }
-  if (V.packing && !displaced && Math.abs(V.spreadK - base) < 0.01 && root.position.lengthSq() === 0){ V.spreadK = base; V.packing = false; }
+  if (V.packing && !displaced && Math.abs(V.spreadK - base) < 0.01 && root.position.lengthSq() === 0){ V.spreadK = base; V.packing = false; SOFF.forEach(o => o.set(0,0,0)); }
   const kT = V.spreadK;
   if (snap){ V.k = kT; V.glassA = gT; }
   else { V.k += (kT-V.k)*0.3; V.glassA += (gT-V.glassA)*0.14; }
@@ -302,7 +302,7 @@ $('prev').onclick = e => { previewOn = !previewOn; e.currentTarget.classList.tog
 $('undo').onclick = () => { if (busy || solved || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
-  const snap = viewSnapshot(), base = solved ? ASSEMBLED : 1;
+  const snap = viewSnapshot(), base = ASSEMBLED;
   const changed = snap.offs.some(o=>o.lengthSq() > 1e-4) || Math.abs(snap.spread-base) > 0.01 || snap.pos.lengthSq() > 1e-4;
   if (changed && !solved) pushAction({type:'pack', offs:snap.offs, spread:snap.spread, pos:snap.pos});
   V.packing = true;
