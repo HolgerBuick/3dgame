@@ -334,8 +334,8 @@ function rubikScramble(n){
   }
   if (isSolved()) rubikScramble(n + 1);
 }
-function newLevel(restore){
-  applyMotif(restore);
+function newLevel(restore, keepPieces){
+  if (!keepPieces) applyMotif(restore);
   const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
   layerTurn = null; busy = false; rubDrag = null;
   if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(Math.min(8 + level*2, 24)); }
@@ -481,14 +481,18 @@ $('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
 $('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
 $('motif').onchange = e => { motifPref = e.target.value; e.target.blur(); newLevel(); };
 const MAXLEVEL = 10;
+let pendingLevel = null;                          // the stepper only changes the number; the puzzle is rebuilt once when the menu closes
 function setLevel(n){
-  n = Math.max(1, Math.min(MAXLEVEL, n)); if (n === level) return;
-  if (moves > 0 && !solved && !confirm('Start a new puzzle at level ' + n + '?')) return;
-  level = n; newLevel();
+  n = Math.max(1, Math.min(MAXLEVEL, n)); pendingLevel = n === level ? null : n; $('lvtxt').textContent = n;
 }
-$('lvdn').onclick = e => { e.stopPropagation(); setLevel(level-1); };
-$('lvup').onclick = e => { e.stopPropagation(); setLevel(level+1); };
-$('newpuz').onclick = () => { if (moves > 0 && !solved && !confirm('Start a new puzzle?')) return; newLevel(); };
+function applyPendingLevel(){
+  if (pendingLevel === null) return; const n = pendingLevel; pendingLevel = null;
+  if (moves > 0 && !solved && !confirm('Start a new puzzle at level ' + n + '?')){ $('lvtxt').textContent = level; return; }
+  level = n; newLevel(null, true);                 // same picture, new shuffle: no waiting
+}
+$('lvdn').onclick = e => { e.stopPropagation(); setLevel((pendingLevel ?? level)-1); };
+$('lvup').onclick = e => { e.stopPropagation(); setLevel((pendingLevel ?? level)+1); };
+$('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = level; if (moves > 0 && !solved && !confirm('Start a new puzzle?')) return; newLevel(); };
 
 
 
@@ -1017,15 +1021,16 @@ function tourEv(name, amount){
 $('tourbtn').onclick = () => { if (tour.on) endTour(); else startTour(); };
 // ☰ menu: share, how to play, install
 $('menubtn').onclick = e => {
-  e.stopPropagation(); const open = $('menu').classList.toggle('show');
+  e.stopPropagation(); const open = $('menu').classList.toggle('show'); if (!open) setTimeout(applyPendingLevel, 0);
   if (open){                                                  // pops up above the button
     const r = $('menubtn').getBoundingClientRect(), m = $('menu').style;
     m.bottom = (innerHeight - r.top + 10) + 'px'; m.top = 'auto'; m.left = 'auto'; m.right = Math.max(8, innerWidth - r.right) + 'px';
     prepareShare();
   }
 };
-$('menu').addEventListener('click', () => setTimeout(() => $('menu').classList.remove('show'), 0));
-addEventListener('pointerdown', e => { if (!$('menu').contains(e.target) && e.target !== $('menubtn') && !$('menubtn').contains(e.target)) $('menu').classList.remove('show'); });
+const closeMenu = () => { $('menu').classList.remove('show'); setTimeout(applyPendingLevel, 0); };
+$('menu').addEventListener('click', e => { if (e.target.closest('#lvlrow')) return; setTimeout(closeMenu, 0); });
+addEventListener('pointerdown', e => { if (!$('menu').contains(e.target) && e.target !== $('menubtn') && !$('menubtn').contains(e.target) && $('menu').classList.contains('show')) closeMenu(); });
 $('tourskip').onclick = () => { if (tour.on && !tour.done) tourNext(); };
 $('tourend').onclick = endTour;
 
