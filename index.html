@@ -24,7 +24,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
-<div id="help">Drag to rotate · pinch to zoom · tap two cubes to swap them</div>
+<div id="help">Drag to rotate · pinch to zoom · twist with 2 fingers to roll · tap two cubes to swap them</div>
 <div id="msg"></div>
 <div id="bar">
   <button id="hint">Hint</button>
@@ -175,7 +175,7 @@ $('reset').onclick = () => { if (!solved) newLevel(); };
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let downInfo = null, pinchStart = 0, pinchDist0 = 0, spin = 0, vel = {x:0,y:0};
+let downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
 const ray = new THREE.Raycaster();
 let lastTap = {x:-99,y:-99,k:0};
 
@@ -183,7 +183,7 @@ canvas.addEventListener('pointerdown', e=>{
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false};
-  else { if (downInfo) downInfo.moved = true; const [a,b] = [...pointers.values()]; pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; }
+  else { if (downInfo) downInfo.moved = true; const [a,b] = [...pointers.values()]; pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = Math.atan2(b.y-a.y, b.x-a.x); }
   vel.x = vel.y = 0;
   $('help').style.opacity = 0;
 });
@@ -194,6 +194,12 @@ canvas.addEventListener('pointermove', e=>{
   if (pointers.size === 2){
     const [a,b] = [...pointers.values()];
     dist = clampDist(pinchStart * pinchDist0 / Math.max(10, Math.hypot(a.x-b.x,a.y-b.y)));
+    // two-finger twist: roll the cube around the viewing axis
+    const ang = Math.atan2(b.y-a.y, b.x-a.x);
+    let d = ang - lastAngle;
+    if (d > Math.PI) d -= 2*Math.PI; else if (d < -Math.PI) d += 2*Math.PI;
+    lastAngle = ang;
+    root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -d));
     return;
   }
   if (downInfo && !downInfo.moved && Math.hypot(e.clientX-downInfo.x, e.clientY-downInfo.y) > 8) downInfo.moved = true;
