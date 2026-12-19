@@ -112,6 +112,11 @@
       <option value="forest">🌲 Forest</option>
       <option value="fish">🐟 Fish</option>
       <option value="town">🏙️ Town</option>
+      <option value="menger">🧽 Menger sponge</option>
+      <option value="sierpinski">🔺 Sierpinski pyramid</option>
+      <option value="hilbert">🐍 Hilbert curve</option>
+      <option value="knot">➰ Knot</option>
+      <option value="pipes">🚰 Pipes</option>
     </select></div>
   <button id="update" class="ibtn" aria-label="Update" hidden>⟳</button>
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -136,6 +141,7 @@
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
 import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
+import { generateMenger, generateSierpinski, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
@@ -324,8 +330,8 @@ function rubikScramble(n){
   }
   if (isSolved()) rubikScramble(n + 1);
 }
-function newLevel(){
-  applyMotif();
+function newLevel(restore){
+  applyMotif(restore);
   const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
   layerTurn = null; busy = false; rubDrag = null;
   if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(Math.min(8 + level*2, 24)); }
@@ -343,6 +349,11 @@ function newLevel(){
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
   SOFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
   V.glass = glassMode !== 'off';
+  if (restore && restore.state){
+    state = restore.state.slice(); moves = restore.moves|0; $('moves').textContent = moves;
+    cubes.forEach((c, i) => { const q = restore.rots && restore.rots[i]; if (q){ c.userData.rot.fromArray(q); c.userData.rotVis.fromArray(q); } });
+    if (V.glass !== (glassMode !== 'off')) V.glass = glassMode !== 'off';
+  }
   place(); refresh();
 }
 const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1), ORANGE = new THREE.Color(1,0.62,0.2);
@@ -462,9 +473,9 @@ $('next').onclick = () => { if (updateReady) return applyUpdate(); level++; newL
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town'};
-const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','menger','sierpinski','hilbert','knot','pipes'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', menger:'Menger sponge', sierpinski:'Sierpinski pyramid', hilbert:'Hilbert curve', knot:'Knot', pipes:'Pipes'};
+const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, menger:generateMenger, sierpinski:generateSierpinski, hilbert:generateHilbert, knot:generateKnot, pipes:generatePipes};
 let motifPref = 'mix', wantBrain = false, brainGeoms = null;
 
 function setPieces(geoms, mat){
@@ -495,18 +506,24 @@ function buildPreview(geoms, mat){
   });
 }
 
-function applyMotif(){
+function seededRandom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let genSeed = 0;
+function applyMotif(restore){
   const all = MOTIFS.filter(x => x !== 'mix');
-  const m = motifPref === 'mix' ? all[Math.random()*all.length|0] : motifPref;
+  const m = restore && MOTIFS.includes(restore.shown) && restore.shown !== 'mix' ? restore.shown : motifPref === 'mix' ? all[Math.random()*all.length|0] : motifPref;
+  genSeed = restore && restore.seed ? restore.seed : (Math.random()*4294967295|0) || 1;
+  const realRandom = Math.random; Math.random = seededRandom(genSeed);          // same seed = the very same pieces again (for saving)
+  try {
   wantBrain = m === 'brain';
   if (m === 'brain' && brainGeoms) setPieces(brainGeoms, brainMat);
   else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
+  } finally { Math.random = realRandom; }
   $('credit').style.opacity = (m === 'brain' && brainGeoms) ? .45 : 0;
   $('motif').value = motifPref;
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', menger:'🧽', sierpinski:'🔺', hilbert:'🐍', knot:'➰', pipes:'🚰'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -630,7 +647,7 @@ function updateRubDrag(x, y){
     d.slots = [...Array(27).keys()].filter(sl => slotCoord(sl, best.j) === slotCoord(d.slot, best.j));
     layerTurn = {slots:d.slots, set:new Set(d.slots), axis:d.t, q:new THREE.Quaternion(), angle:0, dragging:true};
   }
-  d.angle = Math.max(-Math.PI, Math.min(Math.PI, (dx*d.dir.x + dy*d.dir.y) * 0.017));     // about 90 px per quarter turn
+  d.angle = Math.max(-Math.PI, Math.min(Math.PI, (dx*d.dir.x + dy*d.dir.y) * 0.0085));     // about 185 px per quarter turn (half as fast as the finger-tracking feel of before)
   layerTurn.angle = d.angle;
 }
 function finishRubDrag(){
@@ -810,7 +827,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {upd
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -821,7 +838,19 @@ async function runningPageHash(){
   return null;
 }
 const gameInProgress = () => moves > 0 && !solved;
+/* ---------- keep the game when the phone discards the page in the background ---------- */
+function saveGame(){
+  try {
+    const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
+    localStorage.setItem('cubeswap-save', JSON.stringify(solved ? {...base, level: level+1} :
+      {...base, level, shown: shownMotif, seed: genSeed, state, moves, rots: cubes.map(c => c.userData.rot.toArray())}));
+  } catch {}
+}
+setInterval(saveGame, 2000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
+addEventListener('pagehide', saveGame);
 function applyUpdate(){
+  saveGame();
   // keep the player's progress and settings across the reload
   try { sessionStorage.setItem('cubeswap-resume', JSON.stringify({level: solved ? level+1 : level, motif: motifPref, glass: glassMode, preview: previewOn, mode: curMode()})); } catch {}
   location.reload();
@@ -1121,7 +1150,16 @@ try {                                                     // coming back from an
   if (r){ level = r.level || 1; motifPref = r.motif || motifPref; setGlassMode(r.glass || 'clear');
           previewOn = r.preview !== false; $('pvbox').classList.toggle('off', !previewOn); }
 } catch {}
-newLevel();
+let savedGame = null;
+try { savedGame = JSON.parse(localStorage.getItem('cubeswap-save') || 'null'); } catch {}
+if (savedGame && !(Array.isArray(savedGame.state) && savedGame.state.length === 27 && new Set(savedGame.state).size === 27)) savedGame = savedGame && {...savedGame, state: null};
+if (savedGame){
+  if (savedGame.mode) setMode(savedGame.mode, true);
+  level = savedGame.level || level; motifPref = savedGame.motif || motifPref;
+  if (savedGame.glass) setGlassMode(savedGame.glass);
+  previewOn = savedGame.preview !== false; $('pvbox').classList.toggle('off', !previewOn);
+}
+newLevel(savedGame && savedGame.state ? savedGame : null);
 frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(startTour, 1200);

@@ -159,21 +159,21 @@ export function makePattern(){
 }
 
 const tplCache = {};
-function tplFrom(g){
+export function tplFrom(g){
   g = g.index ? g : g;                                    // polyhedra are non-indexed, spheres are indexed
   const n = g.attributes.position.count;
   const idx = g.index ? g.index.array : Uint32Array.from({length:n}, (_,i)=>i);
   return {pos:g.attributes.position.array, nor:g.attributes.normal.array, idx, n};
 }
-const sphereTpl = (w,h) => tplCache['s'+w+'x'+h] ||= tplFrom(new THREE.SphereGeometry(1,w,h));
-const octaTpl = () => tplCache.octa ||= tplFrom(new THREE.OctahedronGeometry(1,0));
-const icoTpl  = () => tplCache.ico  ||= tplFrom(new THREE.IcosahedronGeometry(1,0));
-const boxTpl  = () => tplCache.box  ||= tplFrom(new THREE.BoxGeometry(1,1,1));
-const cylTpl  = (seg, open) => tplCache['c'+seg+open] ||= tplFrom(new THREE.CylinderGeometry(1,1,1,seg,1,open));
+export const sphereTpl = (w,h) => tplCache['s'+w+'x'+h] ||= tplFrom(new THREE.SphereGeometry(1,w,h));
+export const octaTpl = () => tplCache.octa ||= tplFrom(new THREE.OctahedronGeometry(1,0));
+export const icoTpl  = () => tplCache.ico  ||= tplFrom(new THREE.IcosahedronGeometry(1,0));
+export const boxTpl  = () => tplCache.box  ||= tplFrom(new THREE.BoxGeometry(1,1,1));
+export const cylTpl  = (seg, open) => tplCache['c'+seg+open] ||= tplFrom(new THREE.CylinderGeometry(1,1,1,seg,1,open));
 
 // Collects transformed template shapes into one mesh, then cuts it into the 27 cells.
 // taper [r0,r1] narrows a cylinder from bottom (r0) to top (r1).
-function meshBuilder(){
+export function meshBuilder(){
   const P = [], N = [], C = [], F = [], G = [], v = new THREE.Vector3(), n = new THREE.Vector3();
   let gid = 0;
   return {
@@ -192,9 +192,9 @@ function meshBuilder(){
     cut(){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), Uint32Array.from(G)); }
   };
 }
-const rnd = (a,b) => a + Math.random()*(b-a);
-const QI = new THREE.Quaternion();
-const vivid = c => { const h = {}; c.getHSL(h); return new THREE.Color().setHSL(h.h, Math.min(1, h.s + 0.35), Math.min(.58, Math.max(.36, h.l))); };
+export const rnd = (a,b) => a + Math.random()*(b-a);
+export const QI = new THREE.Quaternion();
+export const vivid = c => { const h = {}; c.getHSL(h); return new THREE.Color().setHSL(h.h, Math.min(1, h.s + 0.35), Math.min(.58, Math.max(.36, h.l))); };
 
 // Lego: layers of bricks (1x1 .. 2x4 studs) packed at random, staggered like a real build
 export function generateLego(){
