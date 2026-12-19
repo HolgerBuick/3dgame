@@ -1,0 +1,35 @@
+name: Reduce 3D model
+# Manual run: downloads a big STL from a URL, shrinks it, commits the small result to models/.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Direct URL of a binary .stl file
+        required: true
+        default: https://upload.wikimedia.org/wikipedia/commons/a/ad/Brain_AS.stl
+      name:
+        description: Output name (models/<name>.bin)
+        required: true
+        default: brain
+      triangles:
+        description: Target triangle count
+        required: true
+        default: '60000'
+permissions:
+  contents: write
+jobs:
+  reduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy fast-simplification
+      - run: curl -fL --retry 5 --retry-delay 20 -A "3dgame-model-reducer (GitHub Actions)" -o /tmp/in.stl "${{ inputs.url }}"
+      - run: python3 tools/reduce_model.py /tmp/in.stl "models/${{ inputs.name }}.bin" "${{ inputs.triangles }}"
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add models
+          git commit -m "Add reduced model ${{ inputs.name }}" || echo "nothing to commit"
+          git push
