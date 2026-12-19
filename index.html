@@ -25,7 +25,7 @@
   .ibtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .ibtn:active{background:#ffffff30}
   .ibtn.on{background:#7f9cff38;border-color:#9fb6ffaa;color:#fff}
-  #tools{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 56px);display:flex;gap:8px;z-index:3}
+  #tools{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:14px;z-index:3}
   #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
   #menubtn{width:38px;height:34px;border-radius:12px}
   #menu{position:fixed;right:12px;top:calc(env(safe-area-inset-top) + 50px);z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
@@ -699,14 +699,26 @@ $('install').onclick = async () => {
 };
 $('ioshintclose').onclick = () => { $('ioshint').hidden = true; };
 // picture of the cube right now (rendered on demand, so it works without keeping the drawing buffer)
-function snapshot(){ return new Promise(res => { renderer.setScissorTest(false); renderer.setViewport(0,0,innerWidth,innerHeight); renderer.render(scene, camera); canvas.toBlob(res, 'image/png'); }); }
+// A small JPEG of the cube is prepared as soon as the menu opens, so Share does not have to wait for a big PNG
+// (a slow share also loses the browser's "user just tapped" permission).
+let shareFile = null, sharePrep = null;
+function prepareShare(){
+  shareFile = null; let done; sharePrep = new Promise(r => done = r);
+  try {
+    renderer.setScissorTest(false); renderer.setViewport(0,0,innerWidth,innerHeight); renderer.render(scene, camera);
+    const k = Math.min(1, 640 / Math.max(canvas.width, canvas.height)), c2 = document.createElement('canvas');
+    c2.width = Math.max(1, Math.round(canvas.width*k)); c2.height = Math.max(1, Math.round(canvas.height*k));
+    const x = c2.getContext('2d'); x.fillStyle = '#0b0f1a'; x.fillRect(0,0,c2.width,c2.height); x.drawImage(canvas, 0, 0, c2.width, c2.height);   // drawn right after render: the buffer is still valid
+    c2.toBlob(b => { if (b) shareFile = new File([b], 'cube-swap.jpg', {type:'image/jpeg'}); done(); }, 'image/jpeg', 0.82);
+  } catch { done(); }
+}
 $('share').onclick = async () => {
   const url = location.href.split('#')[0].split('?')[0];
   const text = solved ? `I solved level ${level} of Cube Swap in ${moves} moves! Can you do it?` : 'Cube Swap – a 3D puzzle in the browser. Swap the mini cubes until the picture is whole again!';
   const data = {title:'Cube Swap', text: text + ' ' + url, url};
-  try { const blob = await snapshot(); const file = new File([blob], 'cube-swap.png', {type:'image/png'});
-        if (navigator.canShare && navigator.canShare({files:[file]})) data.files = [file]; } catch {}
-  if (navigator.share){
+  if (!shareFile && sharePrep) await Promise.race([sharePrep, new Promise(r => setTimeout(r, 700))]);   // very quick tap: give the picture a moment, never longer
+  if (shareFile) try { if (navigator.canShare && navigator.canShare({files:[shareFile]})) data.files = [shareFile]; } catch {}
+  if (navigator.share){                                  // straight away: no waiting before the share sheet opens
     try { await navigator.share(data); } catch (e){ if (e.name !== 'AbortError') { delete data.files; try { await navigator.share(data); } catch {} } }
   } else {
     try { await navigator.clipboard.writeText(url); toast('Link copied – paste it anywhere to share'); }
@@ -778,7 +790,7 @@ function tourEv(name, amount){
 }
 $('tourbtn').onclick = () => { if (tour.on) endTour(); else startTour(); };
 // ☰ menu: share, how to play, install
-$('menubtn').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('show'); };
+$('menubtn').onclick = e => { e.stopPropagation(); const open = $('menu').classList.toggle('show'); if (open) prepareShare(); };
 $('menu').addEventListener('click', () => setTimeout(() => $('menu').classList.remove('show'), 0));
 addEventListener('pointerdown', e => { if (!$('menu').contains(e.target) && e.target !== $('menubtn') && !$('menubtn').contains(e.target)) $('menu').classList.remove('show'); });
 $('tourskip').onclick = () => { if (tour.on && !tour.done) tourNext(); };
@@ -792,14 +804,14 @@ function slotScreen(s){
 const visibleAt = (s, p) => { const c = pickCube(p[0], p[1]); return !!c && c.userData.slot === s; };
 function okScreen(p){                  // not under the HUD, the preview, the tour card or the edges
   const cardTop = $('tour').getBoundingClientRect().top || innerHeight - 200;
-  if (p[1] < 105 || p[1] > cardTop - 12 || p[0] < 28 || p[0] > innerWidth - 28) return false;
+  if (p[1] < 75 || p[1] > cardTop - 12 || p[0] < 28 || p[0] > innerWidth - 28) return false;
   { const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34); if (p[0] > innerWidth - size - 20 && p[1] < 58 + size + 12) return false; }
   return true;
 }
 function visibleSlots(){ const r = []; for (let s=0;s<27;s++){ const p = slotScreen(s); if (okScreen(p) && visibleAt(s, p)) r.push([s, p]); } return r; }
 function cubeCenter(){ const v = root.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x+1)/2*innerWidth, (1-v.y)/2*innerHeight]; }
 function freeArea(){                     // a spot beside the cube where two fingers fit (or null)
-  const top = 105, bottom = $('tour').getBoundingClientRect().top - 10;
+  const top = 75, bottom = $('tour').getBoundingClientRect().top - 10;
   const free = p => okScreen(p) && !pickCube(p[0], p[1]);
   let best = null, bd = -Infinity;
   for (let y = top+20; y < bottom-20; y += 20) for (let x = 40; x < innerWidth-40; x += 20) for (const vert of [false, true]){
@@ -850,7 +862,7 @@ function placeFinger(id, p, press){
 }
 function tourFrame(now){
   if (!tour.on) return;
-  $('tour').style.bottom = ($('bar').offsetHeight + 8) + 'px';
+  { const tr = $('tools').getBoundingClientRect(); $('tour').style.bottom = (tr.height ? innerHeight - tr.top + 10 : $('bar').offsetHeight + 8) + 'px'; }
   const st = tour.steps[tour.i];
   if (tour.settle && pointers.size > 0) tour.settle = 0;              // the player takes over
   if (tour.settle){                                                  // bring the cube back to a comfortable size for this step
