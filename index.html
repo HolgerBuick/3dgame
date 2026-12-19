@@ -109,15 +109,16 @@ const SPREAD_MAX = 2.6;
 const V = { glass:true, k:1, glassA:1, packing:false, spreadK:1 };
 const AXDIR = [0,1,2].map(a => { const d = new THREE.Vector3(); d.setComponent(a,1); return d; });
 const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 : s%3;
-// every one of the 9 layers (3 axes x 3 positions) can be pulled out freely; offset in cube space
-const OFF = Array.from({length:9}, () => new THREE.Vector3());
+// groups of cubes can be pulled out freely; offsets are in cube space
+// (every slot has its own offset, so only cubes that still sit together move together)
+const SOFF = Array.from({length:27}, () => new THREE.Vector3());
 const tmp = new THREE.Vector3();
 // how far a slot is currently pulled out of the grid (sum of the offsets of the 3 layers it sits in)
-const slotDisp = s => { const d = new THREE.Vector3(); for (let ax=0; ax<3; ax++) d.add(OFF[ax*3 + slotCoord(s,ax)]); return d; };
+const slotDisp = s => SOFF[s];
 function layout(snap){
   const base = solved ? ASSEMBLED : 1, gT = V.glass && !solved ? 1 : 0;
   let displaced = false;
-  for (const o of OFF){
+  for (const o of SOFF){
     if (V.packing){ o.multiplyScalar(0.82); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
     if (o.lengthSq() > 1e-4) displaced = true;
   }
@@ -137,7 +138,7 @@ function layout(snap){
     u.edges.material.opacity = 0.9 * a;
     if (u.anim) return;
     tmp.copy(slots[s]).multiplyScalar(V.k);
-    for (let ax=0; ax<3; ax++) tmp.add(OFF[ax*3 + slotCoord(s,ax)]);
+    tmp.add(SOFF[s]);
     if (snap) c.position.copy(tmp); else c.position.lerp(tmp, 0.35);
   });
 }
@@ -165,7 +166,7 @@ function newLevel(){
   $('lvl').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
-  OFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
+  SOFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
   V.glass = cubesPref; $('glass').classList.toggle('on', V.glass);
   place(); refresh();
 }
@@ -235,16 +236,16 @@ $('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('o
 $('tint').onclick = e => { tintOn = !tintOn; e.currentTarget.classList.toggle('on', tintOn); refresh(); };
 // ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
-function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:OFF.map(o=>o.clone())}; }
+function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
 function undoAction(h){
   V.packing = false;
   if (h.type === 'swap') swapSlots(h.a, h.b, false);
-  else if (h.type === 'layer') OFF[h.key].copy(h.from);
+  else if (h.type === 'layer') h.slots.forEach((sl,i) => SOFF[sl].copy(h.from[i]));
   else if (h.type === 'view'){
     V.spreadK = h.spread; root.position.copy(h.pos); dist = h.dist;
     root.quaternion.premultiply(h.qDelta.clone().invert());            // take back the roll of that gesture
   }
-  else if (h.type === 'pack'){ h.offs.forEach((o,i) => OFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
+  else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
 }
 $('undo').onclick = () => { if (busy || solved || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
@@ -528,9 +529,11 @@ canvas.addEventListener('pointermove', e=>{
       const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;   // world units per pixel
       const mx = (a.x+b.x)/2 - layerDrag.mid.x, my = (a.y+b.y)/2 - layerDrag.mid.y;
       const w = new THREE.Vector3(mx*wpp, -my*wpp, 0).applyQuaternion(root.quaternion.clone().invert());   // screen -> cube space
-      const o = OFF[layerDrag.key];
-      o.copy(layerDrag.start).add(w);
-      if (o.length() > 7) o.setLength(7);
+      layerDrag.slots.forEach((sl, i) => {
+        const o = SOFF[sl];
+        o.copy(layerDrag.starts[i]).add(w);
+        if (o.length() > 7) o.setLength(7);
+      });
       return;
     }
     // zoom / spread: the whole cube also follows the fingers (pan)
@@ -569,7 +572,7 @@ function endPointer(e){
   if (pointers.size < 2 && gestureSnap && twoMode && !solved){
     const g = gestureSnap;
     if (twoMode === 'layer' && layerDrag){
-      if (OFF[layerDrag.key].distanceTo(layerDrag.start) > 0.02) pushAction({type:'layer', key:layerDrag.key, from:layerDrag.start});
+      if (SOFF[layerDrag.slots[0]].distanceTo(layerDrag.starts[0]) > 0.02) pushAction({type:'layer', slots:layerDrag.slots, from:layerDrag.starts});
     } else if (twoMode === 'zoom' || twoMode === 'spread'){
       const qDelta = root.quaternion.clone().multiply(g.q.clone().invert());
       if (Math.abs(V.spreadK-g.spread) > 0.01 || root.position.distanceTo(g.pos) > 0.02 || Math.abs(dist-g.dist) > 0.05 || qDelta.angleTo(new THREE.Quaternion()) > 0.02)
@@ -599,23 +602,25 @@ function pickCube(x, y){
   const hits = ray.intersectObjects(cubes, false);
   return hits.length ? hits[0].object : null;
 }
-// two fingers on cubes that share a layer -> grab that layer
+// two fingers on cubes that share a layer -> grab the part of that layer that still sits together
 function grabLayer(a, b, d0){
   const ca = pickCube(a.x, a.y), cb = pickCube(b.x, b.y);
   if (!ca || !cb) return {both:false, layer:null};
   const sa = ca.userData.slot, sb = cb.userData.slot;
-  // cubes that have been pulled apart (other layers moved) no longer form a slab on screen -> no layer to grab
+  // cubes that have been pulled apart no longer form a slab on screen -> nothing to grab together
   if (slotDisp(sa).distanceTo(slotDisp(sb)) > 0.05) return {both:true, layer:null};
-  let best = -1, bestScore = -1;
+  const d = slotDisp(sa);
+  let best = null;
   for (let ax=0; ax<3; ax++){
     if (slotCoord(sa,ax) !== slotCoord(sb,ax)) continue;
-    // if several layers are shared (e.g. two cubes in one row) take the one facing the viewer
-    const score = Math.abs(AXDIR[ax].clone().applyQuaternion(root.quaternion).z);
-    if (score > bestScore){ bestScore = score; best = ax; }
+    // only cubes of this layer that still have the same displacement as the touched ones are still connected
+    const group = []; for (let s=0;s<27;s++) if (slotCoord(s,ax) === slotCoord(sa,ax) && slotDisp(s).distanceTo(d) <= 0.05) group.push(s);
+    // prefer the biggest intact group (the slab that is really still together); on a tie the layer facing the viewer
+    const facing = Math.abs(AXDIR[ax].clone().applyQuaternion(root.quaternion).z);
+    if (!best || group.length > best.group.length || (group.length === best.group.length && facing > best.facing)) best = {group, facing};
   }
-  if (best < 0) return {both:true, layer:null};
-  const key = best*3 + slotCoord(sa,best);
-  return {both:true, layer:{ key, start: OFF[key].clone(), mid: {x:(a.x+b.x)/2, y:(a.y+b.y)/2}, d0 }};
+  if (!best) return {both:true, layer:null};
+  return {both:true, layer:{ slots:best.group, starts:best.group.map(s => SOFF[s].clone()), mid:{x:(a.x+b.x)/2, y:(a.y+b.y)/2}, d0 }};
 }
 
 function tap(x, y){
@@ -658,7 +663,7 @@ function frame(){
 newLevel();
 frame();
 // debug / test hook
-window.__game = {grabLayer, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, OFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {grabLayer, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
