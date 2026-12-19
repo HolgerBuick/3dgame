@@ -410,41 +410,58 @@ const sphereTpl = (w,h) => tplCache['s'+w+'x'+h] ||= tplFrom(new THREE.SphereGeo
 const octaTpl = () => tplCache.octa ||= tplFrom(new THREE.OctahedronGeometry(1,0));
 const icoTpl  = () => tplCache.ico  ||= tplFrom(new THREE.IcosahedronGeometry(1,0));
 
-// Fill the cube with a grid of jittered, randomly rotated blobs (pebbles, beads, crystals)
+// Fill every mini cube like a little box with WHOLE objects (pebbles, beads, crystals): nothing is cut.
+// Each object is pushed (and if needed shrunk) until it lies completely inside its own cell.
+// The colour pattern still runs across the whole cube, so the 27 boxes form one picture.
 const BLOB_CFG = {
-  pebbles:  {NG:8, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
-  beads:    {NG:7, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
-  crystals: {NG:10, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
+  pebbles:  {per:3, jit:.35, r:[1.0,1.3], axv:.3, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
+  beads:    {per:3, jit:.12, r:[.86,.96], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(14,10), mat:beadMat},
+  crystals: {per:3, jit:.4,  r:[1.0,1.35],axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
 };
 function generateBlobs(kind){
-  const cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = 1.8, sp = 2*LIM/NG, total = NG*NG*NG;
-  const maxN = Math.max(sphereTpl(20,14).n, octaTpl().n, icoTpl().n), maxI = Math.max(sphereTpl(20,14).idx.length, octaTpl().idx.length, icoTpl().idx.length);
-  const P = new Float32Array(total*maxN*3), N = new Float32Array(total*maxN*3), C = new Float32Array(total*maxN*3), F = new Uint32Array(total*maxI);
-  const colorAt = makePattern(), v = new THREE.Vector3(), nrm = new THREE.Vector3(), cen = new THREE.Vector3(), q = new THREE.Quaternion(), eul = new THREE.Euler();
-  const rnd = (a,b) => a + Math.random()*(b-a);
-  let vo = 0, fo = 0;
-  for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++){
-    const T = cfg.tpl(), J = () => (Math.random()-.5)*sp*cfg.jit;
-    cen.set(-LIM+(i+.5)*sp+J(), -LIM+(j+.5)*sp+J(), -LIM+(k+.5)*sp+J());
-    const r = sp*0.5*rnd(cfg.r[0], cfg.r[1]);
-    const S = [r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv)];
-    if (cfg.elong){ const e = Math.random()*3|0; for (let a=0;a<3;a++) S[a] *= a===e ? rnd(1.6,2.3) : 0.72; }
-    if (cfg.rot) q.setFromEuler(eul.set(Math.random()*6.28, Math.random()*6.28, Math.random()*6.28)); else q.identity();
-    const ph = [Math.random()*6.28, Math.random()*6.28, Math.random()*6.28];
-    const c = colorAt(cen).clone(); c.offsetHSL((Math.random()-.5)*0.03, 0, (Math.random()-.5)*(kind==='beads'?0.04:0.14));
-    for (let n=0;n<T.n;n++){
-      const ux = T.pos[n*3], uy = T.pos[n*3+1], uz = T.pos[n*3+2];
-      const bump = cfg.bump ? 1 + cfg.bump*(Math.sin(ux*3+ph[0]) + Math.sin(uy*4+ph[1]) + 0.85*Math.sin(uz*3.5+ph[2])) : 1;
-      v.set(ux*S[0]*bump, uy*S[1]*bump, uz*S[2]*bump).applyQuaternion(q).add(cen);
-      v.x = Math.max(-LIM+.005, Math.min(LIM-.005, v.x)); v.y = Math.max(-LIM+.005, Math.min(LIM-.005, v.y)); v.z = Math.max(-LIM+.005, Math.min(LIM-.005, v.z));
-      nrm.set(T.nor[n*3]/S[0], T.nor[n*3+1]/S[1], T.nor[n*3+2]/S[2]).applyQuaternion(q).normalize();
-      const o = (vo+n)*3;
-      P[o]=v.x; P[o+1]=v.y; P[o+2]=v.z; N[o]=nrm.x; N[o+1]=nrm.y; N[o+2]=nrm.z; C[o]=c.r; C[o+1]=c.g; C[o+2]=c.b;
+  const cfg = BLOB_CFG[kind], per = cfg.per, h = SIZE/2 - 0.012, sp = 2*h/per;
+  const colorAt = makePattern(), rnd = (a,b) => a + Math.random()*(b-a);
+  const v = new THREE.Vector3(), nrm = new THREE.Vector3(), lc = new THREE.Vector3(), q = new THREE.Quaternion(), eul = new THREE.Euler();
+  const geoms = slots.map(cellCen => {
+    const P = [], N = [], C = [], F = [];
+    for (let i=0;i<per;i++) for (let j=0;j<per;j++) for (let k=0;k<per;k++){
+      const T = cfg.tpl(), J = () => (Math.random()-.5)*sp*cfg.jit;
+      lc.set(-h+(i+.5)*sp+J(), -h+(j+.5)*sp+J(), -h+(k+.5)*sp+J());
+      const r = sp*0.5*rnd(cfg.r[0], cfg.r[1]);
+      const S = [r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv)];
+      if (cfg.elong){ const e = Math.random()*3|0; for (let a=0;a<3;a++) S[a] *= a===e ? rnd(1.5,2.1) : 0.72; }
+      if (cfg.rot) q.setFromEuler(eul.set(Math.random()*6.28, Math.random()*6.28, Math.random()*6.28)); else q.identity();
+      const ph = [Math.random()*6.28, Math.random()*6.28, Math.random()*6.28];
+      const c = colorAt(lc.clone().add(cellCen)).clone(); c.offsetHSL((Math.random()-.5)*0.03, 0, (Math.random()-.5)*(kind==='beads'?0.04:0.12));
+      // shape around its own centre
+      const pts = [], lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
+      for (let n=0;n<T.n;n++){
+        const ux = T.pos[n*3], uy = T.pos[n*3+1], uz = T.pos[n*3+2];
+        const bump = cfg.bump ? 1 + cfg.bump*(Math.sin(ux*3+ph[0]) + Math.sin(uy*4+ph[1]) + 0.85*Math.sin(uz*3.5+ph[2])) : 1;
+        v.set(ux*S[0]*bump, uy*S[1]*bump, uz*S[2]*bump).applyQuaternion(q);
+        pts.push(v.x, v.y, v.z);
+        lo[0]=Math.min(lo[0],v.x); lo[1]=Math.min(lo[1],v.y); lo[2]=Math.min(lo[2],v.z); hi[0]=Math.max(hi[0],v.x); hi[1]=Math.max(hi[1],v.y); hi[2]=Math.max(hi[2],v.z);
+      }
+      // shrink if it is bigger than the box, then push it inside
+      const scale = Math.min(1, ...[0,1,2].map(a => 2*h/(hi[a]-lo[a])));
+      const shift = [0,1,2].map(a => { const cc = lc.getComponent(a), mn = cc + lo[a]*scale, mx = cc + hi[a]*scale;
+        return mn < -h ? -h - mn : mx > h ? h - mx : 0; });
+      const base = P.length/3;
+      for (let n=0;n<T.n;n++){
+        P.push(lc.x + pts[n*3]*scale + shift[0], lc.y + pts[n*3+1]*scale + shift[1], lc.z + pts[n*3+2]*scale + shift[2]);
+        nrm.set(T.nor[n*3]/S[0], T.nor[n*3+1]/S[1], T.nor[n*3+2]/S[2]).applyQuaternion(q).normalize();
+        N.push(nrm.x, nrm.y, nrm.z); C.push(c.r, c.g, c.b);
+      }
+      for (let t=0;t<T.idx.length;t++) F.push(T.idx[t] + base);
     }
-    for (let t=0;t<T.idx.length;t++) F[fo+t] = T.idx[t] + vo;
-    vo += T.n; fo += T.idx.length;
-  }
-  return [cutMesh(P.subarray(0,vo*3), N.subarray(0,vo*3), C.subarray(0,vo*3), F.subarray(0,fo)), cfg.mat];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal',   new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute('color',    new THREE.Float32BufferAttribute(C, 3));
+    g.setIndex(F);
+    return g;
+  });
+  return [geoms, cfg.mat];
 }
 
 // Planet with continents, oceans, polar caps and a glowing core (random each time)
