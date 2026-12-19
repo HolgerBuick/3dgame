@@ -19,6 +19,7 @@
   #hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:flex;justify-content:space-between;pointer-events:none;font-size:15px}
   #topbtns{display:flex;gap:6px;pointer-events:auto;align-items:center}
   #topbtns button{min-height:36px;padding:5px 11px;font-size:13px;border-radius:12px}
+  #update{background:#2fa866;border-color:#2fa866;font-weight:700}
   #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px);transform:translateX(-50%);background:#000c;padding:9px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
   #ioshint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#10172bf2;border:1px solid #ffffff40;border-radius:16px;padding:18px 20px;text-align:center;line-height:1.6;font-size:15px;z-index:5}
   #ioshint button{margin-top:10px;min-height:40px}
@@ -45,7 +46,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><div>Level <b id="lvl">1</b></div>
-  <span id="topbtns"><button id="install" hidden>⬇ Install</button><button id="share">Share</button></span>
+  <span id="topbtns"><button id="update" hidden>⟳ Update</button><button id="install" hidden>⬇ Install</button><button id="share">Share</button></span>
   <div>Moves <b id="moves">0</b></div></div>
 <div id="toast"></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
@@ -308,7 +309,7 @@ function packTogether(){
 }
 $('reset').onclick = () => { if (!solved) newLevel(); };
 $('motif').onchange = e => { if (solved) return; motifPref = e.target.value; e.target.blur(); newLevel(); };
-$('next').onclick = () => { level++; newLevel(); };
+$('next').onclick = () => { if (updateReady) return applyUpdate(); level++; newLevel(); };
 
 
 
@@ -855,7 +856,45 @@ function tap(x, y){
 
 /* ---------- install as an app, share ---------- */
 function toast(t){ const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.opacity = 0, 2200); }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let swReg = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r => swReg = r).catch(() => {});
+
+// ---- automatic update: compare the page we are running with the one on the server ----
+// The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
+const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const pageUrl = location.href.split('#')[0].split('?')[0];
+let runningHash = null, updateReady = false;
+async function runningPageHash(){
+  try { if ('caches' in window){ const r = await caches.match(pageUrl, {ignoreSearch:true}); if (r) return hashText(await r.text()); } } catch {}
+  return null;
+}
+const gameInProgress = () => moves > 0 && !solved;
+function applyUpdate(){
+  // keep the player's progress and settings across the reload
+  try { sessionStorage.setItem('cubeswap-resume', JSON.stringify({level: solved ? level+1 : level, motif: motifPref, glass: glassMode, preview: previewOn})); } catch {}
+  location.reload();
+}
+async function checkForUpdate(){
+  if (!navigator.onLine || updateReady) return;
+  try {
+    if (swReg) swReg.update().catch(() => {});
+    if (runningHash === null) runningHash = await runningPageHash();
+    const res = await fetch(pageUrl, {cache:'no-store'});
+    if (!res.ok) return;
+    const latest = hashText(await res.text());
+    if (runningHash === null){ runningHash = latest; return; }
+    if (latest !== runningHash){
+      updateReady = true;
+      if (!gameInProgress()) applyUpdate();                         // nothing to lose: just load the new version
+      else { $('update').hidden = false; toast('A new version is ready – tap ⟳ Update (or it loads after this level)'); }
+    }
+  } catch {}
+}
+$('update').onclick = applyUpdate;
+setTimeout(checkForUpdate, 4000);                                   // shortly after start
+setInterval(checkForUpdate, 30*60*1000);                            // every 30 minutes
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });   // app comes back to the front
+addEventListener('online', checkForUpdate);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let installEvt = null;
@@ -912,10 +951,16 @@ function frame(){
   }
   requestAnimationFrame(frame);
 }
+try {                                                     // coming back from an update: same level and settings
+  const r = JSON.parse(sessionStorage.getItem('cubeswap-resume') || 'null');
+  sessionStorage.removeItem('cubeswap-resume');
+  if (r){ level = r.level || 1; motifPref = r.motif || motifPref; setGlassMode(r.glass || 'color');
+          previewOn = r.preview !== false; $('prev').classList.toggle('on', previewOn); }
+} catch {}
 newLevel();
 frame();
 // debug / test hook
-window.__game = {makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
