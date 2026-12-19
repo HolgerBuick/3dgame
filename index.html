@@ -102,6 +102,8 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { SP, SIZE, CP, CR } from './js/consts.js';
+import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
@@ -131,10 +133,8 @@ addEventListener('resize', resize); resize();
 dist = camera.userMin;
 
 /* ---------- cubes ---------- */
-const SP = 1.25, SIZE = 1.1;
 // Content (brain, pebbles, ...) is built for the SOLVED cube, where the cells touch: pitch CP = SIZE, half extent CR.
 // It is cut into cells without any gap, so in the solved cube every cut object joins up again seamlessly.
-const CP = SIZE, CR = 1.5*SIZE;
 const geo = new THREE.BoxGeometry(SIZE, SIZE, SIZE);
 const edgeGeo = new THREE.EdgesGeometry(geo);
 const slots = [];          // 27 slot positions
@@ -341,64 +341,8 @@ $('next').onclick = () => { if (updateReady) return applyUpdate(); level++; newL
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const brainMat  = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x555555, shininess:35, side:THREE.DoubleSide});
-const pebbleMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xaaaaaa, shininess:90, side:THREE.DoubleSide});
-const beadMat   = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:140, side:THREE.DoubleSide});
-const gemMat    = new THREE.MeshPhongMaterial({vertexColors:true, specular:0xffffff, shininess:200, side:THREE.DoubleSide});
-const planetMat = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x335577, shininess:25, side:THREE.DoubleSide});
-const legoMat   = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x666666, shininess:70, side:THREE.DoubleSide});
-const plantMat  = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x222222, shininess:20, side:THREE.DoubleSide});
 const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants'];
 let motifPref = 'mix', wantBrain = false, brainGeoms = null;
-
-// Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
-function cutMesh(P, N, C, F){
-  const nf = F.length/3, h = CP/2, out = Array.from({length:27}, ()=>[]);
-  const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
-    const res = [];
-    for (let i=0;i<poly.length;i++){
-      const p = poly[i], q = poly[(i+1)%poly.length];
-      const dp = sign*(p[axis]-limit), dq = sign*(q[axis]-limit);
-      if (dp <= 0) res.push(p);
-      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)){
-        const t = dp/(dp-dq); res.push(p.map((x,k)=>x+(q[k]-x)*t));
-      }
-    }
-    return res;
-  };
-  const cellRange = (mn, mxv) => { const r=[]; for (let ci=0;ci<3;ci++){ const cc=(ci-1)*CP; if (mxv>=cc-h && mn<=cc+h) r.push(ci); } return r; };
-  const fullyIn = (mn, mxv, ci) => { const cc=(ci-1)*CP; return mn>=cc-h && mxv<=cc+h; };
-  const vert = i => [P[i*3],P[i*3+1],P[i*3+2],N[i*3],N[i*3+1],N[i*3+2],C[i*3],C[i*3+1],C[i*3+2]];
-  for (let t=0;t<nf;t++){
-    const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
-    if (i0===i1 || i1===i2 || i0===i2) continue;
-    const vs = [vert(i0), vert(i1), vert(i2)];
-    const mn = [0,1,2].map(k=>Math.min(vs[0][k],vs[1][k],vs[2][k])), mx = [0,1,2].map(k=>Math.max(vs[0][k],vs[1][k],vs[2][k]));
-    const rx = cellRange(mn[0],mx[0]), ry = cellRange(mn[1],mx[1]), rz = cellRange(mn[2],mx[2]);
-    if (rx.length===1 && ry.length===1 && rz.length===1 && fullyIn(mn[0],mx[0],rx[0]) && fullyIn(mn[1],mx[1],ry[0]) && fullyIn(mn[2],mx[2],rz[0])){
-      const o = out[rx[0]*9+ry[0]*3+rz[0]], cen = [(rx[0]-1)*CP,(ry[0]-1)*CP,(rz[0]-1)*CP];
-      for (const p of vs) o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8]);
-      continue;
-    }
-    for (const cx of rx) for (const cy of ry) for (const cz of rz){
-      const cen = [(cx-1)*CP,(cy-1)*CP,(cz-1)*CP];
-      let poly = vs;
-      for (let ax=0; ax<3 && poly.length>=3; ax++){ poly = clip(poly, ax, 1, cen[ax]+h); if (poly.length>=3) poly = clip(poly, ax, -1, cen[ax]-h); }
-      if (poly.length < 3) continue;
-      const o = out[cx*9+cy*3+cz];
-      for (let k=1;k<poly.length-1;k++) for (const p of [poly[0],poly[k],poly[k+1]])
-        o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8]);
-    }
-  }
-  return out.map(arr => {
-    if (arr.length < 27) return null;
-    const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(new Float32Array(arr), 9);
-    g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib,3,0));
-    g.setAttribute('normal',   new THREE.InterleavedBufferAttribute(ib,3,3));
-    g.setAttribute('color',    new THREE.InterleavedBufferAttribute(ib,3,6));
-    return g;
-  });
-}
 
 function setPieces(geoms, mat){
   cubes.forEach((c, i) => {
@@ -426,267 +370,6 @@ function buildPreview(geoms, mat){
     const e = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({color:homeColor(i), transparent:true, opacity:.5}));
     e.position.copy(p); e.scale.setScalar(0.98); e.userData.frame = true; pRoot.add(e);
   });
-}
-
-/* ----- synthesized pebbles: nothing is stored, a new picture is generated every level ----- */
-function basePattern(){
-  const kind = ['rainbow','blobs','shells','stripes'][Math.random()*4|0], h0 = Math.random(), R = CR;
-  const col = (h, sat, l) => new THREE.Color().setHSL(((h%1)+1)%1, sat, l);
-  if (kind === 'rainbow'){
-    const d = new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize();
-    const norm = R*(Math.abs(d.x)+Math.abs(d.y)+Math.abs(d.z));
-    return p => col(h0 + (p.dot(d)/norm*.5+.5)*0.85, .75, .52);
-  }
-  if (kind === 'blobs'){
-    const n = 4 + (Math.random()*2|0);
-    const seeds = Array.from({length:n}, (_,i) => ({p:new THREE.Vector3((Math.random()*2-1)*1.3,(Math.random()*2-1)*1.3,(Math.random()*2-1)*1.3), c:col(h0 + i/n + Math.random()*.05, .8, .5)}));
-    return p => { const m = new THREE.Color(0,0,0); let wsum = 0;
-      for (const sd of seeds){ const w = 1/Math.pow(p.distanceToSquared(sd.p)+0.15, 2); m.r+=sd.c.r*w; m.g+=sd.c.g*w; m.b+=sd.c.b*w; wsum+=w; }
-      return m.multiplyScalar(1/wsum); };
-  }
-  const bands = 5, pal = Array.from({length:bands}, (_,i) => col(h0 + i*0.19, .75, .5 + (i%2)*.08));
-  if (kind === 'shells'){ const c0 = new THREE.Vector3((Math.random()*2-1)*1.1,(Math.random()*2-1)*1.1,(Math.random()*2-1)*1.1);
-    return p => pal[Math.min(bands-1, Math.floor(p.distanceTo(c0)/(R*2.4)*bands))]; }
-  const ax = Math.random()*3|0;
-  return p => pal[Math.min(bands-1, Math.max(0, Math.floor((p.getComponent(ax)+R)/(2*R)*bands)))];
-}
-// Make every one of the 27 pieces look different: on top of the pattern, lightness changes along one random
-// direction, saturation along a second and hue along a third (all perpendicular), so no two cells share the same colours.
-function makePattern(){
-  const base = basePattern(), R = CR;
-  const u = new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize();
-  const v = new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).cross(u).normalize();
-  const w = new THREE.Vector3().crossVectors(u, v);           // third direction: hue shift
-  const hsl = {};
-  return p => {
-    const c = base(p).clone().getHSL(hsl);
-    const lu = p.dot(u)/R, sv = p.dot(v)/R, hw = p.dot(w)/R;  // each about -1 .. 1
-    return new THREE.Color().setHSL(((hsl.h + hw*0.08)%1+1)%1, Math.min(1, Math.max(.25, hsl.s + sv*0.3)), Math.min(.8, Math.max(.22, hsl.l + lu*0.22)));
-  };
-}
-
-const tplCache = {};
-function tplFrom(g){
-  g = g.index ? g : g;                                    // polyhedra are non-indexed, spheres are indexed
-  const n = g.attributes.position.count;
-  const idx = g.index ? g.index.array : Uint32Array.from({length:n}, (_,i)=>i);
-  return {pos:g.attributes.position.array, nor:g.attributes.normal.array, idx, n};
-}
-const sphereTpl = (w,h) => tplCache['s'+w+'x'+h] ||= tplFrom(new THREE.SphereGeometry(1,w,h));
-const octaTpl = () => tplCache.octa ||= tplFrom(new THREE.OctahedronGeometry(1,0));
-const icoTpl  = () => tplCache.ico  ||= tplFrom(new THREE.IcosahedronGeometry(1,0));
-const boxTpl  = () => tplCache.box  ||= tplFrom(new THREE.BoxGeometry(1,1,1));
-const cylTpl  = (seg, open) => tplCache['c'+seg+open] ||= tplFrom(new THREE.CylinderGeometry(1,1,1,seg,1,open));
-
-// Collects transformed template shapes into one mesh, then cuts it into the 27 cells.
-// taper [r0,r1] narrows a cylinder from bottom (r0) to top (r1).
-function meshBuilder(){
-  const P = [], N = [], C = [], F = [], v = new THREE.Vector3(), n = new THREE.Vector3();
-  return {
-    add(T, pos, q, s, col, taper){
-      const base = P.length/3;
-      for (let i=0;i<T.n;i++){
-        const ux = T.pos[i*3], uy = T.pos[i*3+1], uz = T.pos[i*3+2];
-        const f = taper ? taper[0] + (taper[1]-taper[0])*(uy+0.5) : 1;
-        v.set(ux*s[0]*f, uy*s[1], uz*s[2]*f).applyQuaternion(q).add(pos);
-        n.set(T.nor[i*3]/s[0], T.nor[i*3+1]/s[1], T.nor[i*3+2]/s[2]).applyQuaternion(q).normalize();
-        P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(col.r, col.g, col.b);
-      }
-      for (let t=0;t<T.idx.length;t++) F.push(T.idx[t] + base);
-    },
-    cut(){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F)); }
-  };
-}
-const rnd = (a,b) => a + Math.random()*(b-a);
-const QI = new THREE.Quaternion();
-const vivid = c => { const h = {}; c.getHSL(h); return new THREE.Color().setHSL(h.h, Math.min(1, h.s + 0.35), Math.min(.58, Math.max(.36, h.l))); };
-
-// Lego: layers of bricks (1x1 .. 2x4 studs) packed at random, staggered like a real build
-function generateLego(){
-  const colorAt = makePattern(), B = meshBuilder(), box = boxTpl(), cyl = cylTpl(12, false);
-  const NS = 8, u = 2*CR/NS, H = u*1.2, studH = u*0.18, g = u*0.03;
-  const L = Math.floor((2*CR - studH)/H), y0 = -CR + (2*CR - studH - L*H)/2;
-  const sizes = [[2,4],[2,3],[2,2],[1,4],[1,3],[1,2],[1,1]];
-  for (let l=0;l<L;l++){
-    const used = Array.from({length:NS}, () => new Array(NS).fill(false));
-    const cells = []; for (let i=0;i<NS;i++) for (let j=0;j<NS;j++) cells.push([i,j]);
-    cells.sort(() => Math.random()-.5);
-    for (const [i,j] of cells){
-      if (used[i][j]) continue;
-      const opts = sizes.slice(0, 6).sort(() => Math.random()-.5).concat([[1,1]]);
-      for (const [a,b] of opts){
-        const [w,d] = Math.random() < .5 ? [a,b] : [b,a];
-        if (i+w > NS || j+d > NS) continue;
-        let free = true; for (let x=i;x<i+w && free;x++) for (let z=j;z<j+d;z++) if (used[x][z]){ free = false; break; }
-        if (!free) continue;
-        for (let x=i;x<i+w;x++) for (let z=j;z<j+d;z++) used[x][z] = true;
-        const cen = new THREE.Vector3(-CR + (i+w/2)*u, y0 + l*H + H/2, -CR + (j+d/2)*u);
-        const col = vivid(colorAt(cen));
-        B.add(box, cen, QI, [w*u-g, H-g, d*u-g], col);
-        for (let x=0;x<w;x++) for (let z=0;z<d;z++)
-          B.add(cyl, new THREE.Vector3(-CR + (i+x+.5)*u, cen.y + H/2 - g/2 + studH/2, -CR + (j+z+.5)*u), QI, [u*0.3, studH, u*0.3], col);
-        break;
-      }
-    }
-  }
-  return [B.cut(), legoMat];
-}
-
-// Plants: a bed of soil with branching plants, leaves and flowers growing up to the top
-function generatePlants(){
-  const colorAt = makePattern(), B = meshBuilder();
-  const cyl = cylTpl(7, true), joint = sphereTpl(8, 6), small = sphereTpl(6, 4), box = boxTpl();
-  const UP = new THREE.Vector3(0,1,0), X = new THREE.Vector3(1,0,0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
-  const soilH = 0.24, floor = -CR + soilH, top = CR - 0.07, side = CR - 0.05;
-  // soil: tiles, slightly tinted by the pattern so every bottom piece looks a bit different
-  const ST = 6, st = 2*CR/ST;
-  for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){
-    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+soilH/2, -CR+(j+.5)*st);
-    B.add(box, c, QI, [st, soilH, st], new THREE.Color(.24,.16,.10).lerp(colorAt(c), .12).multiplyScalar(rnd(.9,1.05)));
-  }
-  const perp = d => { const v = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-1,1)); return v.sub(d.clone().multiplyScalar(v.dot(d))).normalize(); };
-  const clampP = p => { p.x = Math.max(-side, Math.min(side, p.x)); p.z = Math.max(-side, Math.min(side, p.z)); p.y = Math.max(floor, Math.min(top, p.y)); return p; };
-  function grow(p, dir, len, r, depth, stemCol, leafCol){
-    const end = clampP(p.clone().addScaledVector(dir, len));
-    const d = end.clone().sub(p), l = d.length();
-    if (l > 0.01){
-      q.setFromUnitVectors(UP, d.clone().normalize());
-      B.add(cyl, p.clone().add(end).multiplyScalar(.5), q, [1, l, 1], stemCol, [r, r*0.75]);
-      B.add(joint, end, QI, [r*.75, r*.75, r*.75], stemCol);
-    }
-    const dirN = l > 0.01 ? d.normalize() : dir;
-    if (depth < 4) for (let k=0;k<2;k++){                                   // leaves
-      const at = p.clone().lerp(end, rnd(.35,.9)), out = perp(dirN);
-      q.setFromUnitVectors(X, out); q2.setFromAxisAngle(out, rnd(0, Math.PI)); q.premultiply(q2);
-      B.add(small, at.addScaledVector(out, 0.09), q, [0.11, 0.018, 0.05], leafCol.clone().multiplyScalar(rnd(.8,1.15)));
-    }
-    if (depth === 0){                                                        // flower
-      const fc = vivid(colorAt(end)), e1 = perp(dirN), e2 = new THREE.Vector3().crossVectors(dirN, e1);
-      B.add(small, end, QI, [0.04, 0.04, 0.04], new THREE.Color(1, .85, .2));
-      for (let k=0;k<5;k++){
-        const a = k/5*Math.PI*2, rad = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
-        q.setFromUnitVectors(X, rad);
-        B.add(small, end.clone().addScaledVector(rad, 0.055), q, [0.05, 0.012, 0.03], fc);
-      }
-      return;
-    }
-    const kids = Math.random() < .35 ? 3 : 2;
-    for (let k=0;k<kids;k++){
-      const nd = dirN.clone().applyAxisAngle(perp(dirN), rnd(.3,.75)); nd.y += 0.55; nd.normalize();
-      grow(end, nd, len*rnd(.74,.86), r*0.72, depth-1, stemCol, leafCol);
-    }
-  }
-  // roots: light, winding, branching roots on the soil surface. They run across the soil tiles and towards
-  // the neighbouring plants, so the bottom pieces can be matched by following the roots.
-  const rootCyl = cylTpl(6, true), rootJoint = sphereTpl(6, 4);
-  function root(p, ang, len, r, depth, col){
-    let pos = p.clone(), a = ang, left = len;
-    while (left > 0 && r > 0.006){
-      const stepL = Math.min(0.13, left);
-      a += rnd(-.45, .45);
-      const nxt = pos.clone().add(new THREE.Vector3(Math.cos(a)*stepL, 0, Math.sin(a)*stepL));
-      if (Math.abs(nxt.x) > side || Math.abs(nxt.z) > side) break;
-      const r2 = r*0.9;
-      nxt.y = floor - r2*0.35;                                            // half sunk into the soil
-      const d = nxt.clone().sub(pos);
-      q.setFromUnitVectors(UP, d.clone().normalize());
-      B.add(rootCyl, pos.clone().add(nxt).multiplyScalar(.5), q, [1, d.length(), 1], col, [r, r2]);
-      B.add(rootJoint, nxt, QI, [r2, r2, r2], col);
-      if (depth > 0 && Math.random() < .3) root(nxt, a + (Math.random()<.5?-1:1)*rnd(.6,1.2), left*rnd(.35,.6), r2*0.7, depth-1, col);
-      pos = nxt; r = r2; left -= stepL;
-    }
-  }
-  const NP = 3, sp = 2*(CR-0.3)/(NP-1);
-  for (let i=0;i<NP;i++) for (let j=0;j<NP;j++){
-    const base = new THREE.Vector3(-(CR-0.3) + i*sp + rnd(-.15,.15), floor, -(CR-0.3) + j*sp + rnd(-.15,.15));
-    const tint = colorAt(base.clone().setY(0));
-    const stemCol = new THREE.Color(.35,.45,.18).lerp(tint, .15), leafCol = new THREE.Color(.2,.55,.18).lerp(tint, .3);
-    grow(base, new THREE.Vector3(rnd(-.15,.15), 1, rnd(-.15,.15)).normalize(), rnd(.8,.95), 0.055, 4, stemCol, leafCol);
-    const rootCol = new THREE.Color(.92,.82,.62).lerp(tint, .25);
-    const nRoots = 5 + (Math.random()*3|0), a0 = Math.random()*6.28;
-    for (let k=0;k<nRoots;k++) root(base.clone().setY(floor - 0.01), a0 + k/nRoots*6.28 + rnd(-.3,.3), rnd(.7,1.15), rnd(.03,.04), 2, rootCol);
-  }
-  return [B.cut(), plantMat];
-}
-
-// Fill the cube with a grid of jittered, randomly rotated blobs (pebbles, beads, crystals)
-const BLOB_CFG = {
-  pebbles:  {NG:8, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
-  beads:    {NG:7, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
-  crystals: {NG:10, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
-  bigcrystals: {NG:5, jit:.5, r:[1.0,1.5], axv:.15,bump:0, rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},   // twice as big
-};
-function generateBlobs(kind){
-  const cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = CR, sp = 2*LIM/NG, total = NG*NG*NG;
-  const maxN = Math.max(sphereTpl(20,14).n, octaTpl().n, icoTpl().n), maxI = Math.max(sphereTpl(20,14).idx.length, octaTpl().idx.length, icoTpl().idx.length);
-  const P = new Float32Array(total*maxN*3), N = new Float32Array(total*maxN*3), C = new Float32Array(total*maxN*3), F = new Uint32Array(total*maxI);
-  const colorAt = makePattern(), v = new THREE.Vector3(), nrm = new THREE.Vector3(), cen = new THREE.Vector3(), q = new THREE.Quaternion(), eul = new THREE.Euler();
-  const rnd = (a,b) => a + Math.random()*(b-a);
-  let vo = 0, fo = 0;
-  for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++){
-    const T = cfg.tpl(), J = () => (Math.random()-.5)*sp*cfg.jit;
-    cen.set(-LIM+(i+.5)*sp+J(), -LIM+(j+.5)*sp+J(), -LIM+(k+.5)*sp+J());
-    const r = sp*0.5*rnd(cfg.r[0], cfg.r[1]);
-    const S = [r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv)];
-    if (cfg.elong){ const e = Math.random()*3|0; for (let a=0;a<3;a++) S[a] *= a===e ? rnd(1.6,2.3) : 0.72; }
-    if (cfg.rot) q.setFromEuler(eul.set(Math.random()*6.28, Math.random()*6.28, Math.random()*6.28)); else q.identity();
-    const ph = [Math.random()*6.28, Math.random()*6.28, Math.random()*6.28];
-    const c = colorAt(cen).clone(); c.offsetHSL((Math.random()-.5)*0.03, 0, (Math.random()-.5)*(kind==='beads'?0.04:0.14));
-    for (let n=0;n<T.n;n++){
-      const ux = T.pos[n*3], uy = T.pos[n*3+1], uz = T.pos[n*3+2];
-      const bump = cfg.bump ? 1 + cfg.bump*(Math.sin(ux*3+ph[0]) + Math.sin(uy*4+ph[1]) + 0.85*Math.sin(uz*3.5+ph[2])) : 1;
-      v.set(ux*S[0]*bump, uy*S[1]*bump, uz*S[2]*bump).applyQuaternion(q).add(cen);
-      v.x = Math.max(-LIM+.005, Math.min(LIM-.005, v.x)); v.y = Math.max(-LIM+.005, Math.min(LIM-.005, v.y)); v.z = Math.max(-LIM+.005, Math.min(LIM-.005, v.z));
-      nrm.set(T.nor[n*3]/S[0], T.nor[n*3+1]/S[1], T.nor[n*3+2]/S[2]).applyQuaternion(q).normalize();
-      const o = (vo+n)*3;
-      P[o]=v.x; P[o+1]=v.y; P[o+2]=v.z; N[o]=nrm.x; N[o+1]=nrm.y; N[o+2]=nrm.z; C[o]=c.r; C[o+1]=c.g; C[o+2]=c.b;
-    }
-    for (let t=0;t<T.idx.length;t++) F[fo+t] = T.idx[t] + vo;
-    vo += T.n; fo += T.idx.length;
-  }
-  return [cutMesh(P.subarray(0,vo*3), N.subarray(0,vo*3), C.subarray(0,vo*3), F.subarray(0,fo)), cfg.mat];
-}
-
-// Planet with continents, oceans, polar caps and a glowing core (random each time)
-function generatePlanet(){
-  const seed = Math.random()*1000|0;
-  const hash = (x,y,z) => { let h = Math.imul(x,374761393) + Math.imul(y,668265263) + Math.imul(z,2147483629) + seed*1013; h = Math.imul(h ^ (h>>>13), 1274126177); return ((h ^ (h>>>16))>>>0)/4294967295; };
-  const sm = t => t*t*(3-2*t);
-  const vnoise = (x,y,z) => { const xi=Math.floor(x), yi=Math.floor(y), zi=Math.floor(z), fx=sm(x-xi), fy=sm(y-yi), fz=sm(z-zi);
-    const L = (a,b,t) => a+(b-a)*t, H = (dx,dy,dz) => hash(xi+dx,yi+dy,zi+dz);
-    return L(L(L(H(0,0,0),H(1,0,0),fx),L(H(0,1,0),H(1,1,0),fx),fy), L(L(H(0,0,1),H(1,0,1),fx),L(H(0,1,1),H(1,1,1),fx),fy), fz); };
-  const fbm = (x,y,z) => (vnoise(x,y,z) + .5*vnoise(x*2,y*2,z*2) + .25*vnoise(x*4,y*4,z*4) + .125*vnoise(x*8,y*8,z*8)) / 1.875;
-  const parts = [];
-  const add = (g, fnPos, fnCol) => {
-    const a = g.attributes.position.array, n = g.attributes.position.count, P = new Float32Array(n*3), C = new Float32Array(n*3);
-    for (let i=0;i<n;i++){ const u = new THREE.Vector3(a[i*3],a[i*3+1],a[i*3+2]); const col = fnCol(u); fnPos(u, col); P.set([u.x,u.y,u.z], i*3); C.set([col.r,col.g,col.b], i*3); }
-    parts.push({P, C, F:g.index.array, n});
-  };
-  const R = CR*0.99, c = (r,g,b) => new THREE.Color(r,g,b);
-  add(new THREE.SphereGeometry(1, 96, 64), (u, col) => { u.multiplyScalar(R * (1 + col.userData)); }, u => {
-    const e = fbm(u.x*1.7+seed, u.y*1.7, u.z*1.7), polar = Math.abs(u.y);
-    let col, h = 0;
-    if (e < .40) col = c(.04,.14,.45).lerp(c(.08,.32,.68), e/.40);
-    else if (e < .50) col = c(.10,.42,.78);
-    else { h = (e-.50)*0.22;
-      col = e < .53 ? c(.86,.78,.5) : e < .66 ? c(.2,.58,.2).lerp(c(.1,.4,.15), (e-.53)/.13) : e < .76 ? c(.5,.38,.25) : c(.95,.95,.97); }
-    if (polar > .86){ col = col.lerp(c(.96,.97,1), Math.min(1,(polar-.86)/.06)); h = Math.max(h, 0.01); }
-    col.userData = h; return col;
-  });
-  add(new THREE.SphereGeometry(1, 32, 22), u => u.multiplyScalar(0.85), u => c(1, .35+.3*fbm(u.x*3,u.y*3,u.z*3), .08));
-  // merge + smooth normals + cut
-  let nv = 0, nfTot = 0; parts.forEach(p => { nv += p.n; nfTot += p.F.length; });
-  const P = new Float32Array(nv*3), C = new Float32Array(nv*3), F = new Uint32Array(nfTot), N = new Float32Array(nv*3);
-  let vo = 0, fo = 0;
-  parts.forEach(p => { P.set(p.P, vo*3); C.set(p.C, vo*3); for (let t=0;t<p.F.length;t++) F[fo+t] = p.F[t]+vo; vo += p.n; fo += p.F.length; });
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), cc = new THREE.Vector3();
-  for (let t=0;t<F.length/3;t++){
-    const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
-    a.fromArray(P,i0*3); b.fromArray(P,i1*3); cc.fromArray(P,i2*3); cc.sub(a); b.sub(a); cc.crossVectors(b,cc);
-    for (const i of [i0,i1,i2]){ N[i*3]+=cc.x; N[i*3+1]+=cc.y; N[i*3+2]+=cc.z; }
-  }
-  for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
-  return [cutMesh(P, N, C, F), planetMat];
 }
 
 function applyMotif(){
@@ -932,9 +615,14 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {upd
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
-  try { if ('caches' in window){ const r = await caches.match(pageUrl, {ignoreSearch:true}); if (r) return hashText(await r.text()); } } catch {}
+  try { if ('caches' in window){
+    let all = '';
+    for (const u of CODE_FILES){ const r = await caches.match(u, {ignoreSearch:true}); if (!r) return null; all += await r.text(); }
+    return hashText(all);
+  } } catch {}
   return null;
 }
 const gameInProgress = () => moves > 0 && !solved;
@@ -948,9 +636,9 @@ async function checkForUpdate(){
   try {
     if (swReg) swReg.update().catch(() => {});
     if (runningHash === null) runningHash = await runningPageHash();
-    const res = await fetch(pageUrl, {cache:'no-store'});
-    if (!res.ok) return;
-    const latest = hashText(await res.text());
+    let all = '';
+    for (const u of CODE_FILES){ const res = await fetch(u, {cache:'no-store'}); if (!res.ok) return; all += await res.text(); }
+    const latest = hashText(all);
     if (runningHash === null){ runningHash = latest; return; }
     if (latest !== runningHash){
       updateReady = true;

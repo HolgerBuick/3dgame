@@ -18,7 +18,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - Motifs: brain (Wikimedia Commons scan), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants.
 
 ## Files
-- `index.html` – the whole game · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
+- `index.html` – game logic, input, tour · `js/motifs.js` – motif generators (pebbles, Lego, plants …) · `js/consts.js` – shared sizes · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
 - `models/brain.bin` – reduced brain model · `tools/reduce_model.py` + `.github/workflows/reduce-model.yml` – reduce big STL models
 
 Run locally: `python3 -m http.server` and open http://localhost:8000

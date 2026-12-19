@@ -1,8 +1,8 @@
 // Offline support + always up to date:
 // online every file is fetched fresh from the server (bypassing the browser's HTTP cache) and stored;
 // offline the stored copy is used.
-const CACHE = 'cube-swap-v2';
-const FILES = ['./', 'index.html', 'vendor/three.module.min.js', 'models/brain.bin', 'manifest.webmanifest',
+const CACHE = 'cube-swap-v3';
+const FILES = ['./', 'index.html', 'js/consts.js', 'js/motifs.js', 'vendor/three.module.min.js', 'models/brain.bin', 'manifest.webmanifest',
                'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
