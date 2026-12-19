@@ -10,6 +10,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - **Share:** the **Share** button opens the phone's share menu with a link and a picture of the cube (on computers the link is copied).
 
 ## Play
+- On the first start an interactive tour shows every gesture with animated fingers and waits until you have tried it. Tap **?** to see it again (with a mouse the tour shows the mouse controls).
 - 1 finger: rotate · tap two cubes: swap them.
 - 2 fingers on cubes: slide = move what they span (one cube, a column, a plane, everything) · pinch = zoom · twist = roll.
 - 2 fingers beside the cube: pinch = spread the mini cubes · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together.
