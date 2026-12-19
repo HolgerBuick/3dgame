@@ -193,7 +193,15 @@ export function generateLego(){
         for (let x=i;x<i+w;x++) for (let z=j;z<j+d;z++) used[x][z] = true;
         const cen = new THREE.Vector3(-CR + (i+w/2)*u, y0 + l*H + H/2, -CR + (j+d/2)*u);
         const col = vivid(colorAt(cen));
-        B.add(box, cen, QI, [w*u-g, H-g, d*u-g], col);
+        // a real brick: top plate + four thick walls, hollow underneath with tubes (so a cut shows the wall thickness)
+        const W = w*u-g, D = d*u-g, Hh = H-g, tw = u*0.2, tp = u*0.22, yb = cen.y - Hh/2, yt = cen.y + Hh/2, hw = Hh - tp;
+        B.add(box, new THREE.Vector3(cen.x, yt - tp/2, cen.z), QI, [W, tp, D], col);
+        for (const sd of [-1,1]){
+          B.add(box, new THREE.Vector3(cen.x, yb + hw/2, cen.z + sd*(D/2 - tw/2)), QI, [W, hw, tw], col);
+          B.add(box, new THREE.Vector3(cen.x + sd*(W/2 - tw/2), yb + hw/2, cen.z), QI, [tw, hw, D - 2*tw], col);
+        }
+        if (w >= 2 && d >= 2) for (let x=1;x<w;x++) for (let z=1;z<d;z++)
+          B.add(cyl, new THREE.Vector3(-CR + (i+x)*u, yb + hw/2, -CR + (j+z)*u), QI, [u*0.3, hw, u*0.3], col);
         for (let x=0;x<w;x++) for (let z=0;z<d;z++)
           B.add(cyl, new THREE.Vector3(-CR + (i+x+.5)*u, cen.y + H/2 - g/2 + studH/2, -CR + (j+z+.5)*u), QI, [u*0.3, studH, u*0.3], col);
         break;
@@ -203,16 +211,41 @@ export function generateLego(){
   return [B.cut(), legoMat];
 }
 
+// Roots: light, winding, branching roots lying half sunk in a surface. They run across the soil tiles (and, with sgn = -1,
+// along the underside of the plate) so the bottom pieces can be matched by following the roots.
+// y = height of the surface, sgn = +1 roots on top of it, -1 hanging below it.
+function makeRoot(B, side){
+  const rootCyl = cylTpl(6, true), rootJoint = sphereTpl(6, 4), UP = new THREE.Vector3(0,1,0), q = new THREE.Quaternion();
+  return function root(p, ang, len, r, depth, col, y, sgn){
+    let pos = p.clone(), a = ang, left = len;
+    while (left > 0 && r > 0.006){
+      const stepL = Math.min(0.13, left);
+      a += rnd(-.45, .45);
+      const nxt = pos.clone().add(new THREE.Vector3(Math.cos(a)*stepL, 0, Math.sin(a)*stepL));
+      if (Math.abs(nxt.x) > side || Math.abs(nxt.z) > side) break;
+      const r2 = r*0.9;
+      nxt.y = y - sgn*r2*0.35;                                            // half sunk into the surface
+      const d = nxt.clone().sub(pos);
+      q.setFromUnitVectors(UP, d.clone().normalize());
+      B.add(rootCyl, pos.clone().add(nxt).multiplyScalar(.5), q, [1, d.length(), 1], col, [r, r2]);
+      B.add(rootJoint, nxt, QI, [r2, r2, r2], col);
+      if (depth > 0 && Math.random() < .3) root(nxt, a + (Math.random()<.5?-1:1)*rnd(.6,1.2), left*rnd(.35,.6), r2*0.7, depth-1, col, y, sgn);
+      pos = nxt; r = r2; left -= stepL;
+    }
+  };
+}
+const ROOT_BAND = 0.07;      // free strip under the soil plate where the underside roots hang
+
 // Plants: a bed of soil with branching plants, leaves and flowers growing up to the top
 export function generatePlants(){
   const colorAt = makePattern(), B = meshBuilder();
   const cyl = cylTpl(7, true), joint = sphereTpl(8, 6), small = sphereTpl(6, 4), box = boxTpl();
   const UP = new THREE.Vector3(0,1,0), X = new THREE.Vector3(1,0,0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
-  const soilH = 0.24, floor = -CR + soilH, top = CR - 0.07, side = CR - 0.05;
+  const soilH = 0.24, floor = -CR + ROOT_BAND + soilH, top = CR - 0.07, side = CR - 0.05;
   // soil: tiles, slightly tinted by the pattern so every bottom piece looks a bit different
   const ST = 6, st = 2*CR/ST;
   for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){
-    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+soilH/2, -CR+(j+.5)*st);
+    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+ROOT_BAND+soilH/2, -CR+(j+.5)*st);
     B.add(box, c, QI, [st, soilH, st], new THREE.Color(.24,.16,.10).lerp(colorAt(c), .12).multiplyScalar(rnd(.9,1.05)));
   }
   const perp = d => { const v = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-1,1)); return v.sub(d.clone().multiplyScalar(v.dot(d))).normalize(); };
@@ -247,26 +280,7 @@ export function generatePlants(){
       grow(end, nd, len*rnd(.74,.86), r*0.72, depth-1, stemCol, leafCol);
     }
   }
-  // roots: light, winding, branching roots on the soil surface. They run across the soil tiles and towards
-  // the neighbouring plants, so the bottom pieces can be matched by following the roots.
-  const rootCyl = cylTpl(6, true), rootJoint = sphereTpl(6, 4);
-  function root(p, ang, len, r, depth, col){
-    let pos = p.clone(), a = ang, left = len;
-    while (left > 0 && r > 0.006){
-      const stepL = Math.min(0.13, left);
-      a += rnd(-.45, .45);
-      const nxt = pos.clone().add(new THREE.Vector3(Math.cos(a)*stepL, 0, Math.sin(a)*stepL));
-      if (Math.abs(nxt.x) > side || Math.abs(nxt.z) > side) break;
-      const r2 = r*0.9;
-      nxt.y = floor - r2*0.35;                                            // half sunk into the soil
-      const d = nxt.clone().sub(pos);
-      q.setFromUnitVectors(UP, d.clone().normalize());
-      B.add(rootCyl, pos.clone().add(nxt).multiplyScalar(.5), q, [1, d.length(), 1], col, [r, r2]);
-      B.add(rootJoint, nxt, QI, [r2, r2, r2], col);
-      if (depth > 0 && Math.random() < .3) root(nxt, a + (Math.random()<.5?-1:1)*rnd(.6,1.2), left*rnd(.35,.6), r2*0.7, depth-1, col);
-      pos = nxt; r = r2; left -= stepL;
-    }
-  }
+  const root = makeRoot(B, side);
   const NP = 3, sp = 2*(CR-0.3)/(NP-1);
   for (let i=0;i<NP;i++) for (let j=0;j<NP;j++){
     const base = new THREE.Vector3(-(CR-0.3) + i*sp + rnd(-.15,.15), floor, -(CR-0.3) + j*sp + rnd(-.15,.15));
@@ -275,7 +289,9 @@ export function generatePlants(){
     grow(base, new THREE.Vector3(rnd(-.15,.15), 1, rnd(-.15,.15)).normalize(), rnd(.8,.95), 0.055, 4, stemCol, leafCol);
     const rootCol = new THREE.Color(.92,.82,.62).lerp(tint, .25);
     const nRoots = 5 + (Math.random()*3|0), a0 = Math.random()*6.28;
-    for (let k=0;k<nRoots;k++) root(base.clone().setY(floor - 0.01), a0 + k/nRoots*6.28 + rnd(-.3,.3), rnd(.7,1.15), rnd(.03,.04), 2, rootCol);
+    for (let k=0;k<nRoots;k++) root(base.clone().setY(floor), a0 + k/nRoots*6.28 + rnd(-.3,.3), rnd(.7,1.15), rnd(.03,.04), 2, rootCol, floor, 1);
+    const a1 = Math.random()*6.28;                                                    // and on the underside of the plate
+    for (let k=0;k<nRoots;k++) root(base.clone().setY(-CR + ROOT_BAND), a1 + k/nRoots*6.28 + rnd(-.3,.3), rnd(.7,1.15), rnd(.03,.04), 2, rootCol, -CR + ROOT_BAND, -1);
   }
   return [B.cut(), plantMat];
 }
@@ -366,19 +382,22 @@ export function generatePlanet(){
 export function generateForest(){
   const colorAt = makePattern(), B = meshBuilder();
   const cyl = cylTpl(8, false), cone = cylTpl(9, false), ball = sphereTpl(8, 6), box = boxTpl();
-  const soilH = 0.2, floor = -CR + soilH, side = CR - 0.1;
+  const soilH = 0.2, floor = -CR + ROOT_BAND + soilH, side = CR - 0.1, root = makeRoot(B, side);
   const ST = 6, st = 2*CR/ST;
   for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){
-    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+soilH/2, -CR+(j+.5)*st);
+    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+ROOT_BAND+soilH/2, -CR+(j+.5)*st);
     B.add(box, c, QI, [st, soilH, st], new THREE.Color(.2,.45,.12).lerp(colorAt(c), .15).multiplyScalar(rnd(.85,1.05)));
   }
   const green = pos => new THREE.Color().setHSL(rnd(.24,.37), rnd(.5,.72), rnd(.27,.4)).lerp(colorAt(pos), .16);
   const NT = 3, sp = 2*CR/NT;
   for (let i=0;i<NT;i++) for (let j=0;j<NT;j++){
     const x = Math.max(-side+.3, Math.min(side-.3, -CR+(i+.5)*sp + rnd(-.22,.22))), z = Math.max(-side+.3, Math.min(side-.3, -CR+(j+.5)*sp + rnd(-.22,.22)));
-    const H = rnd(2.5, 3.0), pine = Math.random() < .5, trunkH = H*(pine ? .3 : .42), r = rnd(.07,.1);
+    const H = rnd(2.4, 2.85), pine = Math.random() < .5, trunkH = H*(pine ? .3 : .42), r = rnd(.07,.1);
     const bark = new THREE.Color(.35,.22,.12).lerp(colorAt(new THREE.Vector3(x,0,z)), .12).multiplyScalar(rnd(.85,1.1));
     B.add(cyl, new THREE.Vector3(x, floor+trunkH/2, z), QI, [r, trunkH, r], bark, [1.3, .8]);
+    const rootCol = new THREE.Color(.8,.64,.42).lerp(colorAt(new THREE.Vector3(x,0,z)), .2), nR = 5 + (Math.random()*3|0), a0 = Math.random()*6.28, a1 = Math.random()*6.28;
+    for (let k=0;k<nR;k++) root(new THREE.Vector3(x, floor, z), a0 + k/nR*6.28 + rnd(-.3,.3), rnd(.7,1.1), rnd(.035,.05), 2, rootCol, floor, 1);                 // on the meadow
+    for (let k=0;k<nR;k++) root(new THREE.Vector3(x, -CR+ROOT_BAND, z), a1 + k/nR*6.28 + rnd(-.3,.3), rnd(.7,1.1), rnd(.035,.05), 2, rootCol, -CR+ROOT_BAND, -1);   // under the plate
     if (pine){
       const L = 4 + (Math.random()*2|0), base = floor + trunkH*.55, span = H - trunkH*.55, R0 = rnd(.5,.66);
       for (let l=0;l<L;l++){
