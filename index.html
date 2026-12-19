@@ -30,7 +30,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cube: pinch = zoom, slide = move layer · 2 fingers beside it: spread the cubes · both also move the whole cube · double-tap beside it: pack together & re-center</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) · pinch = zoom · twist = roll<br>2 fingers beside: pinch = spread the cubes · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -106,7 +106,7 @@ function place(){ state.forEach((ci, s) => { cubes[ci].userData.slot = s; }); la
 /* view settings */
 const ASSEMBLED = SIZE / SP * 0.997;            // spacing factor at which neighbouring pieces touch
 const SPREAD_MAX = 2.6;
-const V = { glass:true, k:1, glassA:1, packing:false, spreadK:1 };
+const V = { glass:true, k:1, glassA:1, packing:false, spreadK:1, spreadStart:1 };
 const AXDIR = [0,1,2].map(a => { const d = new THREE.Vector3(); d.setComponent(a,1); return d; });
 const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 : s%3;
 // groups of cubes can be pulled out freely; offsets are in cube space
@@ -485,7 +485,7 @@ loadBrain().catch(err => console.warn('Brain model not loaded, using pebbles onl
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
+let onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
 const ray = new THREE.Raycaster();
 let lastTap = {x:-99,y:-99,k:0};
 
@@ -496,15 +496,12 @@ canvas.addEventListener('pointerdown', e=>{
   else if (pointers.size === 2){
     if (downInfo) downInfo.moved = true;
     const [a,b] = [...pointers.values()];
-    pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = Math.atan2(b.y-a.y, b.x-a.x);
-    const g = grabLayer(a, b, pinchDist0);
-    layerDrag = g.layer;
-    // both fingers on cubes sharing a layer: decide by movement (same distance = move layer, changing distance = zoom)
-    // both on cubes, no shared layer: zoom.  fingers outside the cube: spread the mini cubes.
-    twoMode = !g.both ? 'spread' : g.layer ? 'pending' : 'zoom';
-    panMid = {x:(a.x+b.x)/2, y:(a.y+b.y)/2};
-    gestureSnap = viewSnapshot();
-    if (twoMode === 'spread'){ V.packing = false; layerDrag = {spread0: V.spreadK, d0: pinchDist0}; }
+    pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = angle0 = Math.atan2(b.y-a.y, b.x-a.x);
+    mid0 = {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; panMid = {x:mid0.x, y:mid0.y};
+    const g = grabGroup(a, b);               // what do the two fingers span? (cube / column / plane / whole cube)
+    layerDrag = g.layer; onCubes = g.both;
+    twoMode = 'pending';                     // decided later, after clearly visible movement
+    gestureSnap = viewSnapshot(); V.spreadStart = V.spreadK;
   }
   vel.x = vel.y = 0; spin = 0;
   $('help').style.opacity = 0;
@@ -513,49 +510,7 @@ canvas.addEventListener('pointermove', e=>{
   const p = pointers.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
-  if (pointers.size === 2 && twoMode){
-    const [a,b] = [...pointers.values()];
-    const curD = Math.hypot(a.x-b.x,a.y-b.y);
-    if (twoMode === 'pending'){
-      const dd = Math.abs(curD - layerDrag.d0);
-      const dm = Math.hypot((a.x+b.x)/2 - layerDrag.mid.x, (a.y+b.y)/2 - layerDrag.mid.y);
-      if (dd + dm < 22) return;                          // not enough movement yet
-      // fingers arrive one at a time, so allow some slack before calling it a zoom
-      twoMode = dd > dm*0.9 + 4 ? 'zoom' : 'layer';
-      if (twoMode === 'layer') V.packing = false;
-      else panMid = {x:layerDrag.mid.x, y:layerDrag.mid.y};   // pan from where the fingers started
-    }
-    if (twoMode === 'layer'){
-      const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;   // world units per pixel
-      const mx = (a.x+b.x)/2 - layerDrag.mid.x, my = (a.y+b.y)/2 - layerDrag.mid.y;
-      const w = new THREE.Vector3(mx*wpp, -my*wpp, 0).applyQuaternion(root.quaternion.clone().invert());   // screen -> cube space
-      layerDrag.slots.forEach((sl, i) => {
-        const o = SOFF[sl];
-        o.copy(layerDrag.starts[i]).add(w);
-        if (o.length() > 7) o.setLength(7);
-      });
-      return;
-    }
-    // zoom / spread: the whole cube also follows the fingers (pan)
-    {
-      const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;
-      const mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
-      root.position.x += (mx - panMid.x)*wpp; root.position.y -= (my - panMid.y)*wpp;
-      root.position.clampLength(0, 6);
-      panMid = {x:mx, y:my}; V.panning = false;
-    }
-    if (twoMode === 'zoom') dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
-    else if (twoMode === 'spread'){
-      V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, layerDrag.spread0 * curD / Math.max(10, layerDrag.d0)));
-    }
-    // two-finger twist: roll the cube around the viewing axis (zoom and spread mode)
-    const ang = Math.atan2(b.y-a.y, b.x-a.x);
-    let d = ang - lastAngle;
-    if (d > Math.PI) d -= 2*Math.PI; else if (d < -Math.PI) d += 2*Math.PI;
-    lastAngle = ang;
-    root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -d));
-    return;
-  }
+  if (pointers.size === 2) return;     // handled in twoFingerStep() once per frame
   if (downInfo && !downInfo.moved && Math.hypot(e.clientX-downInfo.x, e.clientY-downInfo.y) > 8) downInfo.moved = true;
   if (downInfo && downInfo.moved){
     // trackball-style rotation around screen axes
@@ -573,7 +528,7 @@ function endPointer(e){
     const g = gestureSnap;
     if (twoMode === 'layer' && layerDrag){
       if (SOFF[layerDrag.slots[0]].distanceTo(layerDrag.starts[0]) > 0.02) pushAction({type:'layer', slots:layerDrag.slots, from:layerDrag.starts});
-    } else if (twoMode === 'zoom' || twoMode === 'spread'){
+    } else if (twoMode === 'zoom' || twoMode === 'spread' || twoMode === 'roll' || twoMode === 'pan'){
       const qDelta = root.quaternion.clone().multiply(g.q.clone().invert());
       if (Math.abs(V.spreadK-g.spread) > 0.01 || root.position.distanceTo(g.pos) > 0.02 || Math.abs(dist-g.dist) > 0.05 || qDelta.angleTo(new THREE.Quaternion()) > 0.02)
         pushAction({type:'view', spread:g.spread, pos:g.pos, dist:g.dist, qDelta});
@@ -596,31 +551,73 @@ canvas.addEventListener('wheel', e=>{
 canvas.addEventListener('dblclick', e => { if (!pickCube(e.clientX, e.clientY)) packTogether(); });
 function clampDist(d){ return Math.min(camera.userMin*1.6, Math.max(camera.userMin*0.55, d)); }
 
+// Two-finger gestures are evaluated once per frame, when both fingers' positions are up to date
+// (the browser reports the two fingers one after the other, which would look like a turn for a moment).
+function twoFingerStep(){
+    const [a,b] = [...pointers.values()];
+    const curD = Math.hypot(a.x-b.x,a.y-b.y), mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
+    const ang = Math.atan2(b.y-a.y, b.x-a.x);
+    const wrap = d => d > Math.PI ? d - 2*Math.PI : d < -Math.PI ? d + 2*Math.PI : d;
+    if (twoMode === 'pending'){
+      // measure all three movements in pixels and wait until one of them is clearly visible
+      const dd = Math.abs(curD - pinchDist0);                                     // fingers closer / farther apart
+      const dm = Math.hypot(mx - mid0.x, my - mid0.y);                            // both fingers slide together
+      const da = Math.abs(wrap(ang - angle0)) * Math.max(pinchDist0, 100) / 2 * 1.25;   // fingers turn around each other (a bit more sensitive)
+      if (Math.max(dd, dm, da) < 24) return;
+      // fingers arrive one at a time, so a slide briefly looks like a bit of pinch/turn: give sliding some benefit of the doubt
+      if (Math.max(dd, da) > dm*0.9 + 4) twoMode = da > dd ? 'roll' : (onCubes ? 'zoom' : 'spread');
+      else twoMode = onCubes && layerDrag ? 'layer' : 'pan';
+      if (twoMode === 'layer' || twoMode === 'spread') V.packing = false;
+      panMid = {x:mid0.x, y:mid0.y};
+    }
+    if (twoMode === 'layer'){
+      const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;   // world units per pixel
+      const w = new THREE.Vector3((mx-mid0.x)*wpp, -(my-mid0.y)*wpp, 0).applyQuaternion(root.quaternion.clone().invert());   // screen -> cube space
+      layerDrag.slots.forEach((sl, i) => {
+        const o = SOFF[sl];
+        o.copy(layerDrag.starts[i]).add(w);
+        if (o.length() > 7) o.setLength(7);
+      });
+      return;
+    }
+    if (twoMode === 'roll'){                       // twist: roll the cube around the viewing axis
+      const d = wrap(ang - lastAngle); lastAngle = ang;
+      root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -d));
+      return;
+    }
+    // zoom / spread / pan: the whole cube follows the fingers
+    const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;
+    root.position.x += (mx - panMid.x)*wpp; root.position.y -= (my - panMid.y)*wpp;
+    root.position.clampLength(0, 6);
+    panMid = {x:mx, y:my};
+    if (twoMode === 'zoom') dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
+    else if (twoMode === 'spread') V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadStart * curD / Math.max(10, pinchDist0)));
+    return;
+}
+
 function pickCube(x, y){
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
   const hits = ray.intersectObjects(cubes, false);
   return hits.length ? hits[0].object : null;
 }
-// two fingers on cubes that share a layer -> grab the part of that layer that still sits together
-function grabLayer(a, b, d0){
+// What do the two fingers span?  same cube -> that cube, a line -> the column, a plane -> the plane, all three axes -> whole cube.
+// Only cubes that still sit together (same displacement as the touched ones) move along.
+function grabGroup(a, b){
   const ca = pickCube(a.x, a.y), cb = pickCube(b.x, b.y);
   if (!ca || !cb) return {both:false, layer:null};
   const sa = ca.userData.slot, sb = cb.userData.slot;
-  // cubes that have been pulled apart no longer form a slab on screen -> nothing to grab together
+  // touched cubes that have been pulled apart are not a unit any more
   if (slotDisp(sa).distanceTo(slotDisp(sb)) > 0.05) return {both:true, layer:null};
   const d = slotDisp(sa);
-  let best = null;
-  for (let ax=0; ax<3; ax++){
-    if (slotCoord(sa,ax) !== slotCoord(sb,ax)) continue;
-    // only cubes of this layer that still have the same displacement as the touched ones are still connected
-    const group = []; for (let s=0;s<27;s++) if (slotCoord(s,ax) === slotCoord(sa,ax) && slotDisp(s).distanceTo(d) <= 0.05) group.push(s);
-    // prefer the biggest intact group (the slab that is really still together); on a tie the layer facing the viewer
-    const facing = Math.abs(AXDIR[ax].clone().applyQuaternion(root.quaternion).z);
-    if (!best || group.length > best.group.length || (group.length === best.group.length && facing > best.facing)) best = {group, facing};
+  const differ = [0,1,2].filter(ax => slotCoord(sa,ax) !== slotCoord(sb,ax));
+  let group = [];
+  for (let s=0; s<27; s++){
+    if (differ.length < 3 && [0,1,2].some(ax => !differ.includes(ax) && slotCoord(s,ax) !== slotCoord(sa,ax))) continue;   // keep the axes the fingers share
+    if (differ.length < 3 && slotDisp(s).distanceTo(d) > 0.05) continue;                                                    // separated cubes stay put
+    group.push(s);
   }
-  if (!best) return {both:true, layer:null};
-  return {both:true, layer:{ slots:best.group, starts:best.group.map(s => SOFF[s].clone()), mid:{x:(a.x+b.x)/2, y:(a.y+b.y)/2}, d0 }};
+  return {both:true, layer:{ slots:group, starts:group.map(s => SOFF[s].clone()) }};
 }
 
 function tap(x, y){
@@ -646,6 +643,7 @@ function tap(x, y){
 /* ---------- loop ---------- */
 function frame(){
   layout(false);
+  if (pointers.size === 2 && twoMode) twoFingerStep();
   if (pointers.size === 0){
     if (spin) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin));
     else if (Math.abs(vel.x)+Math.abs(vel.y) > 1e-4){      // inertia after a flick
@@ -663,7 +661,7 @@ function frame(){
 newLevel();
 frame();
 // debug / test hook
-window.__game = {grabLayer, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
