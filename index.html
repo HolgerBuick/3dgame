@@ -20,6 +20,7 @@
   #topbtns{display:flex;gap:6px;pointer-events:auto;align-items:center}
   #topbtns button{min-height:36px;padding:5px 11px;font-size:13px;border-radius:12px}
   #update{background:#2fa866;border-color:#2fa866;font-weight:700}
+  #gest{position:fixed;transform:translate(-50%,-100%);background:#000b;padding:5px 11px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:5}
   #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px);transform:translateX(-50%);background:#000c;padding:9px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
   #ioshint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#10172bf2;border:1px solid #ffffff40;border-radius:16px;padding:18px 20px;text-align:center;line-height:1.6;font-size:15px;z-index:5}
   #ioshint button{margin-top:10px;min-height:40px}
@@ -50,6 +51,7 @@
   <div>Moves <b id="moves">0</b></div></div>
 <div id="toast"></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
+<div id="gest"></div>
 <div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) · pinch = zoom · twist = roll<br>2 fingers beside: pinch = spread the cubes · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
@@ -217,11 +219,12 @@ function newLevel(){
   place(); refresh();
 }
 const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1);
+let grabSet = null;                            // cubes the two fingers hold (shown while moving them)
 function refresh(){
   cubes.forEach(c=>{
     const {mat, edges, home, slot, baseColor} = c.userData;
     const correct = home === slot;
-    const sel = selected === slot;
+    const sel = selected === slot, gr = grabSet !== null && grabSet.has(slot);
     let op = hasBrain ? 0.2 : 0.42, glow = 0;
     c.userData.op = op;
     if (hintOn) { op = correct ? 0.08 : 0.6; }
@@ -229,8 +232,8 @@ function refresh(){
     c.userData.op = op;
     const tc = tintOn ? baseColor : NEUTRAL;
     mat.color.copy(tc);
-    mat.emissive.copy(tc).multiplyScalar(sel ? 0.5 : 0);
-    edges.material.color.copy(tc).lerp(WHITE, sel ? 1 : 0.55);
+    mat.emissive.copy(tc).multiplyScalar(sel ? 0.5 : gr ? 0.3 : 0);
+    edges.material.color.copy(tc).lerp(WHITE, sel || gr ? 1 : 0.55);
     c.scale.setScalar(sel ? 1.12 : 1);
   });
 }
@@ -705,13 +708,19 @@ loadBrain().catch(err => console.warn('Brain model not loaded, using pebbles onl
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let twoTap = null, onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
+let twoTap = null, onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0}, lastMoveT = 0;
+const GEST_LABEL = {layer:'✥ move', zoom:'🔍 zoom', spread:'⤢ spread', roll:'⟳ roll', pan:'✥ move all'};
+function showGesture(mode, x, y){
+  const el = $('gest');
+  if (!mode){ el.style.opacity = 0; return; }
+  el.textContent = GEST_LABEL[mode]; el.style.left = Math.min(innerWidth-70, Math.max(70, x))+'px'; el.style.top = Math.max(40, y-70)+'px'; el.style.opacity = 1;
+}
 const ray = new THREE.Raycaster();
 
 canvas.addEventListener('pointerdown', e=>{
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
-  if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false};
+  if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false, stopOnly: Math.abs(vel.x)+Math.abs(vel.y) > 0.01};   // a tap on a spinning cube just stops it
   else if (pointers.size === 2){
     if (downInfo) downInfo.moved = true;
     const [a,b] = [...pointers.values()];
@@ -721,6 +730,7 @@ canvas.addEventListener('pointerdown', e=>{
     layerDrag = g.layer; onCubes = g.both;
     twoTap = {t:performance.now(), simul:!!downInfo && performance.now()-downInfo.t < 260, sa:g.both ? g.sa : null, sb:g.both ? g.sb : null};
     twoMode = 'pending';                     // decided later, after clearly visible movement
+    if (layerDrag && !solved){ grabSet = new Set(layerDrag.slots); refresh(); }
     gestureSnap = viewSnapshot(); V.spreadStart = V.spreadK;
   }
   vel.x = vel.y = 0; spin = 0;
@@ -738,7 +748,7 @@ canvas.addEventListener('pointermove', e=>{
     const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), dx*k);
     const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), dy*k);
     root.quaternion.premultiply(qy).premultiply(qx);
-    vel.x = dx*k; vel.y = dy*k;
+    vel.x = dx*k; vel.y = dy*k; lastMoveT = performance.now();
   }
 });
 function endPointer(e){
@@ -756,14 +766,15 @@ function endPointer(e){
         pushAction({type:'view', spread:g.spread, pos:g.pos, dist:g.dist, qDelta});
     }
   }
-  if (pointers.size < 2){ layerDrag = null; twoMode = null; gestureSnap = null; }
+  if (pointers.size < 2){ layerDrag = null; twoMode = null; gestureSnap = null; showGesture(null); if (grabSet){ grabSet = null; refresh(); } }
   if (pointers.size === 1){                 // one finger stays down: it carries on rotating right away (but is never a tap)
     const rest = [...pointers.values()][0];
     downInfo = {x:rest.x, y:rest.y, t:performance.now(), moved:true};
     vel.x = vel.y = 0;
   }
+  if (pointers.size === 0 && performance.now() - lastMoveT > 110) vel.x = vel.y = 0;   // finger rested before lifting: no flick
   if (pointers.size === 0 && downInfo){
-    if (!downInfo.moved && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
+    if (!downInfo.moved && !downInfo.stopOnly && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
     downInfo = null;
   }
 }
@@ -794,8 +805,11 @@ function twoFingerStep(){
       if (Math.max(dd, da) > dm*0.9 + 2) twoMode = da > dd ? 'roll' : (onCubes ? 'zoom' : 'spread');
       else twoMode = onCubes && layerDrag ? 'layer' : 'pan';
       if (twoMode === 'layer' || twoMode === 'spread') V.packing = false;
+      if (twoMode !== 'layer' && grabSet){ grabSet = null; refresh(); }
+      showGesture(twoMode, mx, my);
       panMid = {x:mid0.x, y:mid0.y};
     }
+    showGesture(twoMode, mx, my);
     if (twoMode === 'layer'){
       const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;   // world units per pixel
       const w = new THREE.Vector3((mx-mid0.x)*wpp, -(my-mid0.y)*wpp, 0).applyQuaternion(root.quaternion.clone().invert());   // screen -> cube space
@@ -816,7 +830,13 @@ function twoFingerStep(){
     root.position.x += (mx - panMid.x)*wpp; root.position.y -= (my - panMid.y)*wpp;
     root.position.clampLength(0, 6);
     panMid = {x:mx, y:my};
-    if (twoMode === 'zoom') dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
+    if (twoMode === 'zoom'){
+      dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
+      // zoom towards the fingers: what is under them stays under them
+      const wpp2 = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;
+      root.position.x += (mx - innerWidth/2)*(wpp2 - wpp); root.position.y -= (my - innerHeight/2)*(wpp2 - wpp);
+      root.position.clampLength(0, 6);
+    }
     else if (twoMode === 'spread') V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadStart * curD / Math.max(10, pinchDist0)));
     return;
 }
@@ -946,15 +966,17 @@ $('share').onclick = async () => {
 };
 
 /* ---------- loop ---------- */
+let lastFrameT = performance.now();
 function frame(){
+  const nowT = performance.now(), fk = Math.min(4, (nowT - lastFrameT)/16.67); lastFrameT = nowT;
   layout(false);
   if (pointers.size === 2 && twoMode) twoFingerStep();
   if (pointers.size === 0){
     if (spin) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin));
     else if (Math.abs(vel.x)+Math.abs(vel.y) > 1e-4){      // inertia after a flick
-      root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), vel.x))
-                     .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), vel.y));
-      vel.x *= 0.94; vel.y *= 0.94;
+      root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), vel.x*fk))
+                     .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), vel.y*fk));
+      const decay = Math.pow(0.94, fk); vel.x *= decay; vel.y *= decay;
     }
   }
   root.quaternion.normalize();
