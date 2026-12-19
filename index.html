@@ -488,7 +488,6 @@ loadBrain().catch(err => console.warn('Brain model not loaded, using pebbles onl
 const pointers = new Map();
 let twoTap = null, onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, panMid = null, twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
 const ray = new THREE.Raycaster();
-let lastTap = {x:-99,y:-99,k:0};
 
 canvas.addEventListener('pointerdown', e=>{
   canvas.setPointerCapture(e.pointerId);
@@ -571,9 +570,9 @@ function twoFingerStep(){
       const dd = Math.abs(curD - pinchDist0);                                     // fingers closer / farther apart
       const dm = Math.hypot(mx - mid0.x, my - mid0.y);                            // both fingers slide together
       const da = Math.abs(wrap(ang - angle0)) * Math.max(pinchDist0, 100) / 2 * 1.25;   // fingers turn around each other (a bit more sensitive)
-      if (Math.max(dd, dm, da) < 24) return;
+      if (Math.max(dd, dm, da) < 8) return;           // about 2 mm of finger movement
       // fingers arrive one at a time, so a slide briefly looks like a bit of pinch/turn: give sliding some benefit of the doubt
-      if (Math.max(dd, da) > dm*0.9 + 4) twoMode = da > dd ? 'roll' : (onCubes ? 'zoom' : 'spread');
+      if (Math.max(dd, da) > dm*0.9 + 2) twoMode = da > dd ? 'roll' : (onCubes ? 'zoom' : 'spread');
       else twoMode = onCubes && layerDrag ? 'layer' : 'pan';
       if (twoMode === 'layer' || twoMode === 'spread') V.packing = false;
       panMid = {x:mid0.x, y:mid0.y};
@@ -655,13 +654,8 @@ function tap(x, y){
     else lastEmptyTap = {t:now, x, y};
     return;
   }
-  // distinct cubes along the ray, front to back
-  const list = [...new Set(hits.map(h=>h.object))];
-  // tapping the same spot again reaches deeper cubes
-  const same = Math.hypot(x-lastTap.x, y-lastTap.y) < 14;
-  lastTap.k = same ? (lastTap.k + 1) % list.length : 0;
-  lastTap.x = x; lastTap.y = y;
-  select(list[lastTap.k].userData.slot);
+  // always the front cube; tapping the selected cube again just deselects it
+  select(hits[0].object.userData.slot);
 }
 
 /* ---------- loop ---------- */
