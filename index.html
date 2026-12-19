@@ -21,7 +21,6 @@
   #next{display:none;background:#2fa866;border-color:#2fa866;font-weight:700}
   body.solved #next{display:block}
   body.solved #hint, body.solved #undo, body.solved #reset, body.solved #glass, body.solved #tint{display:none}
-  #pack{display:none}
   #bar button{padding:10px 14px}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
   #credit a{color:inherit}
@@ -31,7 +30,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><div>Level <b id="lvl">1</b></div><div>Moves <b id="moves">0</b></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap · 2 fingers on a layer: pull it out · 2 fingers beside the cube: zoom / roll</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cube: pinch = zoom, slide = move layer · 2 fingers beside it: spread the cubes · double-tap beside it: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -40,7 +39,6 @@
   <button id="reset">Reshuffle</button>
   <button id="glass" class="on">Glass</button>
   <button id="tint" class="on">Colors</button>
-  <button id="pack">Pack together</button>
   <button id="next">Next level ▶</button>
 </div>
 
@@ -106,23 +104,25 @@ function place(){ state.forEach((ci, s) => { cubes[ci].userData.slot = s; }); la
 
 /* view settings */
 const ASSEMBLED = SIZE / SP * 0.997;            // spacing factor at which neighbouring pieces touch
-const V = { glass:true, k:1, glassA:1, packing:false };
+const SPREAD_MAX = 2.6;
+const V = { glass:true, k:1, glassA:1, packing:false, spreadK:1 };
 const AXDIR = [0,1,2].map(a => { const d = new THREE.Vector3(); d.setComponent(a,1); return d; });
 const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 : s%3;
 // every one of the 9 layers (3 axes x 3 positions) can be pulled out freely; offset in cube space
 const OFF = Array.from({length:9}, () => new THREE.Vector3());
 const tmp = new THREE.Vector3();
 function layout(snap){
-  const kT = solved ? ASSEMBLED : 1, gT = V.glass && !solved ? 1 : 0;
-  if (snap){ V.k = kT; V.glassA = gT; }
-  else { V.k += (kT-V.k)*0.14; V.glassA += (gT-V.glassA)*0.14; }
+  const base = solved ? ASSEMBLED : 1, gT = V.glass && !solved ? 1 : 0;
   let displaced = false;
   for (const o of OFF){
     if (V.packing){ o.multiplyScalar(0.82); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
     if (o.lengthSq() > 1e-4) displaced = true;
   }
-  if (!displaced) V.packing = false;
-  if (!solved || displaced) $('pack').style.display = displaced ? 'block' : '';
+  if (V.packing) V.spreadK += (base - V.spreadK) * 0.18;
+  if (V.packing && !displaced && Math.abs(V.spreadK - base) < 0.01){ V.spreadK = base; V.packing = false; }
+  const kT = V.spreadK;
+  if (snap){ V.k = kT; V.glassA = gT; }
+  else { V.k += (kT-V.k)*0.3; V.glassA += (gT-V.glassA)*0.14; }
   cubes.forEach(c => {
     const u = c.userData, s = u.slot;
     const sel = selected === s;
@@ -161,7 +161,7 @@ function newLevel(){
   $('lvl').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
-  OFF.forEach(o => o.set(0,0,0));
+  OFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
   V.glass = cubesPref; $('glass').classList.toggle('on', V.glass);
   place(); refresh();
 }
@@ -212,6 +212,7 @@ function checkWin(){
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   cubesPref = V.glass;                       // remember the player's choice for the next level
+  V.spreadK = ASSEMBLED;
   document.body.classList.add('solved');
   $('msg').innerHTML = `Solved! 🎉<small>${moves} moves</small>`;
   $('msg').style.opacity = 1;
@@ -232,7 +233,7 @@ $('undo').onclick = () => { if (busy || solved || !history.length) return; const
 $('reset').onclick = () => { if (!solved) newLevel(); };
 $('next').onclick = () => { level++; newLevel(); };
 $('glass').onclick = e => { V.glass = !V.glass; cubesPref = V.glass; e.currentTarget.classList.toggle('on', V.glass); };
-$('pack').onclick = () => { V.packing = true; };
+
 
 
 /* ---------- brain model: cut into 27 pieces, one per cube ---------- */
@@ -307,7 +308,7 @@ loadBrain().catch(err => console.warn('Brain model not loaded, using plain cubes
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let layerDrag = null, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
+let twoMode = null, layerDrag = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, lastAngle = 0, spin = 0, vel = {x:0,y:0};
 const ray = new THREE.Raycaster();
 let lastTap = {x:-99,y:-99,k:0};
 
@@ -319,8 +320,12 @@ canvas.addEventListener('pointerdown', e=>{
     if (downInfo) downInfo.moved = true;
     const [a,b] = [...pointers.values()];
     pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = Math.atan2(b.y-a.y, b.x-a.x);
-    layerDrag = grabLayer(a, b, pinchDist0);
-    if (layerDrag) V.packing = false;
+    const g = grabLayer(a, b, pinchDist0);
+    layerDrag = g.layer;
+    // both fingers on cubes sharing a layer: decide by movement (same distance = move layer, changing distance = zoom)
+    // both on cubes, no shared layer: zoom.  fingers outside the cube: spread the mini cubes.
+    twoMode = !g.both ? 'spread' : g.layer ? 'pending' : 'zoom';
+    if (twoMode === 'spread'){ V.packing = false; layerDrag = {spread0: V.spreadK, d0: pinchDist0}; }
   }
   vel.x = vel.y = 0; spin = 0;
   $('help').style.opacity = 0;
@@ -329,22 +334,31 @@ canvas.addEventListener('pointermove', e=>{
   const p = pointers.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
-  if (pointers.size === 2 && layerDrag){
+  if (pointers.size === 2 && twoMode){
     const [a,b] = [...pointers.values()];
-    const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;   // world units per pixel
-    const mx = (a.x+b.x)/2 - layerDrag.mid.x, my = (a.y+b.y)/2 - layerDrag.mid.y;
-    const dz = (Math.hypot(a.x-b.x,a.y-b.y) - layerDrag.d0) * 0.5;                        // spread fingers = towards you
-    const w = new THREE.Vector3(mx*wpp, -my*wpp, dz*wpp);
-    w.applyQuaternion(root.quaternion.clone().invert());                                   // screen space -> cube space
-    const o = OFF[layerDrag.key];
-    o.copy(layerDrag.start).add(w);
-    if (o.length() > 7) o.setLength(7);
-    return;
-  }
-  if (pointers.size === 2){
-    const [a,b] = [...pointers.values()];
-    dist = clampDist(pinchStart * pinchDist0 / Math.max(10, Math.hypot(a.x-b.x,a.y-b.y)));
-    // two-finger twist: roll the cube around the viewing axis
+    const curD = Math.hypot(a.x-b.x,a.y-b.y);
+    if (twoMode === 'pending'){
+      const dd = Math.abs(curD - layerDrag.d0);
+      const dm = Math.hypot((a.x+b.x)/2 - layerDrag.mid.x, (a.y+b.y)/2 - layerDrag.mid.y);
+      if (dd + dm < 14) return;                          // not enough movement yet
+      // fingers arrive one at a time, so allow some slack before calling it a zoom
+      twoMode = dd > dm*0.8 + 6 ? 'zoom' : 'layer';
+      if (twoMode === 'layer') V.packing = false;
+    }
+    if (twoMode === 'layer'){
+      const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;   // world units per pixel
+      const mx = (a.x+b.x)/2 - layerDrag.mid.x, my = (a.y+b.y)/2 - layerDrag.mid.y;
+      const w = new THREE.Vector3(mx*wpp, -my*wpp, 0).applyQuaternion(root.quaternion.clone().invert());   // screen -> cube space
+      const o = OFF[layerDrag.key];
+      o.copy(layerDrag.start).add(w);
+      if (o.length() > 7) o.setLength(7);
+      return;
+    }
+    if (twoMode === 'zoom') dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
+    else if (twoMode === 'spread'){
+      V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, layerDrag.spread0 * curD / Math.max(10, layerDrag.d0)));
+    }
+    // two-finger twist: roll the cube around the viewing axis (zoom and spread mode)
     const ang = Math.atan2(b.y-a.y, b.x-a.x);
     let d = ang - lastAngle;
     if (d > Math.PI) d -= 2*Math.PI; else if (d < -Math.PI) d += 2*Math.PI;
@@ -365,7 +379,7 @@ canvas.addEventListener('pointermove', e=>{
 function endPointer(e){
   const had = pointers.delete(e.pointerId);
   if (!had) return;
-  if (pointers.size < 2) layerDrag = null;
+  if (pointers.size < 2){ layerDrag = null; twoMode = null; }
   if (pointers.size === 1) downInfo = null;
   if (pointers.size === 0 && downInfo){
     if (!downInfo.moved && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
@@ -374,7 +388,12 @@ function endPointer(e){
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
-canvas.addEventListener('wheel', e=>{ e.preventDefault(); dist = clampDist(dist * (1 + e.deltaY*0.001)); }, {passive:false});
+canvas.addEventListener('wheel', e=>{
+  e.preventDefault();
+  if (e.shiftKey || e.ctrlKey) V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadK * (1 - e.deltaY*0.001)));
+  else dist = clampDist(dist * (1 + e.deltaY*0.001));
+}, {passive:false});
+canvas.addEventListener('dblclick', e => { if (!pickCube(e.clientX, e.clientY)) V.packing = true; });
 function clampDist(d){ return Math.min(camera.userMin*1.6, Math.max(camera.userMin*0.55, d)); }
 
 function pickCube(x, y){
@@ -386,7 +405,7 @@ function pickCube(x, y){
 // two fingers on cubes that share a layer -> grab that layer
 function grabLayer(a, b, d0){
   const ca = pickCube(a.x, a.y), cb = pickCube(b.x, b.y);
-  if (!ca || !cb) return null;
+  if (!ca || !cb) return {both:false, layer:null};
   const sa = ca.userData.slot, sb = cb.userData.slot;
   let best = -1, bestScore = -1;
   for (let ax=0; ax<3; ax++){
@@ -395,16 +414,22 @@ function grabLayer(a, b, d0){
     const score = Math.abs(AXDIR[ax].clone().applyQuaternion(root.quaternion).z);
     if (score > bestScore){ bestScore = score; best = ax; }
   }
-  if (best < 0) return null;
+  if (best < 0) return {both:true, layer:null};
   const key = best*3 + slotCoord(sa,best);
-  return { key, start: OFF[key].clone(), mid: {x:(a.x+b.x)/2, y:(a.y+b.y)/2}, d0 };
+  return {both:true, layer:{ key, start: OFF[key].clone(), mid: {x:(a.x+b.x)/2, y:(a.y+b.y)/2}, d0 }};
 }
 
 function tap(x, y){
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
   const hits = ray.intersectObjects(cubes, false);
-  if (!hits.length){ selected = null; refresh(); return; }
+  if (!hits.length){
+    selected = null; refresh();
+    const now = performance.now();
+    if (now - lastEmptyTap.t < 380 && Math.hypot(x-lastEmptyTap.x, y-lastEmptyTap.y) < 50){ V.packing = true; lastEmptyTap.t = 0; }
+    else lastEmptyTap = {t:now, x, y};
+    return;
+  }
   // distinct cubes along the ray, front to back
   const list = [...new Set(hits.map(h=>h.object))];
   // tapping the same spot again reaches deeper cubes
@@ -434,7 +459,7 @@ function frame(){
 newLevel();
 frame();
 // debug / test hook
-window.__game = {get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, OFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
