@@ -5,7 +5,7 @@ import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, rnd, QI, legoMat, 
 
 const Y = new THREE.Vector3(0,1,0);
 // a tube segment from a to b (round joints are added by the caller)
-function rod(B, cyl, a, b, r, col){
+export function rod(B, cyl, a, b, r, col){
   const d = b.clone().sub(a), len = d.length();
   B.add(cyl, a.clone().add(b).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(Y, d.normalize()), [r, len, r], col);
 }

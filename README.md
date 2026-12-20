@@ -21,7 +21,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - Super Heavy: the touched point follows the finger like on a ball (circular finger paths keep turning the cube, a change of direction switches the axis).
 - Motif picker: folders that unfold (categories). Slice mode (only for the CT/MRI scan motifs, done live in the shader): the layers button toggles it, then a drag along the cube surface slides the scan through the cube. "Reset slice" is in the menu.
 - Slice motifs (CT / MRI): every cell is a box whose faces show the real scan slices (3D texture, `tools/volume_to_grid.py` + `.github/workflows/scan-to-volume.yml`).
-- Motifs: brain, skull and heart (Wikimedia Commons scans), CT abdomen, CT head and CT body surface (extracted from real CT volumes), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants, forest, fish, town, and mathematical ones: 3D Hilbert curve, knot, pipes, diamond lattice, a coral reef and a classic 3x3x3 Rubik's Cube.
+- Motifs: brain, skull and heart (Wikimedia Commons scans), CT abdomen, CT head and CT body surface (extracted from real CT volumes), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants, forest, fish, town, and mathematical ones: 3D Hilbert curve, knot, pipes, diamond lattice, a coral reef and a classic 3x3x3 Rubik's Cube; plus jellyfish, mushrooms, honeycomb, castle, voxel terrain, balloons, donuts and DNA (js/extramotifs.js).
 
 ## Files
 - `index.html` – game logic, input, tour · `js/motifs.js` – motif generators (pebbles, Lego, plants …) · `js/consts.js` – shared sizes · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app

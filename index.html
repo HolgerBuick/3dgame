@@ -129,17 +129,27 @@
         <option value="forest">🌲 Forest</option>
         <option value="fish">🐟 Fish</option>
         <option value="coral">🪸 Coral reef</option>
+        <option value="jellyfish">🪼 Jellyfish</option>
+        <option value="mushrooms">🍄 Mushrooms</option>
+        <option value="honeycomb">🍯 Honeycomb</option>
       </optgroup>
       <optgroup label="Built">
         <option value="lego">🧱 Lego</option>
         <option value="town">🏙️ Town</option>
         <option value="rubik">🟧 Rubik's Cube</option>
+        <option value="castle">🏰 Castle</option>
+        <option value="voxel">🟩 Voxel terrain</option>
+      </optgroup>
+      <optgroup label="Toys & sweets">
+        <option value="balloons">🎈 Balloons</option>
+        <option value="donuts">🍩 Donuts</option>
       </optgroup>
       <optgroup label="Math">
         <option value="hilbert">🐍 Hilbert curve</option>
         <option value="knot">➰ Knot</option>
         <option value="pipes">🚰 Pipes</option>
         <option value="lattice">⚛️ Diamond lattice</option>
+        <option value="dna">🧬 DNA</option>
       </optgroup>
       <optgroup label="Medical (real scans)">
         <option value="brain">🧠 Brain</option>
@@ -181,6 +191,7 @@
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
 import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
+import { generateJellyfish, generateBalloons, generateDonuts, generateHoneycomb, generateDNA, generateVoxel, generateCastle, generateMushrooms } from './js/extramotifs.js';
 import { generateRubik, generateCoral, generateLattice, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
@@ -615,9 +626,9 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes'};
-const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','jellyfish','mushrooms','honeycomb','castle','voxel','balloons','donuts','dna','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', jellyfish:'Jellyfish', mushrooms:'Mushrooms', honeycomb:'Honeycomb', castle:'Castle', voxel:'Voxel terrain', balloons:'Balloons', donuts:'Donuts', dna:'DNA'};
+const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes, jellyfish:generateJellyfish, mushrooms:generateMushrooms, honeycomb:generateHoneycomb, castle:generateCastle, voxel:generateVoxel, balloons:generateBalloons, donuts:generateDonuts, dna:generateDNA};
 let motifPref = 'mix', wantScan = null; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -696,7 +707,7 @@ function applyMotif(restore){
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', jellyfish:'🪼', mushrooms:'🍄', honeycomb:'🍯', castle:'🏰', voxel:'🟩', balloons:'🎈', donuts:'🍩', dna:'🧬'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -1089,7 +1100,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {upd
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/extramotifs.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
