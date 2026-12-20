@@ -34,32 +34,7 @@ export const plantMat  = cutLook(new THREE.MeshPhongMaterial({vertexColors:true,
 // Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
 // TG (optional): group id per triangle (one group = one convex primitive). With it, every cut gets a lid, so cut
 // solids (Lego bricks, tree trunks ...) look solid instead of hollow.
-let lastRaw = null;
-export const getLastRaw = () => lastRaw;                 // the uncut mesh of the latest motif (for slicing: shift it through the cube, cut again)
-export function cutMesh(P, N, C, F, TG){ lastRaw = {P, N, C, F, TG}; return cutMeshCore(P, N, C, F, TG); }
-// Shift the whole picture through the cube along the three axes (fractions of the cube width, wrapping around) and cut it again.
-export function recut(raw, sx, sy, sz){
-  let gmax = 1; if (raw.TG) for (let t=0;t<raw.TG.length;t++) if (raw.TG[t] >= gmax) gmax = raw.TG[t] + 1;
-  const per = 2*CR, ntri = raw.F.length/3, sh = [sx*per, sy*per, sz*per];
-  const range = [0,1,2].map(a => sh[a] === 0 ? [0] : [-1,0,1]), lim = CR + 1e-3;
-  const P = [], N = [], C = [], TG = raw.TG ? [] : undefined, F = [];
-  let vi = 0, k = 0;
-  for (const ix of range[0]) for (const iy of range[1]) for (const iz of range[2]){
-    const o = [sh[0]+ix*per, sh[1]+iy*per, sh[2]+iz*per]; k++;
-    for (let t=0;t<ntri;t++){                         // only triangles that end up inside the cube: every part is in exactly one wrap copy
-      const f = [raw.F[t*3], raw.F[t*3+1], raw.F[t*3+2]];
-      let skip = false;
-      for (let a=0;a<3 && !skip;a++){
-        const v0 = raw.P[f[0]*3+a]+o[a], v1 = raw.P[f[1]*3+a]+o[a], v2 = raw.P[f[2]*3+a]+o[a];
-        if (Math.min(v0,v1,v2) > lim || Math.max(v0,v1,v2) < -lim) skip = true;
-      }
-      if (skip) continue;
-      for (const i of f){ P.push(raw.P[i*3]+o[0], raw.P[i*3+1]+o[1], raw.P[i*3+2]+o[2]); N.push(raw.N[i*3], raw.N[i*3+1], raw.N[i*3+2]); C.push(raw.C[i*3], raw.C[i*3+1], raw.C[i*3+2]); F.push(vi++); }
-      if (TG) TG.push(raw.TG[t] + (k-1)*gmax);        // every copy keeps its own lids
-    }
-  }
-  return cutMeshCore(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), TG && Uint32Array.from(TG));
-}
+export function cutMesh(P, N, C, F, TG){ return cutMeshCore(P, N, C, F, TG); }
 function cutMeshCore(P, N, C, F, TG){
   const nf = F.length/3, h = CP/2, out = Array.from({length:27}, ()=>[]);
   const caps = TG ? new Map() : null;

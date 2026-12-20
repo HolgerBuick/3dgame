@@ -112,7 +112,7 @@
   <button id="hint" class="ibtn" aria-label="Hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
   <button id="rothint" class="ibtn" aria-label="Show wrongly turned cubes" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/><path d="M12 8.5l3 1.7v3.6l-3 1.7-3-1.7v-3.6z"/></svg></button>
   <button id="glassmode" class="ibtn on" aria-label="Glass"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
-  <button id="slicebtn" class="ibtn" aria-label="Slice mode"><svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4zM4 12l8 4 8-4M4 16.5l8 4 8-4"/></svg></button>
+  <button id="slicebtn" class="ibtn" aria-label="Slice mode" hidden><svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4zM4 12l8 4 8-4M4 16.5l8 4 8-4"/></svg></button>
   <div id="motifwrap" class="ibtn"><span id="motifico">🎲</span>
     <select id="motif" aria-label="Pattern">
       <optgroup label="Random">
@@ -180,7 +180,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
-import { cutMesh, recut, getLastRaw, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
+import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
 import { generateRubik, generateCoral, generateLattice, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
@@ -649,9 +649,7 @@ const SCANS = {
           credit:'Skull model: DrCoretti, <a href="https://commons.wikimedia.org/wiki/File:High_quality_skull.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY-SA 4.0 (simplified)'},
 };
 
-let origGeoms = null;
-function setPieces(geoms, mat, sliced){
-  if (!sliced){ origGeoms = geoms; curMat = mat; }
+function setPieces(geoms, mat){
   cubes.forEach((c, i) => {
     const old = c.userData.piece;
     if (old){ c.remove(old); if (old.material !== brainMat) old.geometry.dispose(); c.userData.piece = null; }
@@ -690,8 +688,8 @@ function applyMotif(restore){
   try {
   wantScan = SCANS[m] ? m : null;
   if (SCANS[m] && !scanGeoms[m] && !scanLoading[m]) loadScan(m).catch(err => console.warn('Model not loaded, using pebbles only', err));
-  if (SCANS[m] && scanGeoms[m]){ setPieces(scanGeoms[m], SCANS[m].mat()); curRaw = scanRaw[m] || null; }
-  else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); curRaw = getLastRaw(); setPieces(g, mat); }   // pebbles also while the brain is loading
+  if (SCANS[m] && scanGeoms[m]){ setPieces(scanGeoms[m], SCANS[m].mat()); }
+  else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
   } finally { Math.random = realRandom; }
   showCredit(m);
   $('motif').value = motifPref;
@@ -708,30 +706,20 @@ function updateMotifLabel(){      // the button shows the motif on screen; with 
 const scanLoading = {};
 // Slice mode: drag along the cube surface and the whole picture slides through the cube (wraps around, 100% = 0%).
 // Scan volumes do it live in the shader; the other motifs are cut again while you drag (as fast as the device manages).
-const slice = [0, 0, 0]; let curRaw = null, curMat = null, slicedGeoms = null, sliceMode = false, sliceDrag = null;
-const scanRaw = {};
-function updateScanUI(m){
+const slice = [0, 0, 0]; let sliceMode = false, sliceDrag = null;
+function updateScanUI(m){                        // slicing only for the scan volumes (done live in the shader; meshes would be too slow)
   slice.fill(0); $('slicereset').hidden = true;
   for (const k in volMats) volMats[k].uniforms.uShift.value.set(0,0,0);
+  const vol = !!(SCANS[m] && SCANS[m].vol && scanGeoms[m]);
+  $('slicebtn').hidden = !vol; if (!vol && sliceMode) setSliceMode(false);
 }
-let recutBusy = false, recutPending = false;
 function applySlice(){
-  const any = slice.some(v => v > 0.0005); $('slicereset').hidden = !any;
-  const M = volMats[shownMotif];
-  if (M){ M.uniforms.uShift.value.set(slice[0], slice[1], slice[2]); return; }
-  if (!curRaw) return;
-  if (recutBusy){ recutPending = true; return; }
-  recutBusy = true;
-  requestAnimationFrame(() => {
-    const old = slicedGeoms, g = any ? recut(curRaw, slice[0], slice[1], slice[2]) : origGeoms;
-    slicedGeoms = any ? g : null; setPieces(g, curMat, true); refresh();
-    if (old) old.forEach(x => x && x.dispose());
-    recutBusy = false; if (recutPending){ recutPending = false; applySlice(); }
-  });
+  $('slicereset').hidden = !slice.some(v => v > 0.0005);
+  const M = volMats[shownMotif]; if (M) M.uniforms.uShift.value.set(slice[0], slice[1], slice[2]);
 }
 function setSliceMode(on){
   sliceMode = on; $('slicebtn').classList.toggle('on', on); sliceDrag = null;
-  if (on) toast('Slice mode: drag along the cube – the picture slides through');
+  if (on) toast('Slice mode: drag along the cube – the scan slides through');
 }
 $('slicebtn').onclick = () => setSliceMode(!sliceMode);
 $('slicereset').onclick = () => { slice.fill(0); applySlice(); };
@@ -801,8 +789,8 @@ async function loadScan(key){
   }
   for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
   const C = new Float32Array(nv*3); for (let i=0;i<nv;i++){ C[i*3]=S.color[0]; C[i*3+1]=S.color[1]; C[i*3+2]=S.color[2]; }
-  scanGeoms[key] = cutMesh(P, N, C, F); scanRaw[key] = getLastRaw();
-  if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); curRaw = scanRaw[key]; showCredit(key); refresh(); }
+  scanGeoms[key] = cutMesh(P, N, C, F);
+  if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); showCredit(key); refresh(); }
 }
 loadScan('brain').catch(err => console.warn('Brain model not loaded, using pebbles only', err));
 
