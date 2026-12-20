@@ -660,21 +660,30 @@ canvas.addEventListener('pointermove', e=>{
   }
 });
 function updateRotDrag(x, y){
-  const d = rotDrag, dx = x - d.x, dy = y - d.y;
+  // The touched point follows the finger like on a ball: every bit of finger travel turns the cube about the in-face axis that moves
+  // that point along the finger. The point travels with the cube, so a circular finger path keeps turning it and a change of
+  // direction after a quarter turn switches to the next axis.
+  const d = rotDrag;
   if (!d.axis){
-    if (Math.hypot(dx, dy) < 12) return;
-    // like turning a layer: the axes lying in the touched face; take the one whose turn moves the touched point along the drag
-    let best = null, bestDot = -Infinity;
-    for (const j of [0,1,2]) if (j !== d.k) for (const sg of [1,-1]){
-      const t = AXDIR[j].clone().multiplyScalar(sg), v = new THREE.Vector3().crossVectors(t, d.rel).applyQuaternion(root.quaternion);
-      const dot = v.x*dx - v.y*dy; if (dot > bestDot){ bestDot = dot; best = {t, v}; }
-    }
-    d.axis = best.t; d.sgn = 1; d.dir = new THREE.Vector2(best.v.x, -best.v.y).normalize();
+    if (Math.hypot(x - d.x, y - d.y) < 12) return;
+    d.axis = true; d.lx = d.x; d.ly = d.y; d.p = d.rel.clone();
   }
-  d.angle = (dx*d.dir.x + dy*d.dir.y) * 0.016;                                     // about 100 px per quarter turn
-  d.angle = Math.max(-Math.PI, Math.min(Math.PI, d.angle));
+  const dx = x - d.lx, dy = y - d.ly, len = Math.hypot(dx, dy);
+  if (len < 0.5) return;
+  d.lx = x; d.ly = y;
+  const pxScale = 2*dist*Math.tan(camera.fov*Math.PI/360)/innerHeight;                                       // world units per screen pixel at the cube
+  const D = new THREE.Vector3(dx, -dy, 0).multiplyScalar(pxScale).applyQuaternion(root.quaternion.clone().invert());   // finger travel in cube-grid coordinates
+  const k = [0,1,2].reduce((b,j) => Math.abs(d.p.getComponent(j)) > Math.abs(d.p.getComponent(b)) ? j : b, 0);   // face the point is on now
+  let best = null, bestAmt = 0;
+  for (const j of [0,1,2]) if (j !== k){                       // turn about an axis lying in that face: the point moves along (axis x point)
+    const t = new THREE.Vector3().crossVectors(AXDIR[j], d.p), l2 = t.lengthSq(); if (l2 < 1e-6) continue;
+    const ang = D.dot(t) / l2, gain = Math.abs(D.dot(t)) / Math.sqrt(l2);
+    if (gain > bestAmt){ bestAmt = gain; best = {j, ang}; }
+  }
+  if (!best) return;
+  const dq = new THREE.Quaternion().setFromAxisAngle(AXDIR[best.j], Math.max(-.6, Math.min(.6, best.ang)));
   const u = cubes[d.ci].userData;
-  u.rot.copy(new THREE.Quaternion().setFromAxisAngle(d.axis, d.sgn*d.angle).multiply(d.base)); u.rotVis.copy(u.rot);   // follows the finger
+  u.rot.premultiply(dq); u.rotVis.copy(u.rot); d.p.applyQuaternion(dq);
 }
 function updateRubDrag(x, y){
   const d = rubDrag, dx = x - d.x, dy = y - d.y;
@@ -699,10 +708,10 @@ function finishRubDrag(){
 }
 function finishRotDrag(){
   const d = rotDrag; rotDrag = null; if (!d || !d.axis) return;
-  const u = cubes[d.ci].userData, steps = Math.round(d.angle/(Math.PI/2));
-  if (steps === 0){ u.rot.copy(d.base); return; }
-  clearSolved();                                  // too short: back to where it was
-  u.rot.copy(snapRot(new THREE.Quaternion().setFromAxisAngle(d.axis, d.sgn*steps*Math.PI/2).multiply(d.base)));   // clicks into the new position
+  const u = cubes[d.ci].userData, snapped = snapRot(u.rot.clone());
+  if (Math.abs(snapped.dot(d.base)) > 0.999){ u.rot.copy(d.base); return; }          // ended where it began
+  clearSolved();
+  u.rot.copy(snapped);                                                                 // clicks into the nearest position
   pushAction({type:'rot', ci:d.ci, from:d.base.clone()}); moves++; $('moves').textContent = moves;
   refresh(); checkWin(); tourEv('rotcube');
 }

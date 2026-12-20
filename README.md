@@ -18,6 +18,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - **Super Heavy mode** (☰ menu): every little cube can also be turned inside itself, and some start turned the wrong way. Tap a cube, then drag over it: it turns by quarter turns and clicks into place. A drag that starts on the selected cube turns it (start anywhere else to turn the whole view). The ⟳ button shows which cubes are still turned wrong. Solved = right place *and* right orientation.
 - **Rubik's Cube mode** (☰ menu): the cube starts scrambled by layer turns, and only whole layers can be turned (drag across the cubes; start beside the cube to turn the view). Pieces carry their orientation, so the picture must be right in place *and* orientation. In both special modes the glass is kept on while a help is active.
 - Level is set manually in the menu (stepper + "New puzzle"); a solved puzzle stays playable and can be scrambled again.
+- Super Heavy: the touched point follows the finger like on a ball (circular finger paths keep turning the cube, a change of direction switches the axis).
 - Motifs: brain, skull and heart (Wikimedia Commons scans), and generated ones: pebbles, beads, crystals, large crystals, planet, Lego, plants, forest, fish, town, and mathematical ones: 3D Hilbert curve, knot, pipes, diamond lattice, a coral reef and a classic 3x3x3 Rubik's Cube.
 
 ## Files
