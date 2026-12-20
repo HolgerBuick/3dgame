@@ -23,6 +23,6 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 
 ## Files
 - `index.html` – game logic, input, tour · `js/motifs.js` – motif generators (pebbles, Lego, plants …) · `js/consts.js` – shared sizes · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
-- `models/brain.bin` – reduced brain model · `tools/reduce_model.py` + `.github/workflows/reduce-model.yml` – reduce big STL models
+- `models/brain.bin` – reduced brain model · `tools/reduce_model.py` + `.github/workflows/reduce-model.yml` – reduce big STL models · `tools/volume_to_stl.py` + `.github/workflows/scan-to-model.yml` – turn CT/MRI volumes (NIfTI/DICOM) into models
 
 Run locally: `python3 -m http.server` and open http://localhost:8000

@@ -1,0 +1,44 @@
+name: Medical scan to model
+# Manual run: downloads a CT/MRI volume (NIfTI file, or a zip of DICOM slices), extracts a surface at a threshold,
+# reduces it and commits models/<name>.bin. Use open, anonymised data sets only.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Direct URL of a .nii / .nii.gz file or a .zip of DICOM slices
+        required: true
+      name:
+        description: Output name (models/<name>.bin)
+        required: true
+      threshold:
+        description: Iso value in scan units (CT bone about 300, skin about -300)
+        required: true
+        default: '300'
+      triangles:
+        description: Target triangle count
+        required: true
+        default: '60000'
+permissions:
+  contents: write
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy scipy scikit-image nibabel pydicom fast-simplification
+      - run: |
+          case "${{ inputs.url }}" in
+            *.zip) ext=zip ;; *.nii.gz) ext=nii.gz ;; *) ext=nii ;;
+          esac
+          curl -fL --retry 5 --retry-delay 20 -A "3dgame-scan-converter (GitHub Actions)" -o "/tmp/scan.$ext" "${{ inputs.url }}"
+          echo "SCAN=/tmp/scan.$ext" >> "$GITHUB_ENV"
+      - run: python3 tools/volume_to_stl.py "$SCAN" /tmp/scan.stl "${{ inputs.threshold }}"
+      - run: python3 tools/reduce_model.py /tmp/scan.stl "models/${{ inputs.name }}.bin" "${{ inputs.triangles }}"
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add models
+          git commit -m "Add scan model ${{ inputs.name }}" || echo "nothing to commit"
+          git push
