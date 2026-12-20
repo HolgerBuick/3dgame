@@ -286,7 +286,48 @@ const ROT24 = (() => {
 })();
 const isId = q => Math.abs(q.w) > 0.9999, isSame = (a, b) => Math.abs(a.dot(b)) > 0.99999;
 const snapRot = q => ROT24.reduce((b, r) => Math.abs(r.dot(q)) > Math.abs(b.dot(q)) ? r : b, ROT24[0]).clone();
-const wrongRot = c => tracksRot() && !!c.userData.piece && !isId(c.userData.rot);
+/* Some pieces look the same in several orientations (an empty/symmetric cube, a bead, the middle piece of a Rubik's Cube, a stick...).
+   Those orientations count as right too. For every piece we find the rotations that map its shape and colours onto themselves. */
+const symCache = new WeakMap(), SYM_TOL = 0.04, SYM_COL = 0.12;
+function symmetries(geom){
+  let r = symCache.get(geom); if (r) return r;
+  const pos = geom.attributes.position, col = geom.attributes.color, n = pos.count, v = new THREE.Vector3(), w = new THREE.Vector3();
+  const mn = new THREE.Vector3(1e9,1e9,1e9), mx = new THREE.Vector3(-1e9,-1e9,-1e9), cen = new THREE.Vector3();
+  for (let k=0;k<n;k++){ v.set(pos.getX(k), pos.getY(k), pos.getZ(k)); mn.min(v); mx.max(v); cen.add(v); }
+  cen.multiplyScalar(1/n);
+  let grid = null; const H = SYM_TOL, key = (x,y,z) => Math.floor(x/H)+','+Math.floor(y/H)+','+Math.floor(z/H);
+  const buildGrid = () => { grid = new Map(); for (let k=0;k<n;k++){ const kk = key(pos.getX(k), pos.getY(k), pos.getZ(k)); (grid.get(kk) || grid.set(kk, []).get(kk)).push(k); } };
+  const step = Math.max(1, Math.floor(n/400));
+  r = ROT24.map((q, qi) => {
+    if (qi === 0) return true;
+    w.copy(cen).applyQuaternion(q); if (w.distanceTo(cen) > SYM_TOL) return false;                           // centre of mass must stay
+    const bmn = new THREE.Vector3(1e9,1e9,1e9), bmx = new THREE.Vector3(-1e9,-1e9,-1e9);
+    for (const cx of [mn.x,mx.x]) for (const cy of [mn.y,mx.y]) for (const cz of [mn.z,mx.z]){ w.set(cx,cy,cz).applyQuaternion(q); bmn.min(w); bmx.max(w); }
+    if (bmn.distanceTo(mn) > SYM_TOL*2 || bmx.distanceTo(mx) > SYM_TOL*2) return false;                      // same bounding box
+    if (!grid) buildGrid();
+    for (let k=0;k<n;k+=step){                                                                               // every sampled point must land on the shape, in the same colour
+      v.set(pos.getX(k), pos.getY(k), pos.getZ(k)).applyQuaternion(q);
+      let ok = false;
+      for (let dx=-1;dx<=1 && !ok;dx++) for (let dy=-1;dy<=1 && !ok;dy++) for (let dz=-1;dz<=1 && !ok;dz++){
+        const cell = grid.get(key(v.x+dx*H, v.y+dy*H, v.z+dz*H)); if (!cell) continue;
+        for (const m of cell){
+          if (Math.abs(pos.getX(m)-v.x) < SYM_TOL && Math.abs(pos.getY(m)-v.y) < SYM_TOL && Math.abs(pos.getZ(m)-v.z) < SYM_TOL &&
+              Math.abs(col.getX(m)-col.getX(k)) < SYM_COL && Math.abs(col.getY(m)-col.getY(k)) < SYM_COL && Math.abs(col.getZ(m)-col.getZ(k)) < SYM_COL){ ok = true; break; }
+        }
+      }
+      if (!ok) return false;
+    }
+    return true;
+  });
+  symCache.set(geom, r); return r;
+}
+function rotOK(c){                                // is the piece in this cube turned so that it looks right?
+  const u = c.userData; if (!u.piece) return true;
+  if (isId(u.rot)) return true;
+  const qi = ROT24.findIndex(q => isSame(q, u.rot)); if (qi < 0) return false;
+  return symmetries(u.piece.geometry)[qi];
+}
+const wrongRot = c => tracksRot() && !rotOK(c);
 function isSolved(){ return state.every((ci,s)=>ci===s || (!cubes[ci].userData.piece && !cubes[s].userData.piece)) && !cubes.some(wrongRot); }
 function seedShuffle(n){
   state = [...Array(27).keys()];
