@@ -99,6 +99,7 @@
 <div id="menu">
   <div id="lvlrow"><svg viewBox="0 0 24 24"><path d="M4 20V14M10 20V9M16 20V5M22 20H2"/></svg><span>Level</span><button id="lvdn" aria-label="Easier">−</button><b id="lvtxt">1</b><button id="lvup" aria-label="Harder">+</button></div>
   <button id="newpuz"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>New puzzle</button>
+  <button id="solvebtn"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 5h12l-2.5 4L17 13H5"/></svg>Solve</button>
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
@@ -523,8 +524,22 @@ $('glassmode').onclick = () => { preGlass = null; setGlassMode(GLASS_MODES[(GLAS
 // ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
 function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
+function autoSolve(){                              // the cubes glide home by themselves; Undo brings the puzzle back
+  if (busy || layerTurn) return;
+  clearTimeout(selTimer); selected = null; hintOn = false; $('hint').classList.remove('on'); rotHintOn = false; $('rothint').classList.remove('on');
+  pushAction({type:'solve', state:state.slice(), rots:cubes.map(c => c.userData.rot.clone()), soff:SOFF.map(o => o.clone()), moves});
+  state = [...Array(27).keys()]; state.forEach((ci, s) => { cubes[ci].userData.slot = s; });
+  cubes.forEach(c => c.userData.rot.copy(ROT24[0]));
+  SOFF.forEach(o => o.set(0,0,0)); V.packing = true; busy = true; refresh();
+  setTimeout(() => { busy = false; checkWin(); }, 750);
+}
+$('solvebtn').onclick = autoSolve;
 function undoAction(h){
   V.packing = false;
+  if (h.type === 'solve'){
+    clearSolved(); state = h.state.slice(); state.forEach((ci, s) => { cubes[ci].userData.slot = s; });
+    cubes.forEach((c, k) => c.userData.rot.copy(h.rots[k])); h.soff.forEach((o, k) => SOFF[k].copy(o)); moves = h.moves; $('moves').textContent = moves; refresh(); return;
+  }
   if (h.type === 'swap') swapSlots(h.a, h.b, false);
   else if (h.type === 'turn'){ moves = Math.max(0, moves-1); $('moves').textContent = moves; startTurn(h.slots, h.axis, 0, -h.k, false); }
   else if (h.type === 'rot'){ cubes[h.ci].userData.rot.copy(h.from); moves = Math.max(0, moves-1); $('moves').textContent = moves; refresh(); }
