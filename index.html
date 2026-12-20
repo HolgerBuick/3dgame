@@ -609,10 +609,16 @@ const ray = new THREE.Raycaster();
 canvas.addEventListener('pointerdown', e=>{
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
-  if (pointers.size === 1){ const pc = superMode && selected !== null && !busy ? pickCube(e.clientX, e.clientY) : null;
-    rotDrag = pc && pc.userData.slot === selected ? {ci:state[selected], x:e.clientX, y:e.clientY, axis:null, angle:0, base:pc.userData.rot.clone()} : null; }
+  rotDrag = null;
+  if (pointers.size === 1 && superMode && selected !== null && !busy){
+    const h = pickHit(e.clientX, e.clientY);                   // remember WHICH face of the cube the thumb touches
+    if (h && h.object.userData.slot === selected){
+      const rel = root.worldToLocal(h.point.clone()).sub(h.object.position);
+      rotDrag = {ci:state[selected], x:e.clientX, y:e.clientY, axis:null, angle:0, base:h.object.userData.rot.clone(), rel, k:[0,1,2].reduce((b,j) => Math.abs(rel.getComponent(j)) > Math.abs(rel.getComponent(b)) ? j : b, 0)};
+    }
+  }
   rubDrag = null;
-  if (pointers.size === 1 && rubikMode && !busy && !solved && !layerTurn){        // Rubik's Cube: a drag that starts on a cube turns a layer
+  if (pointers.size === 1 && rubikMode && !busy && !layerTurn){        // Rubik's Cube: a drag that starts on a cube turns a layer
     const h = pickHit(e.clientX, e.clientY);
     if (h){ const r = root.worldToLocal(h.point.clone()), rel = r.clone().sub(h.object.position);
       rubDrag = {x:e.clientX, y:e.clientY, slot:h.object.userData.slot, r, k:[0,1,2].reduce((b,i) => Math.abs(rel.getComponent(i)) > Math.abs(rel.getComponent(b)) ? i : b, 0), t:null, angle:0}; }
@@ -657,13 +663,15 @@ function updateRotDrag(x, y){
   const d = rotDrag, dx = x - d.x, dy = y - d.y;
   if (!d.axis){
     if (Math.hypot(dx, dy) < 12) return;
-    // the cube axis that best matches the screen direction perpendicular to the drag (drag right = turn around the vertical axis)
-    const sv = Math.abs(dx) >= Math.abs(dy) ? new THREE.Vector3(0,1,0) : new THREE.Vector3(1,0,0);
-    const loc = sv.applyQuaternion(root.quaternion.clone().invert());
-    const k = [0,1,2].reduce((b,i) => Math.abs(loc.getComponent(i)) > Math.abs(loc.getComponent(b)) ? i : b, 0);
-    d.axis = AXDIR[k]; d.sgn = Math.sign(loc.getComponent(k)) || 1; d.horiz = Math.abs(dx) >= Math.abs(dy);
+    // like turning a layer: the axes lying in the touched face; take the one whose turn moves the touched point along the drag
+    let best = null, bestDot = -Infinity;
+    for (const j of [0,1,2]) if (j !== d.k) for (const sg of [1,-1]){
+      const t = AXDIR[j].clone().multiplyScalar(sg), v = new THREE.Vector3().crossVectors(t, d.rel).applyQuaternion(root.quaternion);
+      const dot = v.x*dx - v.y*dy; if (dot > bestDot){ bestDot = dot; best = {t, v}; }
+    }
+    d.axis = best.t; d.sgn = 1; d.dir = new THREE.Vector2(best.v.x, -best.v.y).normalize();
   }
-  d.angle = (d.horiz ? dx : dy) * 0.016;                                           // about 100 px per quarter turn
+  d.angle = (dx*d.dir.x + dy*d.dir.y) * 0.016;                                     // about 100 px per quarter turn
   d.angle = Math.max(-Math.PI, Math.min(Math.PI, d.angle));
   const u = cubes[d.ci].userData;
   u.rot.copy(new THREE.Quaternion().setFromAxisAngle(d.axis, d.sgn*d.angle).multiply(d.base)); u.rotVis.copy(u.rot);   // follows the finger
@@ -1201,7 +1209,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(startTour, 1200);
 // debug / test hook
-window.__game = {setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
+window.__game = {get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
