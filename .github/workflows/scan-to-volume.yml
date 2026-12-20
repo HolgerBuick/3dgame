@@ -18,6 +18,10 @@ on:
         description: Window high (scan units; empty = automatic)
         required: false
         default: ''
+      extra:
+        description: Extra options for the converter (e.g. --inset=0.05)
+        required: false
+        default: ''
       size:
         description: Grid size per side
         required: true
@@ -40,7 +44,7 @@ jobs:
           extra=""
           [ -n "${{ inputs.lo }}" ] && extra="$extra --lo=${{ inputs.lo }}"
           [ -n "${{ inputs.hi }}" ] && extra="$extra --hi=${{ inputs.hi }}"
-          python3 tools/volume_to_grid.py "$SCAN" "models/${{ inputs.name }}.vol" --size=${{ inputs.size }} $extra
+          python3 tools/volume_to_grid.py "$SCAN" "models/${{ inputs.name }}.vol" --size=${{ inputs.size }} $extra ${{ inputs.extra }}
       - run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
