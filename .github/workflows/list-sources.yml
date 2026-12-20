@@ -1,0 +1,10 @@
+name: List open scan sources
+# Manual run: prints the file names and sizes of open demo data sets so suitable scans can be picked.
+on: workflow_dispatch
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          git clone --depth 1 -q https://github.com/niivue/niivue-demo-images /tmp/nv && ls -lS /tmp/nv/*.nii* /tmp/nv/*.mz3 /tmp/nv/*.gii /tmp/nv/*.stl 2>/dev/null | awk '{print $5, $9}' || true
+          ls /tmp/nv | head -200
