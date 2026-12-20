@@ -59,7 +59,7 @@
   #pvbox.off{background:#8d97b02e;border:1px dashed #ffffff30}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
   #credit a{color:inherit}
-  #help{position:fixed;left:8px;right:calc(34vmin + 16px);top:calc(env(safe-area-inset-top) + 62px);text-align:left;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
+  #help{position:fixed;left:8px;right:calc(46vmin + 16px);top:calc(env(safe-area-inset-top) + 62px);text-align:left;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
   #help{display:none}
   #tour{position:fixed;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 20px));box-sizing:border-box;background:#10172bf0;border:1px solid #ffffff35;border-radius:18px;
         padding:12px 14px 10px;z-index:6;display:none;box-shadow:0 6px 30px #0009;transition:border-color .3s}
@@ -1234,7 +1234,7 @@ function frame(){
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.render(scene, camera);
-  { const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34), b = $('pvbox').style; b.width = b.height = size + 'px'; }   // the tap area always sits where the preview is
+  { const size = Math.round(Math.min(innerWidth, innerHeight) * 0.46), b = $('pvbox').style; b.width = b.height = size + 'px'; }   // the tap area always sits where the preview is
   if (previewOn && pRoot.children.length){
     const rc = $('pvbox').getBoundingClientRect(), size = Math.round(rc.width), x = Math.round(rc.left), y = Math.round(innerHeight - rc.bottom);
     pRoot.quaternion.copy(root.quaternion);
