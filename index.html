@@ -21,7 +21,23 @@
   .ibtn:active{background:#ffffff30}
   .ibtn.on{background:#7f9cff38;border-color:#9fb6ffaa;color:#fff}
   #tools{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:11px;z-index:3}
-  #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+  #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;pointer-events:none}
+  #motifpanel{position:fixed;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(90vw,340px);max-height:62vh;overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
+  #motifpanel.show{display:block}
+  #motifpanel .head{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 10px;font-size:15px;font-weight:600;text-align:left;color:#dbe6ff}
+  #motifpanel .head:active,#motifpanel .item:active{background:#ffffff22}
+  #motifpanel .chev{display:inline-block;width:14px;transition:transform .15s;color:#9fb6ff}
+  #motifpanel .grp.open .chev{transform:rotate(90deg)}
+  #motifpanel .cnt{margin-left:auto;font-weight:400;font-size:12px;opacity:.55}
+  #motifpanel .items{display:none;margin:0 0 4px 12px;border-left:1px solid #ffffff25}
+  #motifpanel .grp.open .items{display:block}
+  #motifpanel .item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:10px;min-height:42px;padding:6px 12px;font-size:15px;text-align:left;color:inherit}
+  #motifpanel .item.cur{color:#ffb866;background:#ffffff12}
+  #scan{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);width:min(88vw,360px);background:#10172bea;border:1px solid #ffffff2a;border-radius:14px;padding:8px 12px;display:none;align-items:center;gap:10px;font-size:13px;z-index:3}
+  #scan.show{display:flex}
+  #scan button{background:#ffffff14;border:1px solid #ffffff30;border-radius:10px;color:inherit;min-height:34px;padding:0 10px;font-size:13px}
+  #scan button.on{background:#2f5fb3;border-color:#7da2ff}
+  #scan input[type=range]{flex:1;min-width:0}
   #menu{position:fixed;z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
   #menu.show{display:block}
   #menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;text-align:left}
@@ -137,11 +153,15 @@
         <option value="torso">🧍 CT body surface</option>
         <option value="ctabdomen">🔬 CT slices (abdomen)</option>
         <option value="mrihead">🧲 MRI slices (head)</option>
+        <option value="cthead">🔭 CT slices (head)</option>
+        <option value="mni">🧠 MRI slices (brain)</option>
       </optgroup>
     </select></div>
   <button id="update" class="ibtn" aria-label="Update" hidden>⟳</button>
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div>
+<div id="motifpanel"></div>
+<div id="scan"><button id="scanon">Scroll through</button><input id="scanrange" type="range" min="0" max="1000" value="500" disabled><span id="scanax"></span></div>
 <div id="toast"></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
@@ -538,6 +558,31 @@ function setMode(m, quiet){
 const setSuper = (on, quiet) => setMode(on ? 'heavy' : 'normal', quiet);
 $('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
 $('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
+// motif picker: folders that unfold, like a file explorer
+const panel = $('motifpanel'), openCats = new Set();
+function buildMotifPanel(){
+  panel.innerHTML = '';
+  const cur = motifPref;
+  for (const g of $('motif').querySelectorAll('optgroup')){
+    const opts = [...g.querySelectorAll('option')], single = opts.length === 1;
+    if (single){ const o = opts[0], b = document.createElement('button'); b.className = 'item' + (o.value === cur ? ' cur' : ''); b.textContent = o.textContent; b.onclick = () => pickMotif(o.value); b.style.fontWeight = '600'; panel.appendChild(b); continue; }
+    const d = document.createElement('div'); d.className = 'grp' + (openCats.has(g.label) || opts.some(o => o.value === cur) && !openCats.has('~'+g.label) ? ' open' : '');
+    d.innerHTML = '<button class="head"><span class="chev">▸</span><span></span><span class="cnt"></span></button><div class="items"></div>';
+    d.querySelector('.head span:nth-child(2)').textContent = g.label; d.querySelector('.cnt').textContent = opts.length;
+    d.querySelector('.head').onclick = () => { const open = d.classList.toggle('open'); openCats.delete(g.label); openCats.delete('~'+g.label); openCats.add(open ? g.label : '~'+g.label); };
+    for (const o of opts){ const b = document.createElement('button'); b.className = 'item' + (o.value === cur ? ' cur' : ''); b.textContent = o.textContent; b.onclick = () => pickMotif(o.value); d.querySelector('.items').appendChild(b); }
+    panel.appendChild(d);
+  }
+}
+function pickMotif(v){ panel.classList.remove('show'); const s = $('motif'); s.value = v; s.dispatchEvent(new Event('change')); }
+$('motifwrap').addEventListener('click', e => {
+  e.stopPropagation(); if (panel.classList.toggle('show')){
+    buildMotifPanel(); const r = $('motifwrap').getBoundingClientRect(), w = Math.min(innerWidth*0.9, 340);
+    panel.style.bottom = (innerHeight - r.top + 10) + 'px'; panel.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width/2 - w/2)) + 'px';
+    const cur = panel.querySelector('.item.cur'); if (cur) cur.scrollIntoView({block:'nearest'});
+  }
+});
+addEventListener('pointerdown', e => { if (panel.classList.contains('show') && !panel.contains(e.target) && !$('motifwrap').contains(e.target)) panel.classList.remove('show'); });
 $('motif').onchange = e => { motifPref = e.target.value; e.target.blur(); newLevel(); };
 const MAXLEVEL = 10;
 let pendingLevel = null;                          // the stepper only changes the number; the puzzle is rebuilt once when the menu closes
@@ -556,8 +601,8 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes'};
 const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes};
 let motifPref = 'mix', wantScan = null; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
@@ -572,6 +617,10 @@ const SCANS = {
           credit:'CT scan (body surface): demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a> (surface extracted at -300 HU, simplified)'},
   headct: {file:'models/headct.bin', color:[0.93,0.89,0.79], mat:() => brainMat, rot:[-Math.PI/2,0,0],
           credit:'CT scan (head bones): demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a> (surface extracted at 250 HU, simplified)'},
+  cthead: {file:'models/cthead.vol', vol:true, mat:() => volMats.cthead,
+          credit:'CT scan, real slices: "CT_Philips" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
+  mni: {file:'models/mni.vol', vol:true, mat:() => volMats.mni,
+          credit:'MRI brain template, real slices: "mni152" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   ctabdomen: {file:'models/ctabdomen.vol', vol:true, mat:() => volMats.ctabdomen,
           credit:'CT scan, real slices: "CT_Abdo" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   mrihead: {file:'models/mrihead.vol', vol:true, mat:() => volMats.mrihead,
@@ -627,7 +676,7 @@ function applyMotif(restore){
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -635,7 +684,18 @@ function updateMotifLabel(){      // the button shows the motif on screen; with 
 
 // Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
 const scanLoading = {};
-function showCredit(m){ const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').style.opacity = 0; }
+function updateScanUI(m){                       // scan motifs: slider that moves every face through the whole data set
+  const s = SCANS[m], on = !!(s && s.vol && scanGeoms[m]); $('scan').classList.toggle('show', on);
+  for (const k in volMats) volMats[k].uniforms.uOn.value = 0;
+  $('scanon').classList.remove('on'); $('scanrange').disabled = true; $('scanax').textContent = '';
+}
+$('scanon').onclick = () => {
+  const m = shownMotif, M = volMats[m]; if (!M) return; const on = !$('scanon').classList.contains('on');
+  $('scanon').classList.toggle('on', on); $('scanrange').disabled = !on; M.uniforms.uOn.value = on ? 1 : 0; M.uniforms.uT.value = $('scanrange').value/1000;
+  $('scanax').textContent = on ? Math.round($('scanrange').value/10) + '%' : '';
+};
+$('scanrange').oninput = () => { const M = volMats[shownMotif]; if (M){ M.uniforms.uT.value = $('scanrange').value/1000; $('scanax').textContent = Math.round($('scanrange').value/10) + '%'; } };
+function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').style.opacity = 0; }
 const volMats = {};
 // Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
 function makeVolume(key, buf){
@@ -643,12 +703,14 @@ function makeVolume(key, buf){
   const tex = new THREE.Data3DTexture(data, N, N, N);
   tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
   volMats[key] = new THREE.ShaderMaterial({
-    uniforms:{vol:{value:tex}},
-    vertexShader:'attribute vec3 aUVW; varying vec3 vUVW; varying vec3 vN; void main(){ vUVW = aUVW; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:'precision highp sampler3D; uniform sampler3D vol; varying vec3 vUVW; varying vec3 vN; void main(){ float g = texture(vol, clamp(vUVW, 0.002, 0.998)).r; float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(vec3(g) * vec3(0.97, 0.98, 1.0) * l, 1.0); }'});
+    uniforms:{vol:{value:tex}, uT:{value:.5}, uOn:{value:0}},
+    vertexShader:'attribute vec3 aUVW; attribute float aAx; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vUVW = aUVW; vAx = aAx; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader:'precision highp sampler3D; uniform sampler3D vol; uniform float uT; uniform float uOn; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vec3 q = vUVW; if (uOn > 0.5){ if (vAx < 0.5) q.x = uT; else if (vAx < 1.5) q.y = uT; else q.z = uT; } float g = texture(vol, clamp(q, 0.002, 0.998)).r; float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(vec3(g) * vec3(0.97, 0.98, 1.0) * l, 1.0); }'});
   return slots.map(s => {
     const g = new THREE.BoxGeometry(SIZE*0.996, SIZE*0.996, SIZE*0.996), P = g.attributes.position, uvw = new Float32Array(P.count*3), c = s.clone().multiplyScalar(SIZE/SP);
     for (let k=0;k<P.count;k++){ uvw[k*3] = (c.x + P.getX(k))/(3*SIZE) + .5; uvw[k*3+1] = (c.y + P.getY(k))/(3*SIZE) + .5; uvw[k*3+2] = (c.z + P.getZ(k))/(3*SIZE) + .5; }
+    const NR = g.attributes.normal, ax = new Float32Array(P.count); for (let k=0;k<P.count;k++){ const a = Math.abs(NR.getX(k)), b = Math.abs(NR.getY(k)); ax[k] = a > .5 ? 0 : b > .5 ? 1 : 2; }
+    g.setAttribute('aAx', new THREE.BufferAttribute(ax, 1));
     g.setAttribute('aUVW', new THREE.BufferAttribute(uvw, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.count*3), 3));
     g.userData.volume = true; return g;
   });
