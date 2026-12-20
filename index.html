@@ -33,16 +33,6 @@
   #motifpanel .grp.open .items{display:block}
   #motifpanel .item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:10px;min-height:42px;padding:6px 12px;font-size:15px;text-align:left;color:inherit}
   #motifpanel .item.cur{color:#ffb866;background:#ffffff12}
-  #slicedot{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 76px);width:36px;height:22px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;justify-content:center}
-  #slicedot::after{content:"";width:9px;height:9px;border-radius:50%;background:#9fb6ff88;border:1px solid #9fb6ffcc}
-  #slicedot.on::after{background:#ffb866;border-color:#ffb866}
-  #scan{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 100px);width:min(88vw,360px);background:#10172bf0;border:1px solid #ffffff2a;border-radius:14px;padding:8px 12px;display:none;flex-direction:column;gap:6px;font-size:13px;z-index:4}
-  #scan.show{display:flex}
-  #scan .srow{display:flex;align-items:center;gap:10px}
-  #scan .srow b{width:14px;color:#9fb6ff}
-  #scan .srow span{width:40px;text-align:right;opacity:.8}
-  #scan input[type=range]{flex:1;min-width:0}
-  #scan button{align-self:flex-end;background:#ffffff14;border:1px solid #ffffff30;border-radius:10px;color:inherit;min-height:32px;padding:0 12px;font-size:13px}
   #menu{position:fixed;z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
   #menu.show{display:block}
   #menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;text-align:left}
@@ -112,6 +102,7 @@
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
+  <button id="slicereset" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>Reset slice</button>
   <button id="tourbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>How to play</button>
   <button id="install" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>Install</button>
 </div>
@@ -120,6 +111,7 @@
   <button id="hint" class="ibtn" aria-label="Hint"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></button>
   <button id="rothint" class="ibtn" aria-label="Show wrongly turned cubes" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/><path d="M12 8.5l3 1.7v3.6l-3 1.7-3-1.7v-3.6z"/></svg></button>
   <button id="glassmode" class="ibtn on" aria-label="Glass"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
+  <button id="slicebtn" class="ibtn" aria-label="Slice mode"><svg viewBox="0 0 24 24"><path d="M12 3l8 4-8 4-8-4zM4 12l8 4 8-4M4 16.5l8 4 8-4"/></svg></button>
   <div id="motifwrap" class="ibtn"><span id="motifico">🎲</span>
     <select id="motif" aria-label="Pattern">
       <optgroup label="Random">
@@ -169,8 +161,6 @@
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div>
 <div id="motifpanel"></div>
-<div id="slicedot" aria-label="Slice the picture"></div>
-<div id="scan"><div class="srow"><b>X</b><input type="range" min="0" max="1000" value="0" data-ax="0"><span>0%</span></div><div class="srow"><b>Y</b><input type="range" min="0" max="1000" value="0" data-ax="1"><span>0%</span></div><div class="srow"><b>Z</b><input type="range" min="0" max="1000" value="0" data-ax="2"><span>0%</span></div><button id="slicereset">Reset</button></div>
 <div id="toast"></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
@@ -701,34 +691,52 @@ function updateMotifLabel(){      // the button shows the motif on screen; with 
 
 // Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
 const scanLoading = {};
-// slicing: shift the whole picture through the cube along x, y, z (wraps around; 100% = 0%).
-// Scan volumes do it live in the shader; the other motifs are cut again when the slider is released.
-const slice = [0, 0, 0]; let curRaw = null, curMat = null, slicedGeoms = null;
+// Slice mode: drag along the cube surface and the whole picture slides through the cube (wraps around, 100% = 0%).
+// Scan volumes do it live in the shader; the other motifs are cut again while you drag (as fast as the device manages).
+const slice = [0, 0, 0]; let curRaw = null, curMat = null, slicedGeoms = null, sliceMode = false, sliceDrag = null;
 const scanRaw = {};
 function updateScanUI(m){
-  slice.fill(0); document.querySelectorAll('#scan input').forEach(r => { r.value = 0; r.nextElementSibling.textContent = '0%'; });
-  $('slicedot').classList.remove('on'); for (const k in volMats) volMats[k].uniforms.uShift.value.set(0,0,0);
+  slice.fill(0); $('slicereset').hidden = true;
+  for (const k in volMats) volMats[k].uniforms.uShift.value.set(0,0,0);
 }
-function applySlice(live){
-  const any = slice.some(v => v > 0.0005); $('slicedot').classList.toggle('on', any);
+let recutBusy = false, recutPending = false;
+function applySlice(){
+  const any = slice.some(v => v > 0.0005); $('slicereset').hidden = !any;
   const M = volMats[shownMotif];
   if (M){ M.uniforms.uShift.value.set(slice[0], slice[1], slice[2]); return; }
-  if (live || !curRaw) return;
-  toast('Slicing…');
-  setTimeout(() => {
-    const old = slicedGeoms; const g = any ? recut(curRaw, slice[0], slice[1], slice[2]) : origGeoms;
+  if (!curRaw) return;
+  if (recutBusy){ recutPending = true; return; }
+  recutBusy = true;
+  requestAnimationFrame(() => {
+    const old = slicedGeoms, g = any ? recut(curRaw, slice[0], slice[1], slice[2]) : origGeoms;
     slicedGeoms = any ? g : null; setPieces(g, curMat, true); refresh();
     if (old) old.forEach(x => x && x.dispose());
-    $('toast').style.opacity = 0;
-  }, 30);
+    recutBusy = false; if (recutPending){ recutPending = false; applySlice(); }
+  });
 }
-$('slicedot').onclick = () => $('scan').classList.toggle('show');
-document.querySelectorAll('#scan input').forEach(r => {
-  r.oninput = () => { slice[+r.dataset.ax] = r.value/1000; r.nextElementSibling.textContent = Math.round(r.value/10) + '%'; applySlice(true); };
-  r.onchange = () => applySlice(false);
-});
-$('slicereset').onclick = () => { const had = slice.some(v => v); slice.fill(0); document.querySelectorAll('#scan input').forEach(r => { r.value = 0; r.nextElementSibling.textContent = '0%'; }); if (had) applySlice(false); else $('slicedot').classList.remove('on'); };
-addEventListener('pointerdown', e => { if ($('scan').classList.contains('show') && !$('scan').contains(e.target) && e.target !== $('slicedot')) $('scan').classList.remove('show'); });
+function setSliceMode(on){
+  sliceMode = on; $('slicebtn').classList.toggle('on', on); sliceDrag = null;
+  if (on) toast('Slice mode: drag along the cube – the picture slides through');
+}
+$('slicebtn').onclick = () => setSliceMode(!sliceMode);
+$('slicereset').onclick = () => { slice.fill(0); applySlice(); };
+function startSliceDrag(e){
+  const h = pickHit(e.clientX, e.clientY); if (!h) return null;
+  const rel = root.worldToLocal(h.point.clone()).sub(h.object.position);
+  const k = [0,1,2].reduce((b,j) => Math.abs(rel.getComponent(j)) > Math.abs(rel.getComponent(b)) ? j : b, 0);
+  return {k, lx:e.clientX, ly:e.clientY};
+}
+function updateSliceDrag(x, y){
+  const d = sliceDrag, dx = x - d.lx, dy = y - d.ly; d.lx = x; d.ly = y;
+  const px = 2*dist*Math.tan(camera.fov*Math.PI/360)/innerHeight, per = 2*CR;
+  const ax = [0,1,2].filter(j => j !== d.k), s = ax.map(j => { const v = AXDIR[j].clone().applyQuaternion(root.quaternion); return [v.x, v.y]; });
+  // finger travel = a * (screen direction of axis 1) + b * (screen direction of axis 2); a gentle damping keeps edge-on faces calm
+  const m00 = s[0][0], m01 = s[1][0], m10 = s[0][1], m11 = s[1][1], tx = dx*px, ty = -dy*px, lam = 0.12;
+  const A = m00*m00 + m10*m10 + lam, B = m00*m01 + m10*m11, Cc = m01*m01 + m11*m11 + lam, det = A*Cc - B*B;
+  const r0 = m00*tx + m10*ty, r1 = m01*tx + m11*ty, a = (Cc*r0 - B*r1)/det, bb = (A*r1 - B*r0)/det;
+  slice[ax[0]] = (((slice[ax[0]] + a/per) % 1) + 1) % 1; slice[ax[1]] = (((slice[ax[1]] + bb/per) % 1) + 1) % 1;
+  applySlice();
+}
 function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').style.opacity = 0; }
 const volMats = {};
 // Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
@@ -806,6 +814,7 @@ canvas.addEventListener('pointerdown', e=>{
       rotDrag = {ci:state[selected], x:e.clientX, y:e.clientY, axis:null, angle:0, base:h.object.userData.rot.clone(), rel, k:[0,1,2].reduce((b,j) => Math.abs(rel.getComponent(j)) > Math.abs(rel.getComponent(b)) ? j : b, 0)};
     }
   }
+  sliceDrag = pointers.size === 1 && sliceMode && !busy ? startSliceDrag(e) : null;
   rubDrag = null;
   if (pointers.size === 1 && rubikMode && !busy && !layerTurn){        // Rubik's Cube: a drag that starts on a cube turns a layer
     const h = pickHit(e.clientX, e.clientY);
@@ -814,6 +823,7 @@ canvas.addEventListener('pointerdown', e=>{
   }
   if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false, stopOnly: Math.abs(vel.x)+Math.abs(vel.y) > 0.01};   // a tap on a spinning cube just stops it
   else if (pointers.size === 2){
+    sliceDrag = null;
     if (rotDrag){ const u = cubes[rotDrag.ci].userData; u.rot.copy(rotDrag.base); rotDrag = null; }     // a second finger cancels the turn
     if (rubDrag){ if (layerTurn && layerTurn.dragging) layerTurn = null; rubDrag = null; }
     if (downInfo) downInfo.moved = true;
@@ -836,6 +846,7 @@ canvas.addEventListener('pointermove', e=>{
   p.x = e.clientX; p.y = e.clientY;
   if (pointers.size === 2) return;     // handled in twoFingerStep() once per frame
   if (downInfo && !downInfo.moved && Math.hypot(e.clientX-downInfo.x, e.clientY-downInfo.y) > 8) downInfo.moved = true;
+  if (sliceDrag && pointers.size === 1){ if (downInfo && downInfo.moved) updateSliceDrag(e.clientX, e.clientY); return; }
   if (rotDrag && pointers.size === 1){ if (downInfo && downInfo.moved) updateRotDrag(e.clientX, e.clientY); return; }
   if (rubDrag && pointers.size === 1){ if (downInfo && downInfo.moved) updateRubDrag(e.clientX, e.clientY); return; }
   if (downInfo && downInfo.moved){
@@ -935,7 +946,7 @@ function endPointer(e){
   }
   if (pointers.size === 0 && performance.now() - lastMoveT > 110) vel.x = vel.y = 0;   // finger rested before lifting: no flick
   if (pointers.size === 0 && downInfo){
-    if (!downInfo.moved && !downInfo.stopOnly && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
+    if (!downInfo.moved && !downInfo.stopOnly && !sliceMode && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
     downInfo = null;
   }
 }

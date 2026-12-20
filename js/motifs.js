@@ -40,17 +40,25 @@ export function cutMesh(P, N, C, F, TG){ lastRaw = {P, N, C, F, TG}; return cutM
 // Shift the whole picture through the cube along the three axes (fractions of the cube width, wrapping around) and cut it again.
 export function recut(raw, sx, sy, sz){
   let gmax = 1; if (raw.TG) for (let t=0;t<raw.TG.length;t++) if (raw.TG[t] >= gmax) gmax = raw.TG[t] + 1;
-  const n = raw.P.length/3, per = 2*CR, ntri = raw.F.length/3, sh = [sx*per, sy*per, sz*per], offs = [];
-  const range = [0,1,2].map(a => sh[a] === 0 ? [0] : [-1,0,1]);
-  for (const ix of range[0]) for (const iy of range[1]) for (const iz of range[2]) offs.push([ix, iy, iz]);
-  const copies = offs.length, P = new Float32Array(n*3*copies), N = new Float32Array(n*3*copies), C = new Float32Array(n*3*copies), F = new Uint32Array(ntri*3*copies), TG = raw.TG ? new Uint32Array(ntri*copies) : undefined;
-  offs.forEach((o, k) => {
-    for (let i=0;i<n;i++) for (let a=0;a<3;a++) P[(k*n+i)*3+a] = raw.P[i*3+a] + sh[a] + o[a]*per;
-    N.set(raw.N, k*n*3); C.set(raw.C, k*n*3);
-    for (let t=0;t<ntri*3;t++) F[k*ntri*3+t] = raw.F[t] + k*n;
-    if (TG) for (let t=0;t<ntri;t++) TG[k*ntri+t] = raw.TG[t] + k*gmax;       // every copy keeps its own lids
-  });
-  return cutMeshCore(P, N, C, F, TG);
+  const per = 2*CR, ntri = raw.F.length/3, sh = [sx*per, sy*per, sz*per];
+  const range = [0,1,2].map(a => sh[a] === 0 ? [0] : [-1,0,1]), lim = CR + 1e-3;
+  const P = [], N = [], C = [], TG = raw.TG ? [] : undefined, F = [];
+  let vi = 0, k = 0;
+  for (const ix of range[0]) for (const iy of range[1]) for (const iz of range[2]){
+    const o = [sh[0]+ix*per, sh[1]+iy*per, sh[2]+iz*per]; k++;
+    for (let t=0;t<ntri;t++){                         // only triangles that end up inside the cube: every part is in exactly one wrap copy
+      const f = [raw.F[t*3], raw.F[t*3+1], raw.F[t*3+2]];
+      let skip = false;
+      for (let a=0;a<3 && !skip;a++){
+        const v0 = raw.P[f[0]*3+a]+o[a], v1 = raw.P[f[1]*3+a]+o[a], v2 = raw.P[f[2]*3+a]+o[a];
+        if (Math.min(v0,v1,v2) > lim || Math.max(v0,v1,v2) < -lim) skip = true;
+      }
+      if (skip) continue;
+      for (const i of f){ P.push(raw.P[i*3]+o[0], raw.P[i*3+1]+o[1], raw.P[i*3+2]+o[2]); N.push(raw.N[i*3], raw.N[i*3+1], raw.N[i*3+2]); C.push(raw.C[i*3], raw.C[i*3+1], raw.C[i*3+2]); F.push(vi++); }
+      if (TG) TG.push(raw.TG[t] + (k-1)*gmax);        // every copy keeps its own lids
+    }
+  }
+  return cutMeshCore(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), TG && Uint32Array.from(TG));
 }
 function cutMeshCore(P, N, C, F, TG){
   const nf = F.length/3, h = CP/2, out = Array.from({length:27}, ()=>[]);
