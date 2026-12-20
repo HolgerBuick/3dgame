@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn a CT / MRI volume (NIfTI) into a small 8-bit 3D grid for the game: every pixel of every cut face is a real scan value.
 
-Usage: python3 tools/volume_to_grid.py scan.nii.gz models/name.vol [--size=128] [--lo=-160 --hi=240] [--gamma=1.0]
+Usage: python3 tools/volume_to_grid.py scan.nii.gz models/name.vol [--size=128] [--lo=-160 --hi=240] [--gamma=1.0] [--aspect=0]
   --lo/--hi   window in the scan's units (CT: Hounsfield, e.g. -160..240 soft tissue, -200..1500 bone); default: 1st..99.5th percentile
 Output: uint32 N, then N*N*N bytes (index = x + y*N + z*N*N; x = left->right, y = bottom->top, z = back->front as seen from the front of the patient).
 Requires: pip install numpy scipy nibabel
@@ -32,7 +32,8 @@ else:
     sp_dims = np.array(g.shape) * sp
 a = np.transpose(g, (1, 2, 0))[:, :, ::-1]                      # -> (front/back, up, left/right): the order of a 3D texture (depth, height, width)
 ext = np.array([sp_dims[1], sp_dims[2], sp_dims[0]])
-tgt = np.maximum(8, np.round(N * (ext / ext.max()) ** 0.35)).astype(int)   # fill most of the cube, but keep the proportions a little
+aspect = float(opts.get('aspect', 0.0))                     # 0 = stretch to fill the whole cube (every outer face then shows tissue), 1 = keep proportions
+tgt = np.maximum(8, np.round(N * (ext / ext.max()) ** aspect)).astype(int)
 a = ndimage.zoom(a, tgt / np.array(a.shape), order=1)
 out = np.zeros((N, N, N), dtype=np.float32)
 o = (N - np.array(a.shape)) // 2
