@@ -1,4 +1,4 @@
-// More motifs: jellyfish, balloons, donuts, honeycomb, DNA, voxel terrain, castle, mushrooms. Built for the SOLVED cube, cut into 27 cells by B.cut().
+// More motifs: DNA, voxel terrain, castle. Built for the SOLVED cube, cut into 27 cells by B.cut().
 import * as THREE from 'three';
 import { CR } from './consts.js';
 import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, octaTpl, tplFrom, rnd, QI, vivid, legoMat, beadMat, gemMat, plantMat } from './motifs.js';
@@ -10,76 +10,6 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const cell = (n, i, j, k, jit) => { const s = 2*CR/n; return V3(-CR+(i+.5)*s+rnd(-jit,jit)*s, -CR+(j+.5)*s+rnd(-jit,jit)*s, -CR+(k+.5)*s+rnd(-jit,jit)*s); };
 let _hemi; const hemiTpl = () => _hemi ||= tplFrom(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI*2, 0, Math.PI/2));
 let _tor; const torusTpl = () => _tor ||= tplFrom(new THREE.TorusGeometry(1, .42, 10, 22));
-
-// Jellyfish: one in every cell, a glowing bell with a skirt of tentacles
-export function generateJellyfish(){
-  const colorAt = makePattern(), B = meshBuilder(), bell = hemiTpl(), cyl = cylTpl(6, false), ball = sphereTpl(8, 6);
-  for (let i=0;i<3;i++) for (let j=0;j<3;j++) for (let k=0;k<3;k++){
-    const c = cell(3, i, j, k, .12), r = rnd(.3,.4), col = vivid(colorAt(c)), q = new THREE.Quaternion().setFromAxisAngle(V3(1,0,0), rnd(-.3,.3));
-    B.add(bell, c.clone().add(V3(0, r*.25, 0)), q, [r, r*rnd(.75,.95), r], col);
-    B.add(bell, c.clone().add(V3(0, r*.2, 0)), q, [r*.72, r*.6, r*.72], col.clone().lerp(WHITE, .55));
-    const n = 7 + (Math.random()*3|0), len = r*rnd(2.2,3.2);
-    for (let t=0;t<n;t++){
-      const a = t/n*Math.PI*2, p0 = c.clone().add(V3(Math.cos(a)*r*.8, r*.25, Math.sin(a)*r*.8));
-      let p = p0, ph = rnd(0, 6);
-      for (let s=1;s<=3;s++){
-        const f = s/3, nxt = p0.clone().add(V3(Math.sin(ph+f*4)*r*.25 + Math.cos(a)*r*.15*f, -len*f, Math.cos(ph+f*4)*r*.25 + Math.sin(a)*r*.15*f));
-        rod(B, cyl, p, nxt, r*.035*(1.2-f*.5), col.clone().lerp(WHITE, .25)); p = nxt;
-      }
-    }
-  }
-  return [B.cut(), beadMat];
-}
-
-// Balloons: a colourful bunch floating through the whole cube, each on its string
-export function generateBalloons(){
-  const colorAt = makePattern(), B = meshBuilder(), ball = sphereTpl(14, 10), cone = cylTpl(8, false), cyl = cylTpl(5, false);
-  for (let i=0;i<3;i++) for (let j=0;j<3;j++) for (let k=0;k<3;k++){
-    const c = cell(3, i, j, k, .1), r = rnd(.34,.44), col = hsl(Math.random(), rnd(.7,.95), rnd(.45,.58)).lerp(colorAt(c), .25);
-    const top = c.clone().add(V3(0, .2, 0));
-    B.add(ball, top, QI, [r, r*1.18, r], col);
-    B.add(ball, top.clone().add(V3(-r*.35, r*.45, r*.45)), QI, [r*.14, r*.2, r*.1], col.clone().lerp(WHITE, .7));
-    const knot = top.clone().add(V3(0, -r*1.18, 0));
-    B.add(cone, knot.clone().add(V3(0, -r*.08, 0)), QI, [r*.12, r*.2, r*.12], col.clone().multiplyScalar(.8), [1, 0]);
-    let p = knot.clone().add(V3(0, -r*.15, 0));
-    for (let s=1;s<=4;s++){ const n = p.clone().add(V3(rnd(-.06,.06), -r*.45, rnd(-.06,.06))); rod(B, cyl, p, n, .012, new THREE.Color(.9,.9,.92)); p = n; }
-  }
-  return [B.cut(), beadMat];
-}
-
-// Donuts: a glazed one in every cell, tilted at random, with sprinkles
-export function generateDonuts(){
-  const colorAt = makePattern(), B = meshBuilder(), tor = torusTpl(), box = boxTpl();
-  const dough = new THREE.Color(.82,.58,.3);
-  for (let i=0;i<3;i++) for (let j=0;j<3;j++) for (let k=0;k<3;k++){
-    const c = cell(3, i, j, k, .06), R = rnd(.4,.46), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-.9,.9)+Math.PI/2*(Math.random()<.5?0:1), rnd(0,6.28), rnd(-.5,.5)));
-    const glaze = vivid(colorAt(c)).offsetHSL(0, -.1, .12);
-    B.add(tor, c, q, [R, R, R*.8], dough);
-    const qq = q.clone(), up = V3(0, 0, 1).applyQuaternion(qq);
-    B.add(tor, c.clone().addScaledVector(up, R*.1), q, [R*1.005, R*1.005, R*.62], glaze);
-    for (let s=0;s<14;s++){ const a = rnd(0, 6.28), rr = R*(1 + rnd(-.3,.3)*.42), loc = V3(Math.cos(a)*rr, Math.sin(a)*rr, R*.42*.62+R*.1 + .005).applyQuaternion(q).add(c);
-      B.add(box, loc, new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0,6), rnd(0,6), rnd(0,6))), [.05*R*2, .016, .016], hsl(Math.random(), .8, .6)); }
-  }
-  return [B.cut(), legoMat];
-}
-
-// Honeycomb: hexagonal wax cells filled with honey, a few bees
-export function generateHoneycomb(){
-  const colorAt = makePattern(), B = meshBuilder(), hex = cylTpl(6, false), ball = sphereTpl(8, 6);
-  const R = 2*CR/6.4, NL = 4, H = 2*CR/NL, wax = hsl(.12, .6, .72);
-  const dx = R*Math.sqrt(3), dz = R*1.5, bees = [];
-  for (let l=0;l<NL;l++) for (let r=-6;r<=6;r++) for (let q=-7;q<=7;q++){
-    const x = dx*(q + r/2) + (l%2 ? dx/2 : 0), z = dz*r;
-    if (Math.abs(x) > CR - R*.55 || Math.abs(z) > CR - R*.55) continue;
-    const y = -CR + (l+.5)*H, c = V3(x, y, z), honey = hsl(.085 + rnd(-.015,.03), .95, rnd(.42,.58)).lerp(colorAt(c), .18);
-    B.add(hex, c, QI, [R*.995, H*.98, R*.995], wax);
-    B.add(hex, c.clone().add(V3(0, H*.02, 0)), QI, [R*.8, H*1.0, R*.8], honey);
-    if (Math.random() < .05) bees.push(c.clone().add(V3(0, H*.5+.04, 0)));
-  }
-  const yel = hsl(.13, .95, .5), blk = new THREE.Color(.08,.06,.04);
-  for (const p of bees){ B.add(ball, p, QI, [.14, .1, .1], yel); B.add(ball, p.clone().add(V3(.1, 0, 0)), QI, [.07,.07,.07], blk); B.add(ball, p.clone().add(V3(-.03, .09, .04)), QI, [.1, .02, .05], new THREE.Color(.8,.9,1)); }
-  return [B.cut(), gemMat];
-}
 
 // DNA: nine double helices side by side, the four base pairs in four colours
 export function generateDNA(){
@@ -159,23 +89,3 @@ export function generateCastle(){
   return [B.cut(), legoMat];
 }
 
-// Mushrooms: giant toadstools of all heights, spotted caps
-export function generateMushrooms(){
-  const colorAt = makePattern(), B = meshBuilder(), cyl = cylTpl(12, false), ball = sphereTpl(14, 8), cap = hemiTpl();
-  const cream = new THREE.Color(.95,.9,.78), NG = 4, sp = 2*CR/NG;
-  B.add(boxTpl(), V3(0, -CR+.04, 0), QI, [2*CR, .08, 2*CR], new THREE.Color(.22,.4,.18));
-  for (let i=0;i<NG;i++) for (let k=0;k<NG;k++){
-    const x = -CR+(i+.5)*sp+rnd(-.12,.12)*sp, z = -CR+(k+.5)*sp+rnd(-.12,.12)*sp, h = [.6, 1.1, 1.7, 2.3, 2.8][Math.random()*5|0], rc = rnd(.34,.5);
-    const base = V3(x, -CR+.08, z), col = vivid(colorAt(base.clone().add(V3(0, h, 0)))), tilt = new THREE.Quaternion().setFromAxisAngle(V3(rnd(-1,1), 0, rnd(-1,1)).normalize(), rnd(0,.18));
-    B.add(cyl, base.clone().add(V3(0, h/2, 0)), QI, [rc*.32, h, rc*.32], cream, [1.15, .85]);
-    B.add(cyl, base.clone().add(V3(0, h*.62, 0)), QI, [rc*.46, .04, rc*.46], cream.clone().multiplyScalar(.9));          // ring
-    const top = base.clone().add(V3(0, h, 0));
-    B.add(cap, top, tilt, [rc, rc*.75, rc], col);
-    B.add(cyl, top.clone().add(V3(0, -.015, 0)), QI, [rc*.98, .03, rc*.98], cream.clone().multiplyScalar(.82));           // gills
-    for (let s=0;s<6;s++){ const a = rnd(0,6.28), e = rnd(.15,.75), dir = V3(Math.cos(a)*Math.sin(e), Math.cos(e), Math.sin(a)*Math.sin(e));
-      B.add(ball, top.clone().add(dir.clone().multiplyScalar(rc*.97).multiply(V3(1,.75,1))), QI, [rc*.12, rc*.05, rc*.12], new THREE.Color(1,.97,.9)); }
-  }
-  const sb = sphereTpl(8, 6);                       // glowing spores drift through every cell
-  for (let i=0;i<3;i++) for (let j=0;j<3;j++) for (let k=0;k<3;k++) for (let n=0;n<3;n++) B.add(sb, cell(3,i,j,k,.3), QI, [.035,.035,.035], hsl(rnd(.1,.4), .6, .8));
-  return [B.cut(), plantMat];
-}

@@ -129,9 +129,6 @@
         <option value="forest">🌲 Forest</option>
         <option value="fish">🐟 Fish</option>
         <option value="coral">🪸 Coral reef</option>
-        <option value="jellyfish">🪼 Jellyfish</option>
-        <option value="mushrooms">🍄 Mushrooms</option>
-        <option value="honeycomb">🍯 Honeycomb</option>
       </optgroup>
       <optgroup label="Built">
         <option value="lego">🧱 Lego</option>
@@ -139,10 +136,6 @@
         <option value="rubik">🟧 Rubik's Cube</option>
         <option value="castle">🏰 Castle</option>
         <option value="voxel">🟩 Voxel terrain</option>
-      </optgroup>
-      <optgroup label="Toys & sweets">
-        <option value="balloons">🎈 Balloons</option>
-        <option value="donuts">🍩 Donuts</option>
       </optgroup>
       <optgroup label="Math">
         <option value="hilbert">🐍 Hilbert curve</option>
@@ -158,6 +151,8 @@
         <option value="headct">🗿 CT head</option>
         <option value="abdomen">🩻 CT abdomen</option>
         <option value="torso">🧍 CT body surface</option>
+        <option value="visiblehuman">🧍 Visible Human (colour)</option>
+        <option value="iguana">🦎 Iguana (micro-CT)</option>
         <option value="ctabdomen">🔬 CT slices (abdomen)</option>
         <option value="mrihead">🧲 MRI slices (head)</option>
         <option value="cthead">🔭 CT slices (head)</option>
@@ -191,7 +186,7 @@
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
 import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
-import { generateJellyfish, generateBalloons, generateDonuts, generateHoneycomb, generateDNA, generateVoxel, generateCastle, generateMushrooms } from './js/extramotifs.js';
+import { generateDNA, generateVoxel, generateCastle } from './js/extramotifs.js';
 import { generateRubik, generateCoral, generateLattice, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
@@ -626,9 +621,9 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','jellyfish','mushrooms','honeycomb','castle','voxel','balloons','donuts','dna','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', jellyfish:'Jellyfish', mushrooms:'Mushrooms', honeycomb:'Honeycomb', castle:'Castle', voxel:'Voxel terrain', balloons:'Balloons', donuts:'Donuts', dna:'DNA'};
-const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes, jellyfish:generateJellyfish, mushrooms:generateMushrooms, honeycomb:generateHoneycomb, castle:generateCastle, voxel:generateVoxel, balloons:generateBalloons, donuts:generateDonuts, dna:generateDNA};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','dna','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', dna:'DNA'};
+const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes, castle:generateCastle, voxel:generateVoxel, dna:generateDNA};
 let motifPref = 'mix', wantScan = null; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -656,6 +651,10 @@ const SCANS = {
           credit:'CT scan, real slices: "CT_Abdo" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   mrihead: {file:'models/mrihead.vol', vol:true, mat:() => volMats.mrihead,
           credit:'MRI scan, real slices: "chris_t1" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
+  visiblehuman: {file:'models/visiblehuman.vol', vol:true, mat:() => volMats.visiblehuman,
+          credit:'Real colour photographs of a human body, cut in slices: Visible Human Project (U.S. National Library of Medicine), via the NiiVue demo image "visiblehuman", <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
+  iguana: {file:'models/iguana.vol', vol:true, mat:() => volMats.iguana,
+          credit:'Micro-CT of a desert iguana: Dr. Jessie Maisano, University of Texas High-Resolution X-ray CT Facility (DigiMorph), CC BY-NC 4.0, via <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   skull: {file:'models/skull.bin', color:[0.93,0.89,0.79], mat:() => brainMat, rot:[-Math.PI/2,0,0],
           credit:'Skull model: DrCoretti, <a href="https://commons.wikimedia.org/wiki/File:High_quality_skull.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY-SA 4.0 (simplified)'},
 };
@@ -707,7 +706,7 @@ function applyMotif(restore){
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', jellyfish:'🪼', mushrooms:'🍄', honeycomb:'🍯', castle:'🏰', voxel:'🟩', balloons:'🎈', donuts:'🍩', dna:'🧬'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', dna:'🧬'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -755,13 +754,13 @@ function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[
 const volMats = {};
 // Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
 function makeVolume(key, buf){
-  const N = new Uint32Array(buf, 0, 1)[0], data = new Uint8Array(buf, 4, N*N*N).slice();
+  const N = new Uint32Array(buf, 0, 1)[0], col = buf.byteLength >= 4 + N*N*N*4, data = new Uint8Array(buf, 4, N*N*N*(col ? 4 : 1)).slice();   // colour volumes (RGBA) or grey (1 byte)
   const tex = new THREE.Data3DTexture(data, N, N, N);
-  tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.needsUpdate = true;
+  tex.format = col ? THREE.RGBAFormat : THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.needsUpdate = true;
   volMats[key] = new THREE.ShaderMaterial({
     uniforms:{vol:{value:tex}, uShift:{value:new THREE.Vector3()}},
     vertexShader:'attribute vec3 aUVW; attribute float aAx; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vUVW = aUVW; vAx = aAx; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:'precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vec3 q = clamp(vUVW, 0.002, 0.998) - uShift; float g = texture(vol, q).r; float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(vec3(g) * vec3(0.97, 0.98, 1.0) * l, 1.0); }'});
+    fragmentShader:'precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vec3 q = clamp(vUVW, 0.002, 0.998) - uShift; vec3 g = texture(vol, q).'+(col?'rgb':'rrr')+'; float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(g * vec3(0.97, 0.98, 1.0) * l, 1.0); }'});
   return slots.map(s => {
     const g = new THREE.BoxGeometry(SIZE*0.996, SIZE*0.996, SIZE*0.996), P = g.attributes.position, uvw = new Float32Array(P.count*3), c = s.clone().multiplyScalar(SIZE/SP);
     for (let k=0;k<P.count;k++){ uvw[k*3] = (c.x + P.getX(k))/(3*SIZE) + .5; uvw[k*3+1] = (c.y + P.getY(k))/(3*SIZE) + .5; uvw[k*3+2] = (c.z + P.getZ(k))/(3*SIZE) + .5; }
