@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn a CT / MRI volume (NIfTI) into a small 8-bit 3D grid for the game: every pixel of every cut face is a real scan value.
 
-Usage: python3 tools/volume_to_grid.py scan.nii.gz models/name.vol [--size=128] [--lo=-160 --hi=240] [--gamma=1.0] [--aspect=0]
+Usage: python3 tools/volume_to_grid.py scan.nii.gz models/name.vol [--size=128] [--lo=-160 --hi=240] [--gamma=1.0] [--aspect=0] [--inset=0.12]
   --lo/--hi   window in the scan's units (CT: Hounsfield, e.g. -160..240 soft tissue, -200..1500 bone); default: 1st..99.5th percentile
 Output: uint32 N, then N*N*N bytes (index = x + y*N + z*N*N; x = left->right, y = bottom->top, z = back->front as seen from the front of the patient).
 Requires: pip install numpy scipy nibabel
@@ -30,6 +30,10 @@ if mask.any():
     g = g[sl]; sp_dims = np.array(g.shape) * sp
 else:
     sp_dims = np.array(g.shape) * sp
+inset = float(opts.get('inset', 0.12))                         # cut inside the body: the faces of the block then show real cross-sections, not the air around it
+if inset > 0:
+    cut = [int(round(n * inset)) for n in g.shape]
+    g = g[cut[0]:g.shape[0]-cut[0], cut[1]:g.shape[1]-cut[1], cut[2]:g.shape[2]-cut[2]]; sp_dims = np.array(g.shape) * sp
 a = np.transpose(g, (1, 2, 0))[:, :, ::-1]                      # -> (front/back, up, left/right): the order of a 3D texture (depth, height, width)
 ext = np.array([sp_dims[1], sp_dims[2], sp_dims[0]])
 aspect = float(opts.get('aspect', 0.0))                     # 0 = stretch to fill the whole cube (every outer face then shows tissue), 1 = keep proportions
