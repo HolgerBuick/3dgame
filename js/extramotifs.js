@@ -1,4 +1,4 @@
-// More motifs: DNA, voxel terrain, castle. Built for the SOLVED cube, cut into 27 cells by B.cut().
+// More motifs: voxel terrain, castle. Built for the SOLVED cube, cut into 27 cells by B.cut().
 import * as THREE from 'three';
 import { CR } from './consts.js';
 import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, octaTpl, tplFrom, rnd, QI, vivid, legoMat, beadMat, gemMat, plantMat } from './motifs.js';
@@ -10,27 +10,6 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const cell = (n, i, j, k, jit) => { const s = 2*CR/n; return V3(-CR+(i+.5)*s+rnd(-jit,jit)*s, -CR+(j+.5)*s+rnd(-jit,jit)*s, -CR+(k+.5)*s+rnd(-jit,jit)*s); };
 let _hemi; const hemiTpl = () => _hemi ||= tplFrom(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI*2, 0, Math.PI/2));
 let _tor; const torusTpl = () => _tor ||= tplFrom(new THREE.TorusGeometry(1, .42, 10, 22));
-
-// DNA: nine double helices side by side, the four base pairs in four colours
-export function generateDNA(){
-  const B = meshBuilder(), cyl = cylTpl(5, false), ball = sphereTpl(6, 4);
-  const A = new THREE.Color(.95,.3,.3), T = new THREE.Color(.95,.8,.2), G = new THREE.Color(.25,.55,.95), Cc = new THREE.Color(.3,.8,.45), s1 = new THREE.Color(.82,.84,.92), s2 = new THREE.Color(.72,.74,.86);
-  const pairs = [[A,T],[T,A],[G,Cc],[Cc,G]], per = 2*CR/3, R = per*.28, turns = 2.2, N = 30;
-  for (let i=0;i<3;i++) for (let k=0;k<3;k++){
-    const cx = -CR + (i+.5)*per, cz = -CR + (k+.5)*per, ph = rnd(0, 6.28);
-    let p1 = null, p2 = null;
-    for (let s=0;s<=N;s++){
-      const f = s/N, y = -CR*.97 + f*2*CR*.97, a = ph + f*turns*Math.PI*2;
-      const a1 = V3(cx + Math.cos(a)*R, y, cz + Math.sin(a)*R), a2 = V3(cx - Math.cos(a)*R, y, cz - Math.sin(a)*R);
-      B.add(ball, a1, QI, [.065,.065,.065], s1); B.add(ball, a2, QI, [.065,.065,.065], s2);
-      if (p1){ rod(B, cyl, p1, a1, .04, s1); rod(B, cyl, p2, a2, .04, s2); }
-      if (s % 2 === 0 && s < N){ const bp = pairs[Math.random()*4|0], mid = a1.clone().add(a2).multiplyScalar(.5);
-        rod(B, cyl, a1.clone().lerp(mid, .02), mid, .035, bp[0]); rod(B, cyl, mid, a2.clone().lerp(mid, .02), .035, bp[1]); }
-      p1 = a1; p2 = a2;
-    }
-  }
-  return [B.cut(), beadMat];
-}
 
 // Voxel terrain: hills of grass, earth and stone with a few trees
 export function generateVoxel(){
