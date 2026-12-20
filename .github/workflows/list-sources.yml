@@ -13,6 +13,5 @@ jobs:
           python3 - <<'PY'
           import nibabel as nib, numpy as np, glob
           for f in ['visiblehuman','Iguana','M2208_dog','M2208_T2w','CT_Electrodes','CT_AVM','chris_MRA','CT_pitch','MR_Gd','chris_PD']:
-              i=nib.load(f'/tmp/nv/{f}.nii.gz'); v=np.asarray(i.dataobj)
-              print(f, v.shape, i.get_data_dtype(), [round(float(x),2) for x in i.header.get_zooms()[:3]], float(v.min()), float(v.max()))
+              i=nib.load(f'/tmp/nv/{f}.nii.gz'); print(f, i.shape, i.get_data_dtype(), [round(float(x),2) for x in i.header.get_zooms()[:3]])
           PY
