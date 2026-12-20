@@ -33,11 +33,16 @@
   #motifpanel .grp.open .items{display:block}
   #motifpanel .item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:10px;min-height:42px;padding:6px 12px;font-size:15px;text-align:left;color:inherit}
   #motifpanel .item.cur{color:#ffb866;background:#ffffff12}
-  #scan{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);width:min(88vw,360px);background:#10172bea;border:1px solid #ffffff2a;border-radius:14px;padding:8px 12px;display:none;align-items:center;gap:10px;font-size:13px;z-index:3}
+  #slicedot{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 76px);width:36px;height:22px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;justify-content:center}
+  #slicedot::after{content:"";width:9px;height:9px;border-radius:50%;background:#9fb6ff88;border:1px solid #9fb6ffcc}
+  #slicedot.on::after{background:#ffb866;border-color:#ffb866}
+  #scan{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 100px);width:min(88vw,360px);background:#10172bf0;border:1px solid #ffffff2a;border-radius:14px;padding:8px 12px;display:none;flex-direction:column;gap:6px;font-size:13px;z-index:4}
   #scan.show{display:flex}
-  #scan button{background:#ffffff14;border:1px solid #ffffff30;border-radius:10px;color:inherit;min-height:34px;padding:0 10px;font-size:13px}
-  #scan button.on{background:#2f5fb3;border-color:#7da2ff}
+  #scan .srow{display:flex;align-items:center;gap:10px}
+  #scan .srow b{width:14px;color:#9fb6ff}
+  #scan .srow span{width:40px;text-align:right;opacity:.8}
   #scan input[type=range]{flex:1;min-width:0}
+  #scan button{align-self:flex-end;background:#ffffff14;border:1px solid #ffffff30;border-radius:10px;color:inherit;min-height:32px;padding:0 12px;font-size:13px}
   #menu{position:fixed;z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
   #menu.show{display:block}
   #menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;text-align:left}
@@ -155,13 +160,17 @@
         <option value="mrihead">🧲 MRI slices (head)</option>
         <option value="cthead">🔭 CT slices (head)</option>
         <option value="mni">🧠 MRI slices (brain)</option>
+        <option value="mrit2">🧲 MRI T2 slices (head)</option>
+        <option value="mrisurface">🙂 MRI head surface</option>
+        <option value="mnibrain">🧠 MRI brain surface</option>
       </optgroup>
     </select></div>
   <button id="update" class="ibtn" aria-label="Update" hidden>⟳</button>
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div>
 <div id="motifpanel"></div>
-<div id="scan"><button id="scanon">Scroll through</button><input id="scanrange" type="range" min="0" max="1000" value="500" disabled><span id="scanax"></span></div>
+<div id="slicedot" aria-label="Slice the picture"></div>
+<div id="scan"><div class="srow"><b>X</b><input type="range" min="0" max="1000" value="0" data-ax="0"><span>0%</span></div><div class="srow"><b>Y</b><input type="range" min="0" max="1000" value="0" data-ax="1"><span>0%</span></div><div class="srow"><b>Z</b><input type="range" min="0" max="1000" value="0" data-ax="2"><span>0%</span></div><button id="slicereset">Reset</button></div>
 <div id="toast"></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
@@ -180,7 +189,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
-import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
+import { cutMesh, recut, getLastRaw, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
 import { generateRubik, generateCoral, generateLattice, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
@@ -601,8 +610,8 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes'};
 const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes};
 let motifPref = 'mix', wantScan = null; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
@@ -617,6 +626,12 @@ const SCANS = {
           credit:'CT scan (body surface): demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a> (surface extracted at -300 HU, simplified)'},
   headct: {file:'models/headct.bin', color:[0.93,0.89,0.79], mat:() => brainMat, rot:[-Math.PI/2,0,0],
           credit:'CT scan (head bones): demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a> (surface extracted at 250 HU, simplified)'},
+  mrisurface: {file:'models/mrisurface.bin', color:[0.92,0.74,0.64], mat:() => brainMat, rot:[0,0,0],
+          credit:'MRI scan, head surface: "chris_t1" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a> (simplified)'},
+  mnibrain: {file:'models/mnibrain.bin', color:[0.91,0.66,0.68], mat:() => brainMat, rot:[0,0,0],
+          credit:'MRI brain template, surface: "mni152" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a> (simplified)'},
+  mrit2: {file:'models/mrit2.vol', vol:true, mat:() => volMats.mrit2,
+          credit:'MRI scan (T2), real slices: "chris_t2" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   cthead: {file:'models/cthead.vol', vol:true, mat:() => volMats.cthead,
           credit:'CT scan, real slices: "CT_Philips" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   mni: {file:'models/mni.vol', vol:true, mat:() => volMats.mni,
@@ -629,7 +644,9 @@ const SCANS = {
           credit:'Skull model: DrCoretti, <a href="https://commons.wikimedia.org/wiki/File:High_quality_skull.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY-SA 4.0 (simplified)'},
 };
 
-function setPieces(geoms, mat){
+let origGeoms = null;
+function setPieces(geoms, mat, sliced){
+  if (!sliced){ origGeoms = geoms; curMat = mat; }
   cubes.forEach((c, i) => {
     const old = c.userData.piece;
     if (old){ c.remove(old); if (old.material !== brainMat) old.geometry.dispose(); c.userData.piece = null; }
@@ -668,15 +685,15 @@ function applyMotif(restore){
   try {
   wantScan = SCANS[m] ? m : null;
   if (SCANS[m] && !scanGeoms[m] && !scanLoading[m]) loadScan(m).catch(err => console.warn('Model not loaded, using pebbles only', err));
-  if (SCANS[m] && scanGeoms[m]) setPieces(scanGeoms[m], SCANS[m].mat());
-  else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
+  if (SCANS[m] && scanGeoms[m]){ setPieces(scanGeoms[m], SCANS[m].mat()); curRaw = scanRaw[m] || null; }
+  else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); curRaw = getLastRaw(); setPieces(g, mat); }   // pebbles also while the brain is loading
   } finally { Math.random = realRandom; }
   showCredit(m);
   $('motif').value = motifPref;
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -684,28 +701,45 @@ function updateMotifLabel(){      // the button shows the motif on screen; with 
 
 // Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
 const scanLoading = {};
-function updateScanUI(m){                       // scan motifs: slider that moves every face through the whole data set
-  const s = SCANS[m], on = !!(s && s.vol && scanGeoms[m]); $('scan').classList.toggle('show', on);
-  for (const k in volMats) volMats[k].uniforms.uOn.value = 0;
-  $('scanon').classList.remove('on'); $('scanrange').disabled = true; $('scanax').textContent = '';
+// slicing: shift the whole picture through the cube along x, y, z (wraps around; 100% = 0%).
+// Scan volumes do it live in the shader; the other motifs are cut again when the slider is released.
+const slice = [0, 0, 0]; let curRaw = null, curMat = null, slicedGeoms = null;
+const scanRaw = {};
+function updateScanUI(m){
+  slice.fill(0); document.querySelectorAll('#scan input').forEach(r => { r.value = 0; r.nextElementSibling.textContent = '0%'; });
+  $('slicedot').classList.remove('on'); for (const k in volMats) volMats[k].uniforms.uShift.value.set(0,0,0);
 }
-$('scanon').onclick = () => {
-  const m = shownMotif, M = volMats[m]; if (!M) return; const on = !$('scanon').classList.contains('on');
-  $('scanon').classList.toggle('on', on); $('scanrange').disabled = !on; M.uniforms.uOn.value = on ? 1 : 0; M.uniforms.uT.value = $('scanrange').value/1000;
-  $('scanax').textContent = on ? Math.round($('scanrange').value/10) + '%' : '';
-};
-$('scanrange').oninput = () => { const M = volMats[shownMotif]; if (M){ M.uniforms.uT.value = $('scanrange').value/1000; $('scanax').textContent = Math.round($('scanrange').value/10) + '%'; } };
+function applySlice(live){
+  const any = slice.some(v => v > 0.0005); $('slicedot').classList.toggle('on', any);
+  const M = volMats[shownMotif];
+  if (M){ M.uniforms.uShift.value.set(slice[0], slice[1], slice[2]); return; }
+  if (live || !curRaw) return;
+  toast('Slicing…');
+  setTimeout(() => {
+    const old = slicedGeoms; const g = any ? recut(curRaw, slice[0], slice[1], slice[2]) : origGeoms;
+    slicedGeoms = any ? g : null; setPieces(g, curMat, true); refresh();
+    if (old) old.forEach(x => x && x.dispose());
+    $('toast').style.opacity = 0;
+  }, 30);
+}
+$('slicedot').onclick = () => $('scan').classList.toggle('show');
+document.querySelectorAll('#scan input').forEach(r => {
+  r.oninput = () => { slice[+r.dataset.ax] = r.value/1000; r.nextElementSibling.textContent = Math.round(r.value/10) + '%'; applySlice(true); };
+  r.onchange = () => applySlice(false);
+});
+$('slicereset').onclick = () => { const had = slice.some(v => v); slice.fill(0); document.querySelectorAll('#scan input').forEach(r => { r.value = 0; r.nextElementSibling.textContent = '0%'; }); if (had) applySlice(false); else $('slicedot').classList.remove('on'); };
+addEventListener('pointerdown', e => { if ($('scan').classList.contains('show') && !$('scan').contains(e.target) && e.target !== $('slicedot')) $('scan').classList.remove('show'); });
 function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').style.opacity = 0; }
 const volMats = {};
 // Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
 function makeVolume(key, buf){
   const N = new Uint32Array(buf, 0, 1)[0], data = new Uint8Array(buf, 4, N*N*N).slice();
   const tex = new THREE.Data3DTexture(data, N, N, N);
-  tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
+  tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.needsUpdate = true;
   volMats[key] = new THREE.ShaderMaterial({
-    uniforms:{vol:{value:tex}, uT:{value:.5}, uOn:{value:0}},
+    uniforms:{vol:{value:tex}, uShift:{value:new THREE.Vector3()}},
     vertexShader:'attribute vec3 aUVW; attribute float aAx; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vUVW = aUVW; vAx = aAx; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:'precision highp sampler3D; uniform sampler3D vol; uniform float uT; uniform float uOn; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vec3 q = vUVW; if (uOn > 0.5){ if (vAx < 0.5) q.x = uT; else if (vAx < 1.5) q.y = uT; else q.z = uT; } float g = texture(vol, clamp(q, 0.002, 0.998)).r; float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(vec3(g) * vec3(0.97, 0.98, 1.0) * l, 1.0); }'});
+    fragmentShader:'precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; varying vec3 vUVW; varying vec3 vN; varying float vAx; void main(){ vec3 q = clamp(vUVW, 0.002, 0.998) - uShift; float g = texture(vol, q).r; float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(vec3(g) * vec3(0.97, 0.98, 1.0) * l, 1.0); }'});
   return slots.map(s => {
     const g = new THREE.BoxGeometry(SIZE*0.996, SIZE*0.996, SIZE*0.996), P = g.attributes.position, uvw = new Float32Array(P.count*3), c = s.clone().multiplyScalar(SIZE/SP);
     for (let k=0;k<P.count;k++){ uvw[k*3] = (c.x + P.getX(k))/(3*SIZE) + .5; uvw[k*3+1] = (c.y + P.getY(k))/(3*SIZE) + .5; uvw[k*3+2] = (c.z + P.getZ(k))/(3*SIZE) + .5; }
@@ -744,8 +778,8 @@ async function loadScan(key){
   }
   for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
   const C = new Float32Array(nv*3); for (let i=0;i<nv;i++){ C[i*3]=S.color[0]; C[i*3+1]=S.color[1]; C[i*3+2]=S.color[2]; }
-  scanGeoms[key] = cutMesh(P, N, C, F);
-  if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); showCredit(key); refresh(); }
+  scanGeoms[key] = cutMesh(P, N, C, F); scanRaw[key] = getLastRaw();
+  if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); curRaw = scanRaw[key]; showCredit(key); refresh(); }
 }
 loadScan('brain').catch(err => console.warn('Brain model not loaded, using pebbles only', err));
 

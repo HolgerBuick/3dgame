@@ -34,7 +34,25 @@ export const plantMat  = cutLook(new THREE.MeshPhongMaterial({vertexColors:true,
 // Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
 // TG (optional): group id per triangle (one group = one convex primitive). With it, every cut gets a lid, so cut
 // solids (Lego bricks, tree trunks ...) look solid instead of hollow.
-export function cutMesh(P, N, C, F, TG){
+let lastRaw = null;
+export const getLastRaw = () => lastRaw;                 // the uncut mesh of the latest motif (for slicing: shift it through the cube, cut again)
+export function cutMesh(P, N, C, F, TG){ lastRaw = {P, N, C, F, TG}; return cutMeshCore(P, N, C, F, TG); }
+// Shift the whole picture through the cube along the three axes (fractions of the cube width, wrapping around) and cut it again.
+export function recut(raw, sx, sy, sz){
+  let gmax = 1; if (raw.TG) for (let t=0;t<raw.TG.length;t++) if (raw.TG[t] >= gmax) gmax = raw.TG[t] + 1;
+  const n = raw.P.length/3, per = 2*CR, ntri = raw.F.length/3, sh = [sx*per, sy*per, sz*per], offs = [];
+  const range = [0,1,2].map(a => sh[a] === 0 ? [0] : [-1,0,1]);
+  for (const ix of range[0]) for (const iy of range[1]) for (const iz of range[2]) offs.push([ix, iy, iz]);
+  const copies = offs.length, P = new Float32Array(n*3*copies), N = new Float32Array(n*3*copies), C = new Float32Array(n*3*copies), F = new Uint32Array(ntri*3*copies), TG = raw.TG ? new Uint32Array(ntri*copies) : undefined;
+  offs.forEach((o, k) => {
+    for (let i=0;i<n;i++) for (let a=0;a<3;a++) P[(k*n+i)*3+a] = raw.P[i*3+a] + sh[a] + o[a]*per;
+    N.set(raw.N, k*n*3); C.set(raw.C, k*n*3);
+    for (let t=0;t<ntri*3;t++) F[k*ntri*3+t] = raw.F[t] + k*n;
+    if (TG) for (let t=0;t<ntri;t++) TG[k*ntri+t] = raw.TG[t] + k*gmax;       // every copy keeps its own lids
+  });
+  return cutMeshCore(P, N, C, F, TG);
+}
+function cutMeshCore(P, N, C, F, TG){
   const nf = F.length/3, h = CP/2, out = Array.from({length:27}, ()=>[]);
   const caps = TG ? new Map() : null;
   const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
