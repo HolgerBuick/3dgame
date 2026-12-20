@@ -24,7 +24,9 @@ hi = float(opts['hi']) if 'hi' in opts else float(np.percentile(vol, 99.5))
 print(f'volume {vol.shape}, spacing {sp}, window {lo:.0f} .. {hi:.0f}')
 
 g = np.clip((vol - lo) / (hi - lo), 0, 1) ** gamma
-mask = ndimage.binary_opening(g > 0.12, iterations=2)          # crop to the body / head
+mask = ndimage.binary_opening(g > 0.12, iterations=2)          # crop to the body / head (largest connected piece: no table, cables or noise)
+lab, nl = ndimage.label(mask)
+if nl > 1: mask = lab == (1 + int(np.argmax(ndimage.sum(mask, lab, range(1, nl + 1)))))
 if mask.any():
     idx = np.where(mask); sl = tuple(slice(int(i.min()), int(i.max()) + 1) for i in idx)
     g = g[sl]; sp_dims = np.array(g.shape) * sp
