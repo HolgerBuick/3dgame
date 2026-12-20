@@ -729,7 +729,7 @@ function updateScanUI(m){                        // slicing only for the scan vo
 }
 const SEE_TXT = ['solid slices', 'see-through (dark clear)', 'see-through (bright clear)', 'solid, rainbow colours', 'see-through, rainbow (dark clear)', 'see-through, rainbow (bright clear)'];
 function applySee(){ $('seethru').querySelector('span').textContent = 'Scan view: ' + SEE_TXT[seeMode]; for (const k in volMats){ volMats[k].uniforms.uMode.value = seeMode % 3; volMats[k].uniforms.uRainbow.value = seeMode >= 3 ? 1 : 0; } try { localStorage.setItem('cubeswap-see', seeMode); } catch(e){} }
-function cycleSee(d){ seeMode = (seeMode + d + 6) % 6; applySee(); toast('Scan view: ' + SEE_TXT[seeMode]); }
+function cycleSee(d, quiet){ seeMode = (seeMode + d + 6) % 6; applySee(); if (!quiet) toast('Scan view: ' + SEE_TXT[seeMode]); }
 $('seethru').onclick = () => cycleSee(1);
 function applySlice(){
   $('slicereset').hidden = !slice.some(v => v > 0.0005);
@@ -737,16 +737,9 @@ function applySlice(){
 }
 function setSliceMode(on){
   sliceMode = on; $('slicebtn').classList.toggle('on', on); sliceDrag = null;
-  if (on) toast('Slice mode: drag along the cube – the scan slides through (swipe up/down over this button: scan view)');
+  if (on) toast('Slice mode: drag along the cube – the scan slides through (tap the background: scan view)');
 }
-// tap = slice mode on/off; swipe up / down over the button = next / previous scan view (transparency + rainbow colours)
-let sbStart = null, sbSwiped = false;
-$('slicebtn').style.touchAction = 'none';
-$('slicebtn').addEventListener('pointerdown', e => { sbStart = {x:e.clientX, y:e.clientY}; sbSwiped = false; });
-$('slicebtn').addEventListener('pointerup', e => { if (!sbStart) return; const dx = e.clientX - sbStart.x, dy = e.clientY - sbStart.y; sbStart = null;
-  if (Math.abs(dy) > 22 && Math.abs(dy) > 1.5*Math.abs(dx)){ sbSwiped = true; cycleSee(dy < 0 ? 1 : -1); } });
-$('slicebtn').addEventListener('pointercancel', () => { sbStart = null; });
-$('slicebtn').onclick = () => { if (sbSwiped){ sbSwiped = false; return; } setSliceMode(!sliceMode); };
+$('slicebtn').onclick = () => setSliceMode(!sliceMode);
 $('slicereset').onclick = () => { slice.fill(0); applySlice(); };
 function startSliceDrag(e){
   const h = pickHit(e.clientX, e.clientY); if (!h) return null;
@@ -1113,8 +1106,9 @@ function tap(x, y){
   if (!hits.length){
     selected = null; refresh();
     const now = performance.now();
-    if (now - lastEmptyTap.t < 380 && Math.hypot(x-lastEmptyTap.x, y-lastEmptyTap.y) < 50){ packTogether(); lastEmptyTap.t = 0; }
-    else lastEmptyTap = {t:now, x, y};
+    const isVol = !$('seethru').hidden;                    // scan slice motif: a tap on the background cycles the scan view
+    if (now - lastEmptyTap.t < 380 && Math.hypot(x-lastEmptyTap.x, y-lastEmptyTap.y) < 50){ if (isVol) cycleSee(-1, true); packTogether(); lastEmptyTap.t = 0; }   // double tap = pack together (undo the view change of the first tap)
+    else { lastEmptyTap = {t:now, x, y}; if (isVol) cycleSee(1); }
     return;
   }
   if (rubikMode) return;                                  // no swapping in Rubik's Cube mode
