@@ -1,10 +1,18 @@
 name: List open scan sources
-# Manual run: prints the file names and sizes of open demo data sets so suitable scans can be picked.
+# Manual run: prints shape / spacing / value range of the demo scans so suitable ones can be picked.
 on: workflow_dispatch
 jobs:
   list:
     runs-on: ubuntu-latest
     steps:
+      - run: pip install numpy nibabel
       - run: |
-          git clone --depth 1 -q https://github.com/niivue/niivue-demo-images /tmp/nv && ls -lS /tmp/nv/*.nii* /tmp/nv/*.mz3 /tmp/nv/*.gii /tmp/nv/*.stl 2>/dev/null | awk '{print $5, $9}' || true
-          ls /tmp/nv | head -200
+          git clone --depth 1 -q https://github.com/niivue/niivue-demo-images /tmp/nv
+          cat /tmp/nv/LICENSE | head -5
+          grep -i -E "iguana|visible|dog|electrode|AVM|MRA|M2208|pitch" /tmp/nv/README.md | head -30
+          python3 - <<'PY'
+          import nibabel as nib, numpy as np, glob
+          for f in ['visiblehuman','Iguana','M2208_dog','M2208_T2w','CT_Electrodes','CT_AVM','chris_MRA','CT_pitch','MR_Gd','chris_PD']:
+              i=nib.load(f'/tmp/nv/{f}.nii.gz'); v=np.asarray(i.dataobj)
+              print(f, v.shape, i.get_data_dtype(), [round(float(x),2) for x in i.header.get_zooms()[:3]], float(v.min()), float(v.max()))
+          PY
