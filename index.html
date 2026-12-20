@@ -614,6 +614,7 @@ canvas.addEventListener('pointerdown', e=>{
     const h = pickHit(e.clientX, e.clientY);                   // remember WHICH face of the cube the thumb touches
     if (h && h.object.userData.slot === selected){
       const rel = root.worldToLocal(h.point.clone()).sub(h.object.position);
+      clearTimeout(selTimer);
       rotDrag = {ci:state[selected], x:e.clientX, y:e.clientY, axis:null, angle:0, base:h.object.userData.rot.clone(), rel, k:[0,1,2].reduce((b,j) => Math.abs(rel.getComponent(j)) > Math.abs(rel.getComponent(b)) ? j : b, 0)};
     }
   }
@@ -706,14 +707,20 @@ function finishRubDrag(){
   const d = rubDrag; rubDrag = null; if (!d || !d.t || !layerTurn) return;
   startTurn(d.slots, d.t, d.angle, Math.round(d.angle/(Math.PI/2)), true);
 }
+let selTimer = null;
+const SEL_HOLD = 1500;                          // after turning a cube the marking stays this long for one more turn, then it goes away
+function holdSelection(){
+  clearTimeout(selTimer); const slot = selected;
+  selTimer = setTimeout(() => { if (selected === slot && !rotDrag && !busy){ selected = null; refresh(); } }, SEL_HOLD);
+}
 function finishRotDrag(){
   const d = rotDrag; rotDrag = null; if (!d || !d.axis) return;
   const u = cubes[d.ci].userData, snapped = snapRot(u.rot.clone());
-  if (Math.abs(snapped.dot(d.base)) > 0.999){ u.rot.copy(d.base); return; }          // ended where it began
+  if (Math.abs(snapped.dot(d.base)) > 0.999){ u.rot.copy(d.base); holdSelection(); return; }          // ended where it began
   clearSolved();
   u.rot.copy(snapped);                                                                 // clicks into the nearest position
   pushAction({type:'rot', ci:d.ci, from:d.base.clone()}); moves++; $('moves').textContent = moves;
-  refresh(); checkWin(); tourEv('rotcube');
+  refresh(); checkWin(); tourEv('rotcube'); holdSelection();
 }
 function endPointer(e){
   const had = pointers.delete(e.pointerId);
