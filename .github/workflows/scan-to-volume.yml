@@ -1,0 +1,49 @@
+name: Medical scan to slice grid
+# Manual run: downloads a CT/MRI volume (NIfTI), makes a small 8-bit 3D grid and commits models/<name>.vol.
+# The game shows real scan slices on the cut faces of the cubes. Use open, anonymised data sets only.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Direct URL of a .nii / .nii.gz file
+        required: true
+      name:
+        description: Output name (models/<name>.vol)
+        required: true
+      lo:
+        description: Window low (scan units; empty = automatic)
+        required: false
+        default: ''
+      hi:
+        description: Window high (scan units; empty = automatic)
+        required: false
+        default: ''
+      size:
+        description: Grid size per side
+        required: true
+        default: '128'
+permissions:
+  contents: write
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install numpy scipy nibabel
+      - run: |
+          case "${{ inputs.url }}" in *.nii.gz) ext=nii.gz ;; *) ext=nii ;; esac
+          curl -fL --retry 5 --retry-delay 20 -A "3dgame-scan-converter (GitHub Actions)" -o "/tmp/scan.$ext" "${{ inputs.url }}"
+          echo "SCAN=/tmp/scan.$ext" >> "$GITHUB_ENV"
+      - run: |
+          extra=""
+          [ -n "${{ inputs.lo }}" ] && extra="$extra --lo=${{ inputs.lo }}"
+          [ -n "${{ inputs.hi }}" ] && extra="$extra --hi=${{ inputs.hi }}"
+          python3 tools/volume_to_grid.py "$SCAN" "models/${{ inputs.name }}.vol" --size=${{ inputs.size }} $extra
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add models
+          git commit -m "Add slice grid ${{ inputs.name }}" || echo "nothing to commit"
+          git push
