@@ -329,39 +329,43 @@ export const BLOB_CFG = {
   bigcrystals: {NG:5, jit:.5, r:[1.0,1.5], axv:.15,bump:0, rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},   // twice as big
 };
 export function generateBlobs(kind){
-  const cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = CR, sp = 2*LIM/NG, total = NG*NG*NG;
+  const MAXB = 1100, cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = CR, sp = 2*LIM/NG, total = cfg.mix ? MAXB : NG*NG*NG;
   const maxN = Math.max(sphereTpl(20,14).n, octaTpl().n, icoTpl().n), maxI = Math.max(sphereTpl(20,14).idx.length, octaTpl().idx.length, icoTpl().idx.length);
   const P = new Float32Array(total*maxN*3), N = new Float32Array(total*maxN*3), C = new Float32Array(total*maxN*3), F = new Uint32Array(total*maxI), G = new Uint32Array(total*maxI/3);
   const colorAt = makePattern(), v = new THREE.Vector3(), nrm = new THREE.Vector3(), cen = new THREE.Vector3(), q = new THREE.Quaternion(), eul = new THREE.Euler();
   const rnd = (a,b) => a + Math.random()*(b-a);
   let vo = 0, fo = 0;
-  // blobs: every grid cell one blob, or (mix) very different sizes: big ones (4 cells wide), medium ones (2) and small ones (1)
+  // blobs: every grid cell one blob - or (mix) a random packing of spheres of all sizes: the biggest are placed first, then ever smaller
+  // ones fill the gaps (like a gravel / bead mixture), so there are a few giants, many middle-sized and swarms of tiny ones
   const blobs = [];
-  if (!cfg.mix){ for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++) blobs.push([i,j,k,1]); }
+  if (!cfg.mix){ for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++){ const J = () => (Math.random()-.5)*sp*cfg.jit;
+    blobs.push({x:-LIM+(i+.5)*sp+J(), y:-LIM+(j+.5)*sp+J(), z:-LIM+(k+.5)*sp+J(), r:sp*0.5*rnd(cfg.r[0], cfg.r[1])}); } }
   else {
-    const ord = [];
-    for (let i=0;i<NG;i+=4) for (let j=0;j<NG;j+=4) for (let k=0;k<NG;k+=4) ord.push([i,j,k]);
-    for (const [i,j,k] of ord){
-      const u = Math.random();
-      if (u < .22) { blobs.push([i,j,k,4]); continue; }
-      for (let a=0;a<4;a+=2) for (let b=0;b<4;b+=2) for (let c=0;c<4;c+=2){
-        const w = Math.random();
-        if (w < .35) blobs.push([i+a,j+b,k+c,2]);
-        else if (w < .55) { for (let x=0;x<2;x++) for (let y=0;y<2;y++) for (let z=0;z<2;z++) if (Math.random() < .5) blobs.push([i+a+x,j+b+y,k+c+z,1]); }   // sparser small ones
-        else for (let x=0;x<2;x++) for (let y=0;y<2;y++) for (let z=0;z<2;z++) blobs.push([i+a+x,j+b+y,k+c+z,1]);
+    let r = LIM*rnd(.42,.62); const rmin = LIM*rnd(.055,.085), gap = kind==='beads' ? 1.0 : 0.93, cap = MAXB;
+    const fall = () => rnd(.88, .96);
+    while (r > rmin && blobs.length < cap){
+      let fails = 0;
+      while (fails < 70 && blobs.length < cap){
+        const rr = r*rnd(.85, 1.1), m = Math.min(rr*.55, LIM*.5);
+        const x = rnd(-LIM+m, LIM-m), y = rnd(-LIM+m, LIM-m), z = rnd(-LIM+m, LIM-m);
+        let ok = true;
+        for (const o of blobs){ const dx = o.x-x, dy = o.y-y, dz = o.z-z, d = (rr+o.r)*gap; if (dx*dx+dy*dy+dz*dz < d*d){ ok = false; break; } }
+        if (ok){ blobs.push({x, y, z, r:rr}); fails = 0; } else fails++;
       }
+      r *= fall();
     }
   }
   let gid = 0;
-  for (const [i,j,k,sz] of blobs){
-    const T = cfg.tpl(), J = () => (Math.random()-.5)*sp*sz*cfg.jit;
-    cen.set(-LIM+(i+sz/2)*sp+J(), -LIM+(j+sz/2)*sp+J(), -LIM+(k+sz/2)*sp+J());
-    const r = sp*sz*0.5*rnd(cfg.r[0], cfg.r[1]);
+  for (const bl of blobs){
+    const T = cfg.mix ? sphereTpl(bl.r > LIM*.3 ? 20 : bl.r > LIM*.14 ? 14 : 9, bl.r > LIM*.3 ? 14 : bl.r > LIM*.14 ? 10 : 6) : cfg.tpl(), r = bl.r;
+    cen.set(bl.x, bl.y, bl.z);
     const S = [r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv)];
     if (cfg.elong){ const e = Math.random()*3|0; for (let a=0;a<3;a++) S[a] *= a===e ? rnd(1.6,2.3) : 0.72; }
     if (cfg.rot) q.setFromEuler(eul.set(Math.random()*6.28, Math.random()*6.28, Math.random()*6.28)); else q.identity();
     const ph = [Math.random()*6.28, Math.random()*6.28, Math.random()*6.28];
-    const c = colorAt(cen).clone(); c.offsetHSL((Math.random()-.5)*0.03, 0, (Math.random()-.5)*(kind==='beads'?0.04:0.14));
+    const c = colorAt(cen).clone();
+    if (cfg.mix && Math.random() < .14) c.copy(colorAt(new THREE.Vector3(rnd(-LIM,LIM), rnd(-LIM,LIM), rnd(-LIM,LIM))));                       // every now and then an odd one out
+    c.offsetHSL((Math.random()-.5)*(cfg.mix ? .07 : .03), 0, (Math.random()-.5)*(cfg.mix ? (kind==='beads' ? .2 : .3) : kind==='beads' ? .04 : .14));
     for (let n=0;n<T.n;n++){
       const ux = T.pos[n*3], uy = T.pos[n*3+1], uz = T.pos[n*3+2];
       const bump = cfg.bump ? 1 + cfg.bump*(Math.sin(ux*3+ph[0]) + Math.sin(uy*4+ph[1]) + 0.85*Math.sin(uz*3.5+ph[2])) : 1;
