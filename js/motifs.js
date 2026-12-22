@@ -323,8 +323,8 @@ export function generatePlants(){
 
 // Fill the cube with a grid of jittered, randomly rotated blobs (pebbles, beads, crystals)
 export const BLOB_CFG = {
-  pebbles:  {NG:8, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
-  beads:    {NG:7, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
+  pebbles:  {NG:8, mix:true, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
+  beads:    {NG:8, mix:true, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
   crystals: {NG:10, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
   bigcrystals: {NG:5, jit:.5, r:[1.0,1.5], axv:.15,bump:0, rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},   // twice as big
 };
@@ -335,10 +335,28 @@ export function generateBlobs(kind){
   const colorAt = makePattern(), v = new THREE.Vector3(), nrm = new THREE.Vector3(), cen = new THREE.Vector3(), q = new THREE.Quaternion(), eul = new THREE.Euler();
   const rnd = (a,b) => a + Math.random()*(b-a);
   let vo = 0, fo = 0;
-  for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++){
-    const T = cfg.tpl(), J = () => (Math.random()-.5)*sp*cfg.jit;
-    cen.set(-LIM+(i+.5)*sp+J(), -LIM+(j+.5)*sp+J(), -LIM+(k+.5)*sp+J());
-    const r = sp*0.5*rnd(cfg.r[0], cfg.r[1]);
+  // blobs: every grid cell one blob, or (mix) very different sizes: big ones (4 cells wide), medium ones (2) and small ones (1)
+  const blobs = [];
+  if (!cfg.mix){ for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++) blobs.push([i,j,k,1]); }
+  else {
+    const ord = [];
+    for (let i=0;i<NG;i+=4) for (let j=0;j<NG;j+=4) for (let k=0;k<NG;k+=4) ord.push([i,j,k]);
+    for (const [i,j,k] of ord){
+      const u = Math.random();
+      if (u < .22) { blobs.push([i,j,k,4]); continue; }
+      for (let a=0;a<4;a+=2) for (let b=0;b<4;b+=2) for (let c=0;c<4;c+=2){
+        const w = Math.random();
+        if (w < .35) blobs.push([i+a,j+b,k+c,2]);
+        else if (w < .55) { for (let x=0;x<2;x++) for (let y=0;y<2;y++) for (let z=0;z<2;z++) if (Math.random() < .5) blobs.push([i+a+x,j+b+y,k+c+z,1]); }   // sparser small ones
+        else for (let x=0;x<2;x++) for (let y=0;y<2;y++) for (let z=0;z<2;z++) blobs.push([i+a+x,j+b+y,k+c+z,1]);
+      }
+    }
+  }
+  let gid = 0;
+  for (const [i,j,k,sz] of blobs){
+    const T = cfg.tpl(), J = () => (Math.random()-.5)*sp*sz*cfg.jit;
+    cen.set(-LIM+(i+sz/2)*sp+J(), -LIM+(j+sz/2)*sp+J(), -LIM+(k+sz/2)*sp+J());
+    const r = sp*sz*0.5*rnd(cfg.r[0], cfg.r[1]);
     const S = [r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv)];
     if (cfg.elong){ const e = Math.random()*3|0; for (let a=0;a<3;a++) S[a] *= a===e ? rnd(1.6,2.3) : 0.72; }
     if (cfg.rot) q.setFromEuler(eul.set(Math.random()*6.28, Math.random()*6.28, Math.random()*6.28)); else q.identity();
@@ -354,7 +372,7 @@ export function generateBlobs(kind){
       P[o]=v.x; P[o+1]=v.y; P[o+2]=v.z; N[o]=nrm.x; N[o+1]=nrm.y; N[o+2]=nrm.z; C[o]=c.r; C[o+1]=c.g; C[o+2]=c.b;
     }
     for (let t=0;t<T.idx.length;t++) F[fo+t] = T.idx[t] + vo;
-    G.fill(i*NG*NG + j*NG + k + 1, fo/3, (fo + T.idx.length)/3);
+    G.fill(++gid, fo/3, (fo + T.idx.length)/3);
     vo += T.n; fo += T.idx.length;
   }
   return [cutMesh(P.subarray(0,vo*3), N.subarray(0,vo*3), C.subarray(0,vo*3), F.subarray(0,fo), G.subarray(0,fo/3)), cfg.mat];
