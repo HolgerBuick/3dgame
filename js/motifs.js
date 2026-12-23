@@ -406,8 +406,13 @@ export function generatePlanet(){
     for (let i=0;i<n;i++){ const u = new THREE.Vector3(a[i*3],a[i*3+1],a[i*3+2]); const col = fnCol(u); fnPos(u, col); P.set([u.x,u.y,u.z], i*3); C.set([col.r,col.g,col.b], i*3); }
     parts.push({P, C, F:g.index.array, n});
   };
-  const R = CR*0.99, c = (r,g,b) => new THREE.Color(r,g,b);
-  add(new THREE.SphereGeometry(1, 96, 64), (u, col) => { u.multiplyScalar(R * (1 + col.userData)); }, u => {
+  const R = CR*0.95, c = (r,g,b) => new THREE.Color(r,g,b), dir = () => new THREE.Vector3(rnd(-1,1), rnd(-.8,.8), rnd(-1,1)).normalize();
+  // weather: torn bands of cloud along the latitudes and a few hurricanes with spiral arms
+  const storms = Array.from({length:4}, () => { const d = dir(), e = new THREE.Vector3(0,1,0).cross(d).normalize(); return {d, e, f:d.clone().cross(e), r:rnd(.2,.5), s:d.y > 0 ? 1 : -1}; });
+  const clouds = u => { const k = fbm(u.x*2+9,u.y*2,u.z*2)*1.6, m = fbm(u.x*2.6+k+31, u.y*6.5+k, u.z*2.6+k); let a = Math.max(0, Math.min(1, (m-.56)*9));
+    for (const {d,e,f,r,s} of storms){ const t = u.distanceTo(d)/r; if (t > 1.15) continue; const g = Math.atan2(u.dot(f), u.dot(e))*s, arm = .5+.5*Math.cos(2*g + 11*Math.pow(t,.6) + m*2), w = t < .09 ? 0 : t < .3 ? 1 : Math.max(0, Math.min(1, (arm-.25-t*.35)*4)); a = a*Math.min(1, Math.max(0, t*4-3.2)) + w*Math.min(1, (1.15-t)*4); }
+    return Math.min(1, a); };
+  add(new THREE.SphereGeometry(1, 230, 150), (u, col) => { u.multiplyScalar(R * (1 + col.userData)); }, u => {
     const e = fbm(u.x*1.7+seed, u.y*1.7, u.z*1.7), polar = Math.abs(u.y);
     let col, h = 0;
     if (e < .40) col = c(.04,.14,.45).lerp(c(.08,.32,.68), e/.40);
@@ -415,9 +420,16 @@ export function generatePlanet(){
     else { h = (e-.50)*0.22;
       col = e < .53 ? c(.86,.78,.5) : e < .66 ? c(.2,.58,.2).lerp(c(.1,.4,.15), (e-.53)/.13) : e < .76 ? c(.5,.38,.25) : c(.95,.95,.97); }
     if (polar > .86){ col = col.lerp(c(.96,.97,1), Math.min(1,(polar-.86)/.06)); h = Math.max(h, 0.01); }
-    col.userData = h; return col;
+    const w = clouds(u); col.lerp(c(.97,.98,1), w*.93); col.userData = h + w*.018; return col;
   });
   add(new THREE.SphereGeometry(1, 32, 22), u => u.multiplyScalar(0.85), u => c(1, .35+.3*fbm(u.x*3,u.y*3,u.z*3), .08));
+  // the corners: a cratered moon, a smaller one, satellites and a rocket-sized bit of space traffic
+  const corners = []; for (const x of [-1,1]) for (const y of [-1,1]) for (const z of [-1,1]) corners.push(new THREE.Vector3(x,y,z)); corners.sort(() => Math.random()-.5);
+  const moon = (o, r, col) => { const cr = Array.from({length:14}, () => [dir(), rnd(.12,.42)]); add(new THREE.SphereGeometry(1, 40, 26), (u, cc) => u.multiplyScalar(r*cc.userData).add(o), u => { let h = 1, s = 1; for (const [d,w] of cr){ const t = u.distanceTo(d)/w; if (t < 1){ h -= .07*w*3*(1-t*t); s *= .78+.2*t; } else if (t < 1.25){ h += .015; s *= 1.08; } } const k = col.clone().multiplyScalar(s*(.9+.25*fbm(u.x*4,u.y*4,u.z*4))); k.userData = h; return k; }); };
+  const part = (g, o, q, col) => add(g, u => u.applyQuaternion(q).add(o), () => col.clone());
+  corners.forEach((v, i) => { const o = v.clone().multiplyScalar(CR*(i < 2 ? .8 : .84)); if (i === 0) return moon(o, CR*.19, c(.8,.79,.76)); if (i === 1) return moon(o, CR*.12, c(.78,.5,.36));
+    if (i < 5){ const s = rnd(.7,1.2), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(-.6,.6),rnd(0,6),rnd(-.6,.6))), at = (x,y,z) => new THREE.Vector3(x,y,z).multiplyScalar(s).applyQuaternion(q).add(o); part(new THREE.BoxGeometry(.1*s,.14*s,.1*s), o, q, c(.85,.7,.3)); for (const k of [-1,1]){ part(new THREE.BoxGeometry(.2*s,.1*s,.012*s), at(k*.17,0,0), q, c(.15,.25,.65)); part(new THREE.BoxGeometry(.05*s,.015*s,.015*s), at(k*.06,0,0), q, c(.8,.8,.85)); } part(new THREE.SphereGeometry(.05*s,12,8), at(0,.09,0), q, c(.93,.93,.96)); return; }
+    for (let k=0;k<7;k++){ const r = rnd(.015,.075); part((g => { g.setIndex([...Array(g.attributes.position.count).keys()]); return g; })(new THREE.IcosahedronGeometry(r,1)), o.clone().add(new THREE.Vector3(rnd(-.17,.17),rnd(-.17,.17),rnd(-.17,.17))), QI, c(.5,.42,.36).multiplyScalar(rnd(.7,1.3))); } });
   // merge + smooth normals + cut
   let nv = 0, nfTot = 0; parts.forEach(p => { nv += p.n; nfTot += p.F.length; });
   const P = new Float32Array(nv*3), C = new Float32Array(nv*3), F = new Uint32Array(nfTot), N = new Float32Array(nv*3);

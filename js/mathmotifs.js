@@ -66,60 +66,7 @@ export function generateKnot(){
   return [B.cut(), beadMat];
 }
 
-// Pipe puzzle: self-avoiding pipes through a 6x6x6 grid, every pipe its own colour, round joints
-export function generatePipes(){
-  const B = meshBuilder(), cyl = cylTpl(12, false), ball = sphereTpl(12, 8), N = 6, u = 2*CR/N, r = u*.2;
-  const used = new Set(), key = (x,y,z) => x+','+y+','+z, inb = v => v.every(a => a >= 0 && a < N);
-  const dirs = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
-  const pos = v => new THREE.Vector3(-CR+(v[0]+.5)*u, -CR+(v[1]+.5)*u, -CR+(v[2]+.5)*u);
-  const h0 = Math.random(); let pipes = 0;
-  for (let tries=0; tries<400 && pipes<9; tries++){
-    const s = [0,0,0].map(() => Math.random()*N|0); if (used.has(key(...s))) continue;
-    const path = [s]; used.add(key(...s));
-    let cur = s, dir = dirs[Math.random()*6|0];
-    for (let step=0; step<30; step++){
-      const opts = dirs.filter(d => { const n = cur.map((a,i) => a+d[i]); return inb(n) && !used.has(key(...n)); });
-      if (!opts.length) break;
-      const keepGo = opts.find(d => d === dir);
-      dir = keepGo && Math.random() < .55 ? keepGo : opts[Math.random()*opts.length|0];
-      cur = cur.map((a,i) => a+dir[i]); used.add(key(...cur)); path.push(cur);
-    }
-    if (path.length < 5){ path.forEach(p => used.delete(key(...p))); continue; }
-    const col = rainbow(h0 + pipes/9 + rnd(-.02,.02)); pipes++;
-    path.forEach((p, i) => {
-      const c = pos(p), end = i === 0 || i === path.length-1;
-      B.add(ball, c, QI, end ? [r*1.5, r*1.5, r*1.5] : [r*1.18, r*1.18, r*1.18], end ? col.clone().offsetHSL(0, 0, .12) : col);
-      if (i) rod(B, cyl, pos(path[i-1]), c, r, col);
-    });
-  }
-  return [B.cut(), legoMat];
-}
 
-// Coral reef: branching corals growing up from the sea floor, every colony in its own colour, round tips
-export function generateCoral(){
-  const colorAt = makePattern(), B = meshBuilder(), cyl = cylTpl(8, false), ball = sphereTpl(8, 6), lim = CR*.96;
-  const inside = p => Math.abs(p.x) < lim && Math.abs(p.y) < lim && Math.abs(p.z) < lim;
-  const grow = (p, dir, len, r, depth, col) => {
-    const q = p.clone().addScaledVector(dir, len);
-    if (!inside(q)) return;
-    rod(B, cyl, p, q, r, col);
-    B.add(ball, q, QI, [r*1.15, r*1.15, r*1.15], depth === 0 ? col.clone().offsetHSL(0, 0, .15) : col);
-    if (depth === 0) return;
-    const kids = Math.random() < .35 ? 3 : 2;
-    for (let k=0;k<kids;k++){
-      const nd = dir.clone().add(new THREE.Vector3(rnd(-.8,.8), rnd(.1,.7), rnd(-.8,.8))).normalize();
-      grow(q, nd, len*rnd(.8,.95), r*.82, depth-1, col);
-    }
-  };
-  const NG = 5, sp = 2*CR/NG;
-  for (let a=0;a<NG;a++) for (let b=0;b<NG;b++){
-    const p = new THREE.Vector3(-CR+(a+.5)*sp+rnd(-.12,.12), -CR+.05, -CR+(b+.5)*sp+rnd(-.12,.12));
-    const col = colorAt(p).clone().offsetHSL(rnd(-.06,.06), .1, 0);
-    B.add(ball, p, QI, [.2, .1, .2], col.clone().offsetHSL(0, 0, -.1));      // base
-    grow(p, new THREE.Vector3(rnd(-.15,.15), 1, rnd(-.15,.15)).normalize(), rnd(.8,.95), .13, 5, col);
-  }
-  return [B.cut(), beadMat];
-}
 
 // Diamond lattice: carbon atoms (balls) and their bonds, 2 x 2 x 2 unit cells, coloured by position
 export function generateLattice(){

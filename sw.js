@@ -3,7 +3,7 @@
 // The scans are big (about 40 MB) and hardly ever change: they have a cache of their own that survives program updates.
 const CACHE = 'cube-swap-v4';
 const SCANS = 'cube-swap-scans-1';            // raise the number when a file in models/ is REPLACED (new files need no change here)
-const FILES = ['./', 'index.html', 'js/consts.js', 'js/motifs.js', 'js/mathmotifs.js', 'js/extramotifs.js', 'js/scenes.js', 'vendor/three.module.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'js/consts.js', 'js/motifs.js', 'js/mathmotifs.js', 'js/scenes.js', 'vendor/three.module.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const MODELS = ['models/brain.bin', 'models/skull.bin', 'models/heart.bin', 'models/abdomen.bin', 'models/torso.bin', 'models/headct.bin', 'models/ctabdomen.vol', 'models/mrihead.vol', 'models/cthead.vol', 'models/mni.vol', 'models/mrit2.vol', 'models/visiblehuman.vol', 'models/iguana.vol', 'models/mrisurface.bin', 'models/mnibrain.bin'];
 
 self.addEventListener('install', e => {
