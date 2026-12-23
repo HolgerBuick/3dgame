@@ -66,6 +66,13 @@
   @keyframes okhalo{0%{transform:scale(.7);opacity:.8}100%{transform:scale(3.6);opacity:0}}
   #tour .ic svg{width:30px;height:30px;stroke:#7ee0a8;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
+  #work{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:#0a0e1a9c;opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s;pointer-events:none}
+  #work.on{opacity:1;visibility:visible}
+  #work .card{display:flex;align-items:center;gap:16px;background:#10172bf2;border:1px solid #ffffff30;border-radius:18px;padding:16px 22px 16px 18px;box-shadow:0 8px 34px #000a;max-width:86vw}
+  #work b{display:block;font-size:17px;margin-bottom:3px} #work span{font-size:13px;opacity:.75;font-variant-numeric:tabular-nums}
+  #workgrid{display:grid;grid-template-columns:repeat(3,13px);gap:4px;flex:none} #workgrid i{width:13px;height:13px;border-radius:3px;background:#ffffff24;transition:background .15s} #workgrid i.lit{background:#7fb2ff}
+  #work.busy.on #workgrid i{background:#7fb2ff;animation:workpulse 1.1s ease-in-out infinite} #workgrid i:nth-child(3n+2){animation-delay:.12s!important} #workgrid i:nth-child(3n){animation-delay:.24s!important} #workgrid i:nth-child(n+4){animation-delay:.18s} #workgrid i:nth-child(n+7){animation-delay:.36s}
+  @keyframes workpulse{0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
   #pvbox{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:3;box-sizing:border-box;border-radius:4px;touch-action:manipulation;cursor:pointer}
   #pvbox.off{background:#8d97b02e;border:1px dashed #ffffff30}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
@@ -174,6 +181,7 @@
 </div>
 <div id="motifpanel"></div>
 <div id="toast"></div>
+<div id="work" role="status" aria-hidden="true"><div class="card"><div id="workgrid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b id="workname"></b><span id="worktext"></span></div></div></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
 <div id="gest"></div>
@@ -191,9 +199,9 @@
 <script type="module">
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
-import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, brainMat } from './js/motifs.js';
-import { generateForest, generateFish, generateTown, generateCastle, generateDruse, generateSpace, generateOctopus, generateShip, generateTrain, generateClockwork, generateVolcano, generateReef, generateBlocks, generatePipeworks } from './js/scenes.js';
-import { generateRubik, generateLattice, generateHilbert, generateKnot } from './js/mathmotifs.js';
+import { BLOB_CFG, brainMat, makePattern, basePattern, unpackCells } from './js/motifs.js';
+import { GENERATORS, MATERIALS, generate } from './js/generate.js';
+import { buildScan } from './js/scanmesh.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
@@ -427,8 +435,9 @@ function rubikScramble(n){
   }
   if (isSolved()) rubikScramble(n + 1);
 }
-function newLevel(restore, keepPieces){
-  if (!keepPieces) applyMotif(restore);
+// resolves to true when the new puzzle is on the screen (false: something else was chosen meanwhile)
+async function newLevel(restore, keepPieces){
+  if (!keepPieces && !(await applyMotif(restore))) return false;
   const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
   layerTurn = null; busy = false; rubDrag = null;
   if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(Math.min(8 + level*2, 24)); }
@@ -442,7 +451,6 @@ function newLevel(restore, keepPieces){
   rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
   moves = 0; history = []; selected = null; solved = false;
   $('lvl').textContent = level; $('lvtxt').textContent = level; $('moves').textContent = 0;
-  $('msg').style.opacity = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
   SOFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
   V.glass = glassMode !== 'off';
@@ -452,6 +460,7 @@ function newLevel(restore, keepPieces){
     if (V.glass !== (glassMode !== 'off')) V.glass = glassMode !== 'off';
   }
   place(); refresh();
+  return true;
 }
 const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1), ORANGE = new THREE.Color(1,0.62,0.2);
 let grabSet = null;                            // cubes the two fingers hold (shown while moving them)
@@ -538,7 +547,8 @@ $('glassmode').onclick = () => { preGlass = null; setGlassMode(GLASS_MODES[(GLAS
 // ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
 function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
-function autoSolve(){                              // the cubes glide home by themselves; Undo brings the puzzle back
+function autoSolve(){
+  if (pending) return;                              // the cubes glide home by themselves; Undo brings the puzzle back
   const shifted = slice.some(v => v > 0.0005);                  // the scan was slid through the cube: Solve slides it back home too
   if (busy || layerTurn || (isSolved() && !shifted)) return;
   if (isSolved()){ pushAction({type:'solve', state:state.slice(), rots:cubes.map(c => c.userData.rot.clone()), soff:SOFF.map(o => o.clone()), moves, slice:slice.slice()}); slice.fill(0); applySlice(); return; }
@@ -584,7 +594,7 @@ function setMode(m, quiet){
   $('heavytxt').textContent = 'Super Heavy: ' + (superMode ? 'on' : 'off'); $('heavy').classList.toggle('active', superMode);
   $('rubiktxt').textContent = "Rubik's Cube: " + (rubikMode ? 'on' : 'off'); $('rubik').classList.toggle('active', rubikMode);
   $('rothint').hidden = m === 'normal';
-  if (!quiet){ newLevel(); toast(m === 'heavy' ? 'Super Heavy: tap a cube, then drag over it to turn it' : m === 'rubik' ? "Rubik's Cube: drag across the cubes to turn a layer" : 'Normal mode'); }
+  if (!quiet){ shownMotif && !pending ? newLevel(null, true) : newLevel(); toast(m === 'heavy' ? 'Super Heavy: tap a cube, then drag over it to turn it' : m === 'rubik' ? "Rubik's Cube: drag across the cubes to turn a layer" : 'Normal mode'); }
 }
 const setSuper = (on, quiet) => setMode(on ? 'heavy' : 'normal', quiet);
 $('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
@@ -634,8 +644,7 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
 const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
 const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
-const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateReef, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipeworks, castle:generateCastle, voxel:generateBlocks, bigcrystals:generateDruse, space:generateSpace, octopus:generateOctopus, ship:generateShip, train:generateTrain, clockwork:generateClockwork, volcano:generateVolcano};
-let motifPref = 'mix', wantScan = null; const scanGeoms = {};
+let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
   brain: {file:'models/brain.bin', color:[0.914,0.663,0.678], mat:() => brainMat, rot:[0,0,0],
@@ -696,22 +705,76 @@ function buildPreview(geoms, mat){
   });
 }
 
-function seededRandom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 let genSeed = 0;
-function applyMotif(restore){
-  const all = MOTIFS.filter(x => x !== 'mix');
-  const m = restore && MOTIFS.includes(restore.shown) && restore.shown !== 'mix' ? restore.shown : motifPref === 'mix' ? all[Math.random()*all.length|0] : motifPref;
-  genSeed = restore && restore.seed ? restore.seed : (Math.random()*4294967295|0) || 1;
-  const realRandom = Math.random; Math.random = seededRandom(genSeed);          // same seed = the very same pieces again (for saving)
-  try {
-  wantScan = SCANS[m] ? m : null;
-  if (SCANS[m] && !scanGeoms[m] && !scanLoading[m]) { loadScan(m).catch(err => console.warn('Model not loaded, using pebbles only', err)); if (motifPref === m) toast('Loading ' + MOTIF_NAME[m] + ' …'); }
-  if (SCANS[m] && scanGeoms[m]){ setPieces(scanGeoms[m], SCANS[m].mat()); }
-  else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
-  } finally { Math.random = realRandom; }
-  showCredit(m);
-  $('motif').value = motifPref;
-  shownMotif = m; updateMotifLabel();
+/* ---------- the pictures are worked out in a background thread ---------- */
+let worker = null, workerOK = typeof Worker === 'function', jobId = 0; const jobs = new Map();
+function startWorker(){
+  try { worker = new Worker('js/genworker.js', {type:'module'}); } catch { workerOK = false; return; }
+  const w = worker; let alive = false;
+  const broken = () => { if (w !== worker) return; workerOK = false; stopWorker('no background thread'); };
+  w.onerror = broken; setTimeout(() => { if (!alive) broken(); }, 10000);      // old browsers: the page works it out itself
+  w.onmessage = e => { const d = e.data; alive = true; const j = jobs.get(d.id); if (!j) return;
+    if (d.progress !== undefined) return j.report(d.progress);
+    jobs.delete(d.id); d.error ? j.fail(new Error(d.error)) : j.done({geoms:unpackCells(d.cells), mat:d.mat}); };
+}
+function stopWorker(why){ if (worker) worker.terminate(); worker = null; const open = [...jobs.values()]; jobs.clear(); open.forEach(j => j.fail(new Error(why))); }
+// job for the thread; without one: `here` does it on the page, after the message had the chance to appear
+async function inBackground(job, report, here){
+  if (workerOK && !worker) startWorker();
+  if (worker) try { const id = ++jobId; return await new Promise((done, fail) => { jobs.set(id, {done, fail, report}); worker.postMessage({...job, id}); }); } catch (err){ if (workerOK) throw err; }
+  await new Promise(r => setTimeout(r, 250)); return here();
+}
+const makeMotif = (m, seed) => SCANS[m] ? loadScan(m).then(geoms => ({geoms, mat:null}))
+  : inBackground({motif:m, seed}, f => showProgress(m, f, 'Cutting into 27 cubes'), () => generate(m, seed));
+
+/* ---------- "still working" message ---------- */
+let pending = null, veilTimer = 0;                                  // pending: motif that is being prepared; the old puzzle stays until it is ready
+function showPending(m){
+  pending = m; clearTimeout(veilTimer);
+  $('workname').textContent = (MOTIF_ICON[m] || '🎲') + ' ' + MOTIF_NAME[m];
+  const known = progress[m]; paintProgress(known ? known[0] : null, known ? known[1] : SCANS[m] ? 'Loading scan' : 'Designing the picture');
+  veilTimer = setTimeout(() => { $('work').classList.add('on'); $('work').setAttribute('aria-hidden', 'false'); }, 120);   // quick ones need no message
+}
+function hidePending(){ pending = null; clearTimeout(veilTimer); $('work').classList.remove('on'); $('work').setAttribute('aria-hidden', 'true'); }
+const progress = {};
+function showProgress(m, f, text){ progress[m] = [f, text]; if (pending === m) paintProgress(f, text); }
+function paintProgress(f, text){
+  const pct = f === null ? null : Math.round(f*100), n = pct === null ? -1 : Math.floor(f*9.01);
+  $('work').classList.toggle('busy', pct === null); [...$('workgrid').children].forEach((d, i) => d.classList.toggle('lit', i < n));
+  $('worktext').textContent = text + (pct === null ? ' …' : ' – ' + pct + ' %');
+}
+
+/* ---------- choose and prepare the motif ---------- */
+let nextUp = null;                                                  // the puzzle after this one, prepared while you play
+const newSeed = () => (Math.random()*4294967295|0) || 1;
+function chooseMotif(){ if (motifPref !== 'mix') return motifPref; const all = MOTIFS.filter(x => x !== 'mix' && x !== shownMotif); return all[Math.random()*all.length|0]; }
+function prepareNext(){
+  if (pending || nextUp || !workerOK || document.hidden || navigator.deviceMemory <= 2 || (navigator.connection && navigator.connection.saveData)) return;
+  const m = chooseMotif(), seed = newSeed(), mine = nextUp = {pref:motifPref, m, seed};
+  mine.job = makeMotif(m, seed); mine.job.catch(() => { if (nextUp === mine) nextUp = null; });
+}
+let wanted = 0;                                                     // number of the latest request: older ones are thrown away when they finish
+async function applyMotif(restore){
+  const mine = ++wanted; clearTimeout(prepareNext.h);
+  const saved = restore && MOTIFS.includes(restore.shown) && restore.shown !== 'mix', ready = !saved && nextUp && (nextUp.pref === motifPref || nextUp.m === motifPref) ? nextUp : null;
+  const m = ready ? ready.m : saved ? restore.shown : chooseMotif();
+  if (!ready && jobs.size && !scanJobs[m]) stopWorker('not wanted any more');       // something else was being worked out: do not wait for it
+  nextUp = null;
+  let seed = ready ? ready.seed : restore && restore.seed || newSeed(), res;
+  if (!ready) delete progress[m];
+  showPending(m);
+  try { res = await (ready ? ready.job : makeMotif(m, seed)); }
+  catch (err){
+    if (mine !== wanted) return false;
+    console.warn('Motif not available, using pebbles', err); toast(SCANS[m] ? 'Scan not available right now – showing pebbles instead' : 'That did not work – showing pebbles instead');
+    try { res = await inBackground({motif:'pebbles', seed}, () => {}, () => generate('pebbles', seed)); } catch { res = generate('pebbles', seed); }
+  }
+  if (mine !== wanted) return false;
+  delete progress[m]; hidePending();
+  genSeed = seed; setPieces(res.geoms, res.mat ? MATERIALS[res.mat] : SCANS[m].mat());
+  showCredit(m); $('motif').value = motifPref; shownMotif = m; updateMotifLabel();
+  prepareNext.h = setTimeout(prepareNext, 2500);
+  return true;
 }
 let shownMotif = null;
 const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
@@ -721,7 +784,6 @@ function updateMotifLabel(){      // the button shows the motif on screen; with 
 }
 
 // Brain model: reduced from a Wikimedia Commons scan (see models/ and tools/)
-const scanLoading = {};
 // Slice mode: drag along the cube surface and the whole picture slides through the cube (wraps around, 100% = 0%).
 // Scan volumes do it live in the shader; the other motifs are cut again while you drag (as fast as the device manages).
 const slice = [0, 0, 0]; let sliceMode = false, sliceDrag = null;
@@ -800,58 +862,24 @@ function makeVolume(key, buf){
     g.userData.volume = g.userData.keep = true; return g;
   });
 }
-// how deep every point lies in a furrow (+1) or on a ridge (-1): compare the point with its smoothed surroundings, fine and coarse
-function hollowness(P, N, F, nv){
-  const out = new Float32Array(nv), cnt = new Float32Array(nv); let Q = P.slice();
-  for (let t=0;t<F.length;t++) cnt[F[t]] += 2;
-  for (let it=1; it<=14; it++){
-    const S = new Float32Array(nv*3);
-    for (let t=0;t<F.length;t+=3) for (let k=0;k<3;k++){ const i = F[t+k]*3, a = F[t+(k+1)%3]*3, b = F[t+(k+2)%3]*3; for (let c=0;c<3;c++) S[i+c] += Q[a+c] + Q[b+c]; }
-    for (let i=0;i<nv;i++) if (cnt[i]) for (let c=0;c<3;c++) S[i*3+c] = Q[i*3+c]*.35 + S[i*3+c]/cnt[i]*.65; else for (let c=0;c<3;c++) S[i*3+c] = Q[i*3+c];
-    Q = S;
-    if (it === 3 || it === 14){ const d = new Float32Array(nv); let sum = 0; for (let i=0;i<nv;i++){ d[i] = (Q[i*3]-P[i*3])*N[i*3] + (Q[i*3+1]-P[i*3+1])*N[i*3+1] + (Q[i*3+2]-P[i*3+2])*N[i*3+2]; sum += Math.abs(d[i]); }
-      const s = (it === 3 ? .22 : .42)/(sum/nv || 1); for (let i=0;i<nv;i++) out[i] += Math.max(-.6, Math.min(.6, d[i]*s)); }
-  }
-  let flux = 0; const e = new THREE.Vector3(), f = new THREE.Vector3();      // some scans are stored with their triangles facing inwards: then turn the result round
-  for (let t=0;t<F.length;t+=3){ const a = F[t]*3, b = F[t+1]*3, c = F[t+2]*3; e.set(P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]); f.set(P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]); e.cross(f); flux += e.x*P[a] + e.y*P[a+1] + e.z*P[a+2]; }
-  const sg = flux < 0 ? -1 : 1;
-  for (let i=0;i<nv;i++) out[i] = Math.max(-1, Math.min(1, out[i]*sg));
-  return out;
+// download with progress; report(fraction or null, megabytes)
+async function download(file, report){
+  const res = await fetch(file); if (!res.ok) throw new Error(res.status);
+  if (!res.body || !res.body.getReader) return res.arrayBuffer();
+  const total = res.headers.get('content-encoding') ? 0 : +res.headers.get('content-length') || 0, parts = [], rd = res.body.getReader(); let n = 0;
+  for (;;){ const {done, value} = await rd.read(); if (done) break; parts.push(value); n += value.length; report(total ? Math.min(1, n/total) : null, n/1048576); }
+  const all = new Uint8Array(n); let o = 0; for (const p of parts){ all.set(p, o); o += p.length; }
+  return all.buffer;
 }
-async function loadScan(key){
-  scanLoading[key] = true; const S = SCANS[key];
-  let buf; try { const res = await fetch(S.file); if (!res.ok) throw new Error(res.status); buf = await res.arrayBuffer(); }
-  catch (err){ scanLoading[key] = false; if (wantScan === key) toast('Scan not available right now – showing pebbles instead'); throw err; }     // tried again the next time it is picked
-  if (S.vol){
-    scanGeoms[key] = makeVolume(key, buf);
-    if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); showCredit(key); refresh(); }
-    return;
-  }
-  const [nv, nf] = new Uint32Array(buf, 0, 2);
-  const P = new Float32Array(buf, 8, nv*3).slice();
-  const F = new Uint32Array(buf, 8 + nv*12, nf*3);
-  // rotate, then stretch each axis a little so the brain fills the 3x3x3 grid better
-  const rot = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...S.rot)), v = new THREE.Vector3();
-  const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
-  for (let i=0;i<nv;i++){ v.set(P[i*3],P[i*3+1],P[i*3+2]).applyMatrix4(rot); P.set([v.x,v.y,v.z], i*3);
-    for (let k=0;k<3;k++){ lo[k]=Math.min(lo[k],P[i*3+k]); hi[k]=Math.max(hi[k],P[i*3+k]); } }
-  const ext = [0,1,2].map(k=>hi[k]-lo[k]), st = ext.map(e=>Math.pow(1/e, 0.6));
-  const mx = Math.max(...ext.map((e,k)=>e*st[k])), fit = 3*CP*0.97/mx;
-  for (let i=0;i<nv;i++) for (let k=0;k<3;k++) P[i*3+k] = (P[i*3+k] - (lo[k]+hi[k])/2) * st[k] * fit;
-  // smooth vertex normals
-  const N = new Float32Array(nv*3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let t=0;t<nf;t++){
-    const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
-    a.fromArray(P,i0*3); b.fromArray(P,i1*3); c.fromArray(P,i2*3);
-    c.sub(a); b.sub(a); c.crossVectors(b,c);
-    for (const i of [i0,i1,i2]){ N[i*3]+=c.x; N[i*3+1]+=c.y; N[i*3+2]+=c.z; }
-  }
-  for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
-  const C = new Float32Array(nv*3), hollow = hollowness(P, N, F, nv);
-  for (let i=0;i<nv;i++){ const h = hollow[i], dark = Math.max(0, h), k = 1 - .62*dark + .16*Math.max(0, -h);       // furrows darker and redder, ridges lighter
-    C[i*3] = Math.min(1, S.color[0]*(k + .12*dark)); C[i*3+1] = Math.min(1, S.color[1]*k*(1 - .16*dark)); C[i*3+2] = Math.min(1, S.color[2]*k*(1 - .14*dark)); }
-  scanGeoms[key] = cutMesh(P, N, C, F); scanGeoms[key].forEach(g => { if (g) g.userData.keep = true; });
-  if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); showCredit(key); refresh(); }
+const scanJobs = {};                                               // running downloads: a second request joins the first
+function loadScan(key){
+  if (scanGeoms[key]) return Promise.resolve(scanGeoms[key]);
+  return scanJobs[key] ||= (async () => {
+    const S = SCANS[key], buf = await download(S.file, (f, mb) => showProgress(key, f, f === null ? 'Loading scan – ' + mb.toFixed(1) + ' MB' : 'Loading scan'));
+    const geoms = S.vol ? makeVolume(key, buf) : (await inBackground({scan:{buf, color:S.color, rot:S.rot}}, f => showProgress(key, f, 'Cutting into 27 cubes'), () => ({geoms:buildScan(buf, S.color, S.rot), mat:'brainMat'}))).geoms;
+    geoms.forEach(g => { if (g) g.userData.keep = true; });
+    return scanGeoms[key] = geoms;
+  })().finally(() => { delete scanJobs[key]; });                    // after a failure it is tried again the next time it is picked
 }
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
@@ -866,6 +894,7 @@ function showGesture(mode, x, y){
 const ray = new THREE.Raycaster();
 
 canvas.addEventListener('pointerdown', e=>{
+  if (pending) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
   rotDrag = null;
@@ -1151,7 +1180,7 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1164,7 +1193,7 @@ async function runningPageHash(){
 const gameInProgress = () => moves > 0 && !solved;
 /* ---------- keep the game when the phone discards the page in the background ---------- */
 function saveGame(){
-  if (!shownMotif) return;
+  if (!shownMotif || pending) return;                               // while a new puzzle is prepared the last saved one stays valid
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
     localStorage.setItem('cubeswap-save', JSON.stringify(
@@ -1510,13 +1539,13 @@ if (savedGame){
   if (savedGame.glass) setGlassMode(savedGame.glass);
   previewOn = savedGame.preview !== false; $('pvbox').classList.toggle('off', !previewOn);
 }
-newLevel(savedGame && savedGame.state ? savedGame : null);
-if (savedGame && savedGame.state && moves > 0 && isSolved()) checkWin();
+place(); refresh();                                                // empty glass until the first picture is ready
+newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(); });
 frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
-if (!tourSeen) setTimeout(startTour, 1200);
+if (!tourSeen) setTimeout(function go(){ pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>

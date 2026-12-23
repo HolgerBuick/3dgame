@@ -1,6 +1,6 @@
 // Motif generators: every level a new picture is synthesised at runtime (nothing is stored).
 // Everything here is built for the SOLVED cube and cut into 27 cells by cutMesh().
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { CP, CR } from './consts.js';
 
 // The lid of a cut (aCut = 1) looks like a ground section: matte, a little paler, fine diagonal hatching and grain.
@@ -34,9 +34,32 @@ export const plantMat  = cutLook(new THREE.MeshPhongMaterial({vertexColors:true,
 // Cut a triangle mesh (positions P, normals N, colors C, indices F) into the 27 cell boxes.
 // TG (optional): group id per triangle (one group = one convex primitive). With it, every cut gets a lid, so cut
 // solids (Lego bricks, tree trunks ...) look solid instead of hollow.
-export function cutMesh(P, N, C, F, TG){ return cutMeshCore(P, N, C, F, TG); }
-function cutMeshCore(P, N, C, F, TG){
-  const nf = F.length/3, h = CP/2, out = Array.from({length:27}, ()=>[]);
+export const cutProgress = {report:null};              // called with 0 .. 1 while a mesh is being cut
+// The triangles of one cell, 20 bytes per point: position (3 floats), normal + lid flag (4 bytes), colour (4 bytes)
+class Cell {
+  constructor(){ this.n = 0; this.size(1024); }
+  size(m){ const grow = (T, old, k) => { const a = new T(m*k); if (old) a.set(old); return a; }; this.pos = grow(Float32Array, this.pos, 3); this.nor = grow(Int8Array, this.nor, 4); this.col = grow(Uint8Array, this.col, 4); this.max = m; }
+  add(x, y, z, a, b, c, r, g, bl, cut){
+    if (this.n === this.max) this.size(this.max*2);
+    const i = this.n*3, j = this.n*4, P = this.pos, N = this.nor, C = this.col; this.n++;
+    P[i] = x; P[i+1] = y; P[i+2] = z; N[j] = Math.round(a*127); N[j+1] = Math.round(b*127); N[j+2] = Math.round(c*127); N[j+3] = cut;
+    C[j] = r >= 1 ? 255 : r*255+.5; C[j+1] = g >= 1 ? 255 : g*255+.5; C[j+2] = bl >= 1 ? 255 : bl*255+.5; C[j+3] = 255;
+  }
+}
+function cellGeometry(pos, nor, col){
+  const g = new THREE.BufferGeometry(), n = new THREE.InterleavedBuffer(nor, 4), c = new THREE.InterleavedBuffer(col, 4);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.InterleavedBufferAttribute(n, 3, 0, true));
+  g.setAttribute('aCut',   new THREE.InterleavedBufferAttribute(n, 1, 3));      // 1 = lid of a cut
+  g.setAttribute('color',  new THREE.InterleavedBufferAttribute(c, 3, 0, true));
+  return g;
+}
+// plain arrays for the way from the background thread to the page, and back to geometries
+export const packCells = geoms => geoms.map(g => g && [g.attributes.position.array, g.attributes.normal.data.array, g.attributes.color.data.array]);
+export const unpackCells = cells => cells.map(c => c && cellGeometry(...c));
+
+export function cutMesh(P, N, C, F, TG){
+  const nf = F.length/3, h = CP/2, out = Array.from({length:27}, () => new Cell());
   const caps = TG ? new Map() : null;
   const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
     const res = [];
@@ -51,19 +74,21 @@ function cutMeshCore(P, N, C, F, TG){
     return res;
   };
   const cellRange = (mn, mxv) => { const r=[]; for (let ci=0;ci<3;ci++){ const cc=(ci-1)*CP; if (mxv>=cc-h && mn<=cc+h) r.push(ci); } return r; };
-  const fullyIn = (mn, mxv, ci) => { const cc=(ci-1)*CP; return mn>=cc-h && mxv<=cc+h; };
   const vert = i => [P[i*3],P[i*3+1],P[i*3+2],N[i*3],N[i*3+1],N[i*3+2],C[i*3],C[i*3+1],C[i*3+2]];
+  // the one cell (0..2) an axis range lies strictly inside, or -1
+  const only = (a, b, c) => { const mn = a < b ? (a < c ? a : c) : (b < c ? b : c), mx = a > b ? (a > c ? a : c) : (b > c ? b : c), i = Math.floor((mn + 3*h)/CP), cc = (i-1)*CP; return i >= 0 && i < 3 && mn > cc-h && mx < cc+h ? i : -1; };
   for (let t=0;t<nf;t++){
+    if ((t & 4095) === 0 && cutProgress.report) cutProgress.report(t/nf);
     const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
     if (i0===i1 || i1===i2 || i0===i2) continue;
+    const a0 = i0*3, a1 = i1*3, a2 = i2*3, ox = only(P[a0],P[a1],P[a2]);
+    if (ox >= 0){ const oy = only(P[a0+1],P[a1+1],P[a2+1]); if (oy >= 0){ const oz = only(P[a0+2],P[a1+2],P[a2+2]); if (oz >= 0){      // the usual case: nothing to cut
+      const o = out[ox*9+oy*3+oz], x = (ox-1)*CP, y = (oy-1)*CP, z = (oz-1)*CP;
+      o.add(P[a0]-x,P[a0+1]-y,P[a0+2]-z, N[a0],N[a0+1],N[a0+2], C[a0],C[a0+1],C[a0+2], 0); o.add(P[a1]-x,P[a1+1]-y,P[a1+2]-z, N[a1],N[a1+1],N[a1+2], C[a1],C[a1+1],C[a1+2], 0); o.add(P[a2]-x,P[a2+1]-y,P[a2+2]-z, N[a2],N[a2+1],N[a2+2], C[a2],C[a2+1],C[a2+2], 0);
+      continue; } } }
     const vs = [vert(i0), vert(i1), vert(i2)];
     const mn = [0,1,2].map(k=>Math.min(vs[0][k],vs[1][k],vs[2][k])), mx = [0,1,2].map(k=>Math.max(vs[0][k],vs[1][k],vs[2][k]));
     const rx = cellRange(mn[0],mx[0]), ry = cellRange(mn[1],mx[1]), rz = cellRange(mn[2],mx[2]);
-    if (rx.length===1 && ry.length===1 && rz.length===1 && fullyIn(mn[0],mx[0],rx[0]) && fullyIn(mn[1],mx[1],ry[0]) && fullyIn(mn[2],mx[2],rz[0])){
-      const o = out[rx[0]*9+ry[0]*3+rz[0]], cen = [(rx[0]-1)*CP,(ry[0]-1)*CP,(rz[0]-1)*CP];
-      for (const p of vs) o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8],0);
-      continue;
-    }
     for (const cx of rx) for (const cy of ry) for (const cz of rz){
       const cen = [(cx-1)*CP,(cy-1)*CP,(cz-1)*CP];
       let poly = vs;
@@ -81,7 +106,7 @@ function cutMeshCore(P, N, C, F, TG){
       }
       const o = out[cx*9+cy*3+cz];
       for (let k=1;k<poly.length-1;k++) for (const p of [poly[0],poly[k],poly[k+1]])
-        o.push(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8],0);
+        o.add(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8],0);
     }
   }
   if (caps) for (const [key, pts] of caps){            // lids: convex hull of the points on the cell wall
@@ -107,18 +132,10 @@ function cutMeshCore(P, N, C, F, TG){
     const o = out[cell];
     for (let i=0;i<hull.length;i++){
       const p = hull[i], q = hull[(i+1)%hull.length];
-      for (const v of [m, p, q]){ const pos = v.slice(0,3); pos[ax] = sg*(h - inset); o.push(pos[0],pos[1],pos[2], nrm[0],nrm[1],nrm[2], v[3],v[4],v[5], 1); }
+      for (const v of [m, p, q]){ const pos = v.slice(0,3); pos[ax] = sg*(h - inset); o.add(pos[0],pos[1],pos[2], nrm[0],nrm[1],nrm[2], v[3],v[4],v[5], 1); }
     }
   }
-  return out.map(arr => {
-    if (arr.length < 30) return null;
-    const g = new THREE.BufferGeometry(), ib = new THREE.InterleavedBuffer(new Float32Array(arr), 10);
-    g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib,3,0));
-    g.setAttribute('normal',   new THREE.InterleavedBufferAttribute(ib,3,3));
-    g.setAttribute('color',    new THREE.InterleavedBufferAttribute(ib,3,6));
-    g.setAttribute('aCut',     new THREE.InterleavedBufferAttribute(ib,1,9));      // 1 = lid of a cut
-    return g;
-  });
+  return out.map(o => o.n < 3 ? null : cellGeometry(o.pos.slice(0, o.n*3), o.nor.slice(0, o.n*4), o.col.slice(0, o.n*4)));
 }
 
 

@@ -1,0 +1,15 @@
+// Background thread: works out the pictures, so the game never freezes and can show how far it is.
+import { generate } from './generate.js';
+import { buildScan } from './scanmesh.js';
+import { cutProgress, packCells } from './motifs.js';
+
+onmessage = e => {
+  const {id, motif, seed, scan} = e.data;
+  let last = 0; cutProgress.report = f => { const t = performance.now(); if (t - last > 40){ last = t; postMessage({id, progress:f}); } };
+  try {
+    const {geoms, mat} = scan ? {geoms:buildScan(scan.buf, scan.color, scan.rot), mat:'brainMat'} : generate(motif, seed);
+    const cells = packCells(geoms);
+    postMessage({id, cells, mat}, cells.flatMap(c => c ? c.map(a => a.buffer) : []));
+  } catch (err){ postMessage({id, error:String(err)}); }
+};
+postMessage({ready:true});

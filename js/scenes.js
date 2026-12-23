@@ -1,6 +1,6 @@
 // Scenes: one connected picture that runs through the whole cube (not one object per cell), with big, medium and tiny things.
 // Built for the SOLVED cube (half extent CR); everything that sticks out is cut off flat at the cube face by B.cut().
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { CR } from './consts.js';
 import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, octaTpl, icoTpl, rnd, QI, vivid, makeRoot, ROOT_BAND, legoMat, beadMat, gemMat, plantMat, planetMat } from './motifs.js';
 import { rod } from './mathmotifs.js';

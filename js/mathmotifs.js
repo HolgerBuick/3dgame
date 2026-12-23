@@ -1,5 +1,5 @@
 // Mathematical motifs: fractals, space-filling curves, knots and pipes. Built for the SOLVED cube, cut into 27 cells by B.cut().
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { CR } from './consts.js';
 import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, rnd, QI, legoMat, beadMat, gemMat } from './motifs.js';
 

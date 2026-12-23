@@ -33,3 +33,9 @@ Run locally: `python3 -m http.server` and open http://localhost:8000
 
 - The picture is only drawn when something changes. While things move the resolution drops automatically if the device is slow; at rest the picture is drawn once more in full resolution (and the see-through scans with more samples).
 - `sw.js` keeps the program (`cube-swap-v…`) and the scans (`cube-swap-scans-…`) in separate caches, so an update does not download about 40 MB of scans again. When a file in `models/` is **replaced**, raise the number in `SCANS`; new files only need an entry in `MODELS`.
+
+## Working out the pictures
+
+- `js/genworker.js` runs the generators (`js/generate.js`) and the cutting of scanned surfaces (`js/scanmesh.js`) in a background thread. The page keeps the old puzzle until the new one is ready and shows a message with the progress; browsers without module workers do the same work on the page.
+- While you play, the next puzzle is prepared in advance (not on devices with little memory or with data saving switched on).
+- Because of the background thread the files in `js/` import three.js by its path, not through the import map.

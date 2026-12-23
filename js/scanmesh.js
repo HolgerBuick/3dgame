@@ -1,0 +1,49 @@
+// Turns a scanned surface (models/*.bin: counts, points, triangles) into the 27 pieces.
+import * as THREE from '../vendor/three.module.min.js';
+import { CP } from './consts.js';
+import { cutMesh } from './motifs.js';
+
+// how deep every point lies in a furrow (+1) or on a ridge (-1): compare the point with its smoothed surroundings, fine and coarse
+function hollowness(P, N, F, nv){
+  const out = new Float32Array(nv), cnt = new Float32Array(nv); let Q = P.slice();
+  for (let t=0;t<F.length;t++) cnt[F[t]] += 2;
+  for (let it=1; it<=14; it++){
+    const S = new Float32Array(nv*3);
+    for (let t=0;t<F.length;t+=3) for (let k=0;k<3;k++){ const i = F[t+k]*3, a = F[t+(k+1)%3]*3, b = F[t+(k+2)%3]*3; for (let c=0;c<3;c++) S[i+c] += Q[a+c] + Q[b+c]; }
+    for (let i=0;i<nv;i++) if (cnt[i]) for (let c=0;c<3;c++) S[i*3+c] = Q[i*3+c]*.35 + S[i*3+c]/cnt[i]*.65; else for (let c=0;c<3;c++) S[i*3+c] = Q[i*3+c];
+    Q = S;
+    if (it === 3 || it === 14){ const d = new Float32Array(nv); let sum = 0; for (let i=0;i<nv;i++){ d[i] = (Q[i*3]-P[i*3])*N[i*3] + (Q[i*3+1]-P[i*3+1])*N[i*3+1] + (Q[i*3+2]-P[i*3+2])*N[i*3+2]; sum += Math.abs(d[i]); }
+      const s = (it === 3 ? .22 : .42)/(sum/nv || 1); for (let i=0;i<nv;i++) out[i] += Math.max(-.6, Math.min(.6, d[i]*s)); }
+  }
+  let flux = 0; const e = new THREE.Vector3(), f = new THREE.Vector3();      // some scans are stored with their triangles facing inwards: then turn the result round
+  for (let t=0;t<F.length;t+=3){ const a = F[t]*3, b = F[t+1]*3, c = F[t+2]*3; e.set(P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]); f.set(P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]); e.cross(f); flux += e.x*P[a] + e.y*P[a+1] + e.z*P[a+2]; }
+  const sg = flux < 0 ? -1 : 1;
+  for (let i=0;i<nv;i++) out[i] = Math.max(-1, Math.min(1, out[i]*sg));
+  return out;
+}
+export function buildScan(buf, color, rotation){
+  const [nv, nf] = new Uint32Array(buf, 0, 2);
+  const P = new Float32Array(buf, 8, nv*3).slice();
+  const F = new Uint32Array(buf, 8 + nv*12, nf*3);
+  // rotate, then stretch each axis a little so the brain fills the 3x3x3 grid better
+  const rot = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rotation)), v = new THREE.Vector3();
+  const lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
+  for (let i=0;i<nv;i++){ v.set(P[i*3],P[i*3+1],P[i*3+2]).applyMatrix4(rot); P.set([v.x,v.y,v.z], i*3);
+    for (let k=0;k<3;k++){ lo[k]=Math.min(lo[k],P[i*3+k]); hi[k]=Math.max(hi[k],P[i*3+k]); } }
+  const ext = [0,1,2].map(k=>hi[k]-lo[k]), st = ext.map(e=>Math.pow(1/e, 0.6));
+  const mx = Math.max(...ext.map((e,k)=>e*st[k])), fit = 3*CP*0.97/mx;
+  for (let i=0;i<nv;i++) for (let k=0;k<3;k++) P[i*3+k] = (P[i*3+k] - (lo[k]+hi[k])/2) * st[k] * fit;
+  // smooth vertex normals
+  const N = new Float32Array(nv*3), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t=0;t<nf;t++){
+    const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
+    a.fromArray(P,i0*3); b.fromArray(P,i1*3); c.fromArray(P,i2*3);
+    c.sub(a); b.sub(a); c.crossVectors(b,c);
+    for (const i of [i0,i1,i2]){ N[i*3]+=c.x; N[i*3+1]+=c.y; N[i*3+2]+=c.z; }
+  }
+  for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
+  const C = new Float32Array(nv*3), hollow = hollowness(P, N, F, nv);
+  for (let i=0;i<nv;i++){ const h = hollow[i], dark = Math.max(0, h), k = 1 - .62*dark + .16*Math.max(0, -h);       // furrows darker and redder, ridges lighter
+    C[i*3] = Math.min(1, color[0]*(k + .12*dark)); C[i*3+1] = Math.min(1, color[1]*k*(1 - .16*dark)); C[i*3+2] = Math.min(1, color[2]*k*(1 - .14*dark)); }
+  return cutMesh(P, N, C, F);
+}

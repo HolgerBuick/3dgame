@@ -1,0 +1,20 @@
+// One entry for all generated motifs, used by the background thread (genworker.js) and, where that is not available, by the page itself.
+import * as M from './motifs.js';
+import * as S from './scenes.js';
+import * as T from './mathmotifs.js';
+
+export const GENERATORS = {planet:M.generatePlanet, lego:M.generateLego, plants:M.generatePlants, rubik:T.generateRubik, lattice:T.generateLattice, knot:T.generateKnot, hilbert:T.generateHilbert,
+  forest:S.generateForest, fish:S.generateFish, town:S.generateTown, coral:S.generateReef, pipes:S.generatePipeworks, castle:S.generateCastle, voxel:S.generateBlocks, bigcrystals:S.generateDruse, space:S.generateSpace,
+  octopus:S.generateOctopus, ship:S.generateShip, train:S.generateTrain, clockwork:S.generateClockwork, volcano:S.generateVolcano};
+export const MATERIALS = {brainMat:M.brainMat, pebbleMat:M.pebbleMat, beadMat:M.beadMat, gemMat:M.gemMat, planetMat:M.planetMat, legoMat:M.legoMat, plantMat:M.plantMat};
+
+function seededRandom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// same seed = the very same picture again (for saved games). Returns the 27 geometries and the NAME of the material.
+export function generate(motif, seed){
+  const real = Math.random; Math.random = seededRandom(seed);
+  try {
+    const [geoms, mat] = GENERATORS[motif] ? GENERATORS[motif]() : M.generateBlobs(M.BLOB_CFG[motif] ? motif : 'pebbles');
+    return {geoms, mat:Object.keys(MATERIALS).find(k => MATERIALS[k] === mat)};
+  } finally { Math.random = real; }
+}
