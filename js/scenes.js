@@ -5,22 +5,22 @@ import { CR } from './consts.js';
 import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, octaTpl, icoTpl, rnd, QI, vivid, makeRoot, ROOT_BAND, legoMat, beadMat, gemMat, plantMat, planetMat } from './motifs.js';
 import { rod } from './mathmotifs.js';
 
-const X = new THREE.Vector3(1,0,0), Y = new THREE.Vector3(0,1,0), Z = new THREE.Vector3(0,0,1);
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const C = (r, g, b) => new THREE.Color(r, g, b);
-const hsl = (h, s, l) => new THREE.Color().setHSL(((h%1)+1)%1, s, l);
-const WHITE = C(1,1,1), BLACK = C(.05,.05,.07);
-const pick = a => a[Math.random()*a.length|0];
-const rot = (axis, a) => new THREE.Quaternion().setFromAxisAngle(axis, a);
-const to = d => new THREE.Quaternion().setFromUnitVectors(Y, d.clone().normalize());       // turns "up" into direction d
-const TAU = Math.PI*2;
-const box  = (B, x, y, z, w, h, d, col, q) => B.add(boxTpl(), V(x,y,z), q || QI, [w,h,d], col);
-const ball = (B, p, r, col, w = 10, h = 7, q) => B.add(sphereTpl(w,h), p, q || QI, Array.isArray(r) ? r : [r,r,r], col);
-const cone = (B, x, y, z, r, h, col, seg = 10, q) => B.add(cylTpl(seg,false), V(x,y,z), q || QI, [r,h,r], col, [1,0]);   // centre at (x,y,z)
-const cyl  = (B, x, y, z, r, h, col, seg = 10, taper) => B.add(cylTpl(seg,false), V(x,y,z), QI, [r,h,r], col, taper);
+export const X = new THREE.Vector3(1,0,0), Y = new THREE.Vector3(0,1,0), Z = new THREE.Vector3(0,0,1);
+export const V = (x, y, z) => new THREE.Vector3(x, y, z);
+export const C = (r, g, b) => new THREE.Color(r, g, b);
+export const hsl = (h, s, l) => new THREE.Color().setHSL(((h%1)+1)%1, s, l);
+export const WHITE = C(1,1,1), BLACK = C(.05,.05,.07);
+export const pick = a => a[Math.random()*a.length|0];
+export const rot = (axis, a) => new THREE.Quaternion().setFromAxisAngle(axis, a);
+export const to = d => new THREE.Quaternion().setFromUnitVectors(Y, d.clone().normalize());       // turns "up" into direction d
+export const TAU = Math.PI*2;
+export const box  = (B, x, y, z, w, h, d, col, q) => B.add(boxTpl(), V(x,y,z), q || QI, [w,h,d], col);
+export const ball = (B, p, r, col, w = 10, h = 7, q) => B.add(sphereTpl(w,h), p, q || QI, Array.isArray(r) ? r : [r,r,r], col);
+export const cone = (B, x, y, z, r, h, col, seg = 10, q) => B.add(cylTpl(seg,false), V(x,y,z), q || QI, [r,h,r], col, [1,0]);   // centre at (x,y,z)
+export const cyl  = (B, x, y, z, r, h, col, seg = 10, taper) => B.add(cylTpl(seg,false), V(x,y,z), QI, [r,h,r], col, taper);
 
 // A solid between two outlines (arrays of the same number of points): hulls, sails, wings, sloping ground tiles
-function loft(B, a, b, col){
+export function loft(B, a, b, col){
   const pos = [], nor = [], idx = [], cen = V(0,0,0), all = [...a, ...b], n = a.length; all.forEach(p => cen.addScaledVector(p, 1/all.length));
   const e1 = V(0,0,0), e2 = V(0,0,0), m = V(0,0,0);
   const tri = (p, q, r) => {
@@ -34,7 +34,7 @@ function loft(B, a, b, col){
   B.add({n:pos.length/3, pos, nor, idx}, V(0,0,0), QI, [1,1,1], col);
 }
 // Ground or sea with a sloping surface: height h(x,z), colour col(x,z,height), flat underside at y0
-function terrain(B, N, h, col, y0, deep){
+export function terrain(B, N, h, col, y0, deep){
   const s = 2*CR/N, H = []; for (let i=0;i<=N;i++){ H.push([]); for (let k=0;k<=N;k++) H[i].push(h(-CR+i*s, -CR+k*s)); }
   for (let i=0;i<N;i++) for (let k=0;k<N;k++){
     const x0 = -CR+i*s, x1 = x0+s, z0 = -CR+k*s, z1 = z0+s, m = (H[i][k]+H[i+1][k]+H[i][k+1]+H[i+1][k+1])/4;
@@ -42,16 +42,16 @@ function terrain(B, N, h, col, y0, deep){
   }
 }
 // Smooth tube along points, radius r(t), colour col(t)
-function tube(B, pts, r, col, seg = 8){
-  const n = pts.length-1, c = cylTpl(seg, false);
+export function tube(B, pts, r, col, seg = 8){
+  const n = pts.length-1, thin = Math.max(r(0), r(.5), r(1)) < .02, c = cylTpl(thin ? Math.min(seg, 5) : seg, false);      // thin as a thread: few corners, no joints
   for (let i=0;i<n;i++){
     const a = pts[i], b = pts[i+1], d = b.clone().sub(a), L = d.length(), ra = r(i/n), rb = r((i+1)/n), m = Math.max(ra, rb); if (L < 1e-5) continue;
     B.add(c, a.clone().add(b).multiplyScalar(.5), to(d), [m, L, m], col((i+.5)/n), [ra/m, rb/m]);
-    ball(B, b, rb, col((i+1)/n), seg, 5);
+    if (!thin) ball(B, b, rb, col((i+1)/n), seg, 5);
   }
 }
 // Random places for things of very different size: big ones first, the small ones fill the gaps
-function scatter(count, r0, r1, inside, taken = [], tries = 60){
+export function scatter(count, r0, r1, inside, taken = [], tries = 60){
   const out = [];
   for (let i=0;i<count;i++){
     const r = r0*Math.pow(r1/r0, i/Math.max(1,count-1))*rnd(.88,1.12);
@@ -62,19 +62,19 @@ function scatter(count, r0, r1, inside, taken = [], tries = 60){
   }
   return out;
 }
-const waves = (n, amp, f0, f1) => { const w = Array.from({length:n}, () => [rnd(f0,f1)*(Math.random()<.5?-1:1), rnd(f0,f1), rnd(0,TAU), amp*rnd(.5,1)]); return (x, z) => w.reduce((s,[a,b,p,k]) => s + k*Math.sin(a*x+b*z+p), 0); };
-function cloud(B, c, r, col = C(.96,.97,1)){ for (let i=0;i<6;i++) ball(B, V(c.x+rnd(-1.2,1.2)*r, c.y+rnd(-.2,.25)*r, c.z+rnd(-.7,.7)*r), [r*rnd(.5,.85), r*rnd(.35,.55), r*rnd(.5,.8)], col, 9, 6); }
+export const waves = (n, amp, f0, f1) => { const w = Array.from({length:n}, () => [rnd(f0,f1)*(Math.random()<.5?-1:1), rnd(f0,f1), rnd(0,TAU), amp*rnd(.5,1)]); return (x, z) => w.reduce((s,[a,b,p,k]) => s + k*Math.sin(a*x+b*z+p), 0); };
+export function cloud(B, c, r, col = C(.96,.97,1)){ for (let i=0;i<6;i++) ball(B, V(c.x+rnd(-1.2,1.2)*r, c.y+rnd(-.2,.25)*r, c.z+rnd(-.7,.7)*r), [r*rnd(.5,.85), r*rnd(.35,.55), r*rnd(.5,.8)], col, 9, 6); }
 // nothing in a cell yet? a cloud or a few birds go there, always off centre
 function fillSky(B, col){ for (const c of B.empty()){ const p = c.add(V(rnd(-.22,.22),rnd(-.2,.2),rnd(-.22,.22))); if (Math.random() < .55) cloud(B, p, rnd(.12,.24), col); else for (let i=0;i<3;i++) bird(B, p.clone().add(V(rnd(-.25,.25),rnd(-.25,.25),rnd(-.25,.25))), rnd(.1,.22), rnd(0,TAU), pick([WHITE, C(.75,.2,.15), C(.2,.45,.8)])); } }
-function bird(B, c, s, a, col){ const q = rot(Y, a); ball(B, c, [s*.5,s*.13,s*.13], col, 7, 5, q);
+export function bird(B, c, s, a, col){ const q = rot(Y, a); ball(B, c, [s*.5,s*.13,s*.13], col, 7, 5, q);
   for (const k of [-1,1]){ const f = (x,y,z) => V(x,y,z).multiplyScalar(s).applyQuaternion(q).add(c); loft(B, [f(-.12,.03,0), f(.16,.03,0), f(.02,.36,k*.45), f(-.1,.36,k*.45)], [f(-.12,0,0), f(.16,0,0), f(.02,.33,k*.45), f(-.1,.33,k*.45)], col);
     loft(B, [f(.02,.36,k*.45), f(-.1,.36,k*.45), f(-.2,.26,k*.95)], [f(.02,.33,k*.45), f(-.1,.33,k*.45), f(-.2,.24,k*.95)], col); } }
-function pineTree(B, x, y, z, H, col, bark, snow){
+export function pineTree(B, x, y, z, H, col, bark, snow){
   const n = H > .9 ? 5 : H > .5 ? 4 : 3, R = H*rnd(.2,.27); cyl(B, x, y+H*.12, z, H*.035, H*.24, bark, 7, [1.3,.9]);
   for (let l=0;l<n;l++){ const t = l/n, h = H*.88/n*1.7, yy = y+H*.14+t*H*.76, r = R*(1-t*.78); cone(B, x, yy+h/2, z, r, h, col.clone().offsetHSL(rnd(-.01,.01), 0, t*.06), 9);
     if (snow) cone(B, x, yy+h*.72, z, r*.52, h*.62, C(.95,.97,1), 9); }
 }
-function leafTree(B, x, y, z, H, leaf, bark){
+export function leafTree(B, x, y, z, H, leaf, bark){
   const th = H*rnd(.38,.5), top = V(x+rnd(-.05,.05)*H, y+th, z+rnd(-.05,.05)*H); tube(B, [V(x,y-.02,z), V(x+rnd(-.02,.02)*H, y+th*.5, z), top], t => H*.05*(1.25-t*.6), () => bark, 7);
   const R = H*rnd(.24,.3), nb = H > .8 ? 9 : H > .45 ? 6 : 4;
   for (let i=0;i<nb;i++){ const a = i*2.4+rnd(0,1), e = i/nb, p = V(x+Math.cos(a)*R*.75*(1-e*.5), top.y+R*(.15+e*1.15), z+Math.sin(a)*R*.75*(1-e*.5)); if (i < 4) rod(B, cylTpl(5,false), top, p, H*.018, bark); ball(B, p, R*rnd(.5,.78), leaf().offsetHSL(0,0,e*.06), 9, 6); }

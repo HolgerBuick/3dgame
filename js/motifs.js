@@ -61,7 +61,7 @@ export const unpackCells = cells => cells.map(c => c && cellGeometry(...c));
 // Ambient shadow: corners, gaps and everything below or between other things get darker. The surfaces are entered into a coarse
 // grid of little boxes; from every point some rays look outwards, and the more they meet the darker the point becomes.
 const AO_DIRS = Array.from({length:22}, (_, i) => { const y = 1-(i+.5)/11, r = Math.sqrt(1-y*y), a = i*2.39996; return [Math.cos(a)*r, y, Math.sin(a)*r]; });
-function ambientShadow(P, N, C, F, strength){
+function ambientShadow(P, N, C, F, strength, lit){
   const G = 72, g = 2*CR/G, occ = new Float32Array(G*G*G), nv = P.length/3, ix = v => Math.floor((v+CR)/g);
   const mark = (x, y, z) => { const a = ix(x), b = ix(y), c = ix(z); if (a >= 0 && b >= 0 && c >= 0 && a < G && b < G && c < G) occ[(a*G+b)*G+c] = 1; };
   for (let t=0;t<F.length;t+=3){
@@ -72,6 +72,7 @@ function ambientShadow(P, N, C, F, strength){
   const at = (x, y, z) => { const a = ix(x), b = ix(y), c = ix(z); return a >= 0 && b >= 0 && c >= 0 && a < G && b < G && c < G ? occ[(a*G+b)*G+c] : 0; };
   const steps = [1.9, 3.1, 4.6, 6.6, 9.2], fade = [1, .9, .75, .5, .28], seen = new Map();      // in grid boxes
   for (let i=0;i<nv;i++){
+    if (lit[i]) continue;
     const x = P[i*3], y = P[i*3+1], z = P[i*3+2], nx = N[i*3], ny = N[i*3+1], nz = N[i*3+2]; if (Math.abs(x) > CR+.1 || Math.abs(y) > CR+.1 || Math.abs(z) > CR+.1) continue;
     const key = ((ix(x*1.0001)+8)*96+ix(y)+8)*96+ix(z)+8 + ((Math.round(nx*2)+2)*25+(Math.round(ny*2)+2)*5+Math.round(nz*2)+2)*1048576; let k = seen.get(key);      // neighbours that look the same way share the answer
     if (k === undefined){
@@ -82,8 +83,8 @@ function ambientShadow(P, N, C, F, strength){
     C[i*3] *= k; C[i*3+1] *= Math.pow(k, 1.04); C[i*3+2] *= Math.pow(k, .97);
   }
 }
-export function cutMesh(P, N, C, F, TG, shadow = .62){
-  if (TG) ambientShadow(P, N, C, F, shadow);
+export function cutMesh(P, N, C, F, TG, shadow = .62, lit = []){
+  if (TG) ambientShadow(P, N, C, F, shadow, lit);
   const nf = F.length/3, h = CP/2, out = Array.from({length:27}, () => new Cell());
   const caps = TG ? new Map() : null;
   const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
@@ -220,10 +221,12 @@ export const cylTpl  = (seg, open) => cached('c'+seg+open, () => new THREE.Cylin
 // Collects transformed template shapes into one mesh, then cuts it into the 27 cells.
 // taper [r0,r1] narrows a cylinder from bottom (r0) to top (r1).
 export function meshBuilder(){
-  const P = [], N = [], C = [], F = [], G = [], v = new THREE.Vector3(), n = new THREE.Vector3();
+  const P = [], N = [], C = [], F = [], G = [], lit = [], v = new THREE.Vector3(), n = new THREE.Vector3();
   let gid = 0;
   return {
+    raw:false,                                                     // true: the points added now stay without ambient shadow (lamps, the inside of fruit)
     add(T, pos, q, s, col, taper){
+      if (this.raw) for (let i=0;i<T.n;i++) lit[P.length/3 + i] = 1;
       const base = P.length/3;
       for (let i=0;i<T.n;i++){
         const ux = T.pos[i*3], uy = T.pos[i*3+1], uz = T.pos[i*3+2];
@@ -237,12 +240,12 @@ export function meshBuilder(){
       gid++; for (let t=0;t<T.idx.length/3;t++) G.push(gid);
     },
     // centres of the cells that hold (almost) nothing, so a generator can put something there: an empty cube cannot be placed by looking at it
-    empty(min = 24){
-      const cnt = new Array(27).fill(0), ix = v => Math.min(2, Math.floor((v+CR)/CP));
-      for (let i=0;i<P.length;i+=3) if (Math.max(Math.abs(P[i]), Math.abs(P[i+1]), Math.abs(P[i+2])) < CR) cnt[ix(P[i])*9 + ix(P[i+1])*3 + ix(P[i+2])]++;
+    empty(min = 40){
+      const cnt = new Array(27).fill(0), ix = v => Math.min(2, Math.floor((v+CR)/CP)), wall = v => Math.abs((v+CR)/CP - Math.round((v+CR)/CP)) < .035;      // what only touches a wall belongs to the neighbour
+      for (let i=0;i<P.length;i+=3) if (Math.max(Math.abs(P[i]), Math.abs(P[i+1]), Math.abs(P[i+2])) < CR && !wall(P[i]) && !wall(P[i+1]) && !wall(P[i+2])) cnt[ix(P[i])*9 + ix(P[i+1])*3 + ix(P[i+2])]++;
       return cnt.flatMap((n, c) => n < min ? [new THREE.Vector3((Math.floor(c/9)-1)*CP, (Math.floor(c/3)%3-1)*CP, (c%3-1)*CP)] : []);
     },
-    cut(shadow){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), Uint32Array.from(G), shadow); }
+    cut(shadow){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), Uint32Array.from(G), shadow, lit); }
   };
 }
 export const rnd = (a,b) => a + Math.random()*(b-a);
@@ -273,66 +276,6 @@ export function makeRoot(B, side){
   };
 }
 export const ROOT_BAND = 0.07;      // free strip under the soil plate where the underside roots hang
-
-// Plants: a bed of soil with branching plants, leaves and flowers growing up to the top
-export function generatePlants(){
-  const colorAt = makePattern(), B = meshBuilder();
-  const cyl = cylTpl(7, true), joint = sphereTpl(8, 6), small = sphereTpl(6, 4), box = boxTpl();
-  const UP = new THREE.Vector3(0,1,0), X = new THREE.Vector3(1,0,0), q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
-  const soilH = 0.24, floor = -CR + ROOT_BAND + soilH, top = CR - 0.07, side = CR - 0.05;
-  // soil: tiles, slightly tinted by the pattern so every bottom piece looks a bit different
-  const ST = 6, st = 2*CR/ST;
-  for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){
-    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+ROOT_BAND+soilH/2, -CR+(j+.5)*st);
-    B.add(box, c, QI, [st, soilH, st], new THREE.Color(.24,.16,.10).lerp(colorAt(c), .12).multiplyScalar(rnd(.9,1.05)));
-  }
-  const perp = d => { const v = new THREE.Vector3(rnd(-1,1), rnd(-1,1), rnd(-1,1)); return v.sub(d.clone().multiplyScalar(v.dot(d))).normalize(); };
-  const clampP = p => { p.x = Math.max(-side, Math.min(side, p.x)); p.z = Math.max(-side, Math.min(side, p.z)); p.y = Math.max(floor, Math.min(top, p.y)); return p; };
-  function grow(p, dir, len, r, depth, stemCol, leafCol){
-    const end = clampP(p.clone().addScaledVector(dir, len));
-    const d = end.clone().sub(p), l = d.length();
-    if (l > 0.01){
-      q.setFromUnitVectors(UP, d.clone().normalize());
-      B.add(cyl, p.clone().add(end).multiplyScalar(.5), q, [1, l, 1], stemCol, [r, r*0.75]);
-      B.add(joint, end, QI, [r*.75, r*.75, r*.75], stemCol);
-    }
-    const dirN = l > 0.01 ? d.normalize() : dir;
-    if (depth < 4) for (let k=0;k<2;k++){                                   // leaves
-      const at = p.clone().lerp(end, rnd(.35,.9)), out = perp(dirN);
-      q.setFromUnitVectors(X, out); q2.setFromAxisAngle(out, rnd(0, Math.PI)); q.premultiply(q2);
-      B.add(small, at.addScaledVector(out, 0.09), q, [0.11, 0.018, 0.05], leafCol.clone().multiplyScalar(rnd(.8,1.15)));
-    }
-    if (depth === 0){                                                        // flower
-      const fc = vivid(colorAt(end)), e1 = perp(dirN), e2 = new THREE.Vector3().crossVectors(dirN, e1);
-      B.add(small, end, QI, [0.04, 0.04, 0.04], new THREE.Color(1, .85, .2));
-      for (let k=0;k<5;k++){
-        const a = k/5*Math.PI*2, rad = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
-        q.setFromUnitVectors(X, rad);
-        B.add(small, end.clone().addScaledVector(rad, 0.055), q, [0.05, 0.012, 0.03], fc);
-      }
-      return;
-    }
-    const kids = Math.random() < .35 ? 3 : 2;
-    for (let k=0;k<kids;k++){
-      const nd = dirN.clone().applyAxisAngle(perp(dirN), rnd(.3,.75)); nd.y += 0.55; nd.normalize();
-      grow(end, nd, len*rnd(.74,.86), r*0.72, depth-1, stemCol, leafCol);
-    }
-  }
-  const root = makeRoot(B, side);
-  const NP = 3, sp = 2*(CR-0.3)/(NP-1);
-  for (let i=0;i<NP;i++) for (let j=0;j<NP;j++){
-    const base = new THREE.Vector3(-(CR-0.3) + i*sp + rnd(-.15,.15), floor, -(CR-0.3) + j*sp + rnd(-.15,.15));
-    const tint = colorAt(base.clone().setY(0));
-    const stemCol = new THREE.Color(.35,.45,.18).lerp(tint, .15), leafCol = new THREE.Color(.2,.55,.18).lerp(tint, .3);
-    grow(base, new THREE.Vector3(rnd(-.15,.15), 1, rnd(-.15,.15)).normalize(), rnd(.8,.95), 0.055, 4, stemCol, leafCol);
-    const rootCol = new THREE.Color(.92,.82,.62).lerp(tint, .25);
-    const nRoots = 5 + (Math.random()*3|0), a0 = Math.random()*6.28;
-    for (let k=0;k<nRoots;k++) root(base.clone().setY(floor), a0 + k/nRoots*6.28 + rnd(-.3,.3), rnd(.7,1.15), rnd(.03,.04), 2, rootCol, floor, 1);
-    const a1 = Math.random()*6.28;                                                    // and on the underside of the plate
-    for (let k=0;k<nRoots;k++) root(base.clone().setY(-CR + ROOT_BAND), a1 + k/nRoots*6.28 + rnd(-.3,.3), rnd(.7,1.15), rnd(.03,.04), 2, rootCol, -CR + ROOT_BAND, -1);
-  }
-  return [B.cut(), plantMat];
-}
 
 // Fill the cube with a grid of jittered, randomly rotated blobs (pebbles, beads, crystals)
 export const BLOB_CFG = {

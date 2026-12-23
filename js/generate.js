@@ -1,9 +1,10 @@
 // One entry for all generated motifs, used by the background thread (genworker.js) and, where that is not available, by the page itself.
 import * as M from './motifs.js';
 import * as S from './scenes.js';
+import * as S2 from './scenes2.js';
 import * as T from './mathmotifs.js';
 
-export const GENERATORS = {planet:M.generatePlanet, lego:S.generateLegoScene, plants:M.generatePlants, rubik:T.generateRubik, lattice:S.generateMolecules, knot:T.generateKnot, hilbert:T.generateHilbert,
+export const GENERATORS = {planet:M.generatePlanet, lego:S.generateLegoScene, plants:S2.generateGarden, christmas:S2.generateChristmas, fair:S2.generateFair, fruit:S2.generateFruit, music:S2.generateMusic, rubik:T.generateRubik, lattice:S.generateMolecules, knot:T.generateKnot, hilbert:T.generateHilbert,
   forest:S.generateForest, fish:S.generateFish, town:S.generateTown, coral:S.generateReef, pipes:S.generatePipeworks, castle:S.generateCastle, voxel:S.generateBlocks, bigcrystals:S.generateDruse, space:S.generateSpace,
   octopus:S.generateOctopus, ship:S.generateShip, train:S.generateTrain, clockwork:S.generateClockwork, volcano:S.generateVolcano};
 export const MATERIALS = {brainMat:M.brainMat, pebbleMat:M.pebbleMat, beadMat:M.beadMat, gemMat:M.gemMat, planetMat:M.planetMat, legoMat:M.legoMat, plantMat:M.plantMat};
