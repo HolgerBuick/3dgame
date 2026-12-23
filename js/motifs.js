@@ -166,11 +166,14 @@ export function tplFrom(g){
   const idx = g.index ? g.index.array : Uint32Array.from({length:n}, (_,i)=>i);
   return {pos:g.attributes.position.array, nor:g.attributes.normal.array, idx, n};
 }
-export const sphereTpl = (w,h) => tplCache['s'+w+'x'+h] ||= tplFrom(new THREE.SphereGeometry(1,w,h));
-export const octaTpl = () => tplCache.octa ||= tplFrom(new THREE.OctahedronGeometry(1,0));
-export const icoTpl  = () => tplCache.ico  ||= tplFrom(new THREE.IcosahedronGeometry(1,0));
-export const boxTpl  = () => tplCache.box  ||= tplFrom(new THREE.BoxGeometry(1,1,1));
-export const cylTpl  = (seg, open) => tplCache['c'+seg+open] ||= tplFrom(new THREE.CylinderGeometry(1,1,1,seg,1,open));
+// Template shapes are made once and kept. three.js draws random numbers for the ids of new geometries; without this guard the first picture
+// after a start would use up a different part of the seeded random sequence, and a saved puzzle would come back as another picture.
+const cached = (key, make) => { if (!tplCache[key]){ const r = Math.random; Math.random = () => .5; try { tplCache[key] = tplFrom(make()); } finally { Math.random = r; } } return tplCache[key]; };
+export const sphereTpl = (w,h) => cached('s'+w+'x'+h, () => new THREE.SphereGeometry(1,w,h));
+export const octaTpl = () => cached('octa', () => new THREE.OctahedronGeometry(1,0));
+export const icoTpl  = () => cached('ico', () => new THREE.IcosahedronGeometry(1,0));
+export const boxTpl  = () => cached('box', () => new THREE.BoxGeometry(1,1,1));
+export const cylTpl  = (seg, open) => cached('c'+seg+open, () => new THREE.CylinderGeometry(1,1,1,seg,1,open));
 
 // Collects transformed template shapes into one mesh, then cuts it into the 27 cells.
 // taper [r0,r1] narrows a cylinder from bottom (r0) to top (r1).
@@ -185,10 +188,17 @@ export function meshBuilder(){
         const f = taper ? taper[0] + (taper[1]-taper[0])*(uy+0.5) : 1;
         v.set(ux*s[0]*f, uy*s[1], uz*s[2]*f).applyQuaternion(q).add(pos);
         n.set(T.nor[i*3]/s[0], T.nor[i*3+1]/s[1], T.nor[i*3+2]/s[2]).applyQuaternion(q).normalize();
-        P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(col.r, col.g, col.b);
+        const cc = typeof col === 'function' ? col(ux, uy, uz) : col;
+        P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(cc.r, cc.g, cc.b);
       }
       for (let t=0;t<T.idx.length;t++) F.push(T.idx[t] + base);
       gid++; for (let t=0;t<T.idx.length/3;t++) G.push(gid);
+    },
+    // centres of the cells that hold (almost) nothing, so a generator can put something there: an empty cube cannot be placed by looking at it
+    empty(min = 24){
+      const cnt = new Array(27).fill(0), ix = v => Math.min(2, Math.floor((v+CR)/CP));
+      for (let i=0;i<P.length;i+=3) if (Math.max(Math.abs(P[i]), Math.abs(P[i+1]), Math.abs(P[i+2])) < CR) cnt[ix(P[i])*9 + ix(P[i+1])*3 + ix(P[i+2])]++;
+      return cnt.flatMap((n, c) => n < min ? [new THREE.Vector3((Math.floor(c/9)-1)*CP, (Math.floor(c/3)%3-1)*CP, (c%3-1)*CP)] : []);
     },
     cut(){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), Uint32Array.from(G)); }
   };
@@ -239,7 +249,7 @@ export function generateLego(){
 // Roots: light, winding, branching roots lying half sunk in a surface. They run across the soil tiles (and, with sgn = -1,
 // along the underside of the plate) so the bottom pieces can be matched by following the roots.
 // y = height of the surface, sgn = +1 roots on top of it, -1 hanging below it.
-function makeRoot(B, side){
+export function makeRoot(B, side){
   const rootCyl = cylTpl(6, true), rootJoint = sphereTpl(6, 4), UP = new THREE.Vector3(0,1,0), q = new THREE.Quaternion();
   return function root(p, ang, len, r, depth, col, y, sgn){
     let pos = p.clone(), a = ang, left = len;
@@ -259,7 +269,7 @@ function makeRoot(B, side){
     }
   };
 }
-const ROOT_BAND = 0.07;      // free strip under the soil plate where the underside roots hang
+export const ROOT_BAND = 0.07;      // free strip under the soil plate where the underside roots hang
 
 // Plants: a bed of soil with branching plants, leaves and flowers growing up to the top
 export function generatePlants(){
@@ -325,8 +335,7 @@ export function generatePlants(){
 export const BLOB_CFG = {
   pebbles:  {NG:8, mix:true, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
   beads:    {NG:8, mix:true, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
-  crystals: {NG:10, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
-  bigcrystals: {NG:5, jit:.5, r:[1.0,1.5], axv:.15,bump:0, rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},   // twice as big
+  crystals: {NG:10, mix:true, big:[.3,.46], small:[.05,.075], gap:.72, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
 };
 export function generateBlobs(kind){
   const MAXB = 1100, cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = CR, sp = 2*LIM/NG, total = cfg.mix ? MAXB : NG*NG*NG;
@@ -341,7 +350,7 @@ export function generateBlobs(kind){
   if (!cfg.mix){ for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++){ const J = () => (Math.random()-.5)*sp*cfg.jit;
     blobs.push({x:-LIM+(i+.5)*sp+J(), y:-LIM+(j+.5)*sp+J(), z:-LIM+(k+.5)*sp+J(), r:sp*0.5*rnd(cfg.r[0], cfg.r[1])}); } }
   else {
-    let r = LIM*rnd(.42,.62); const rmin = LIM*rnd(.055,.085), gap = kind==='beads' ? 1.0 : 0.93, cap = MAXB;
+    let r = LIM*rnd(...(cfg.big || [.42,.62])); const rmin = LIM*rnd(...(cfg.small || [.055,.085])), gap = cfg.gap || (kind==='beads' ? 1.0 : 0.93), cap = MAXB;
     const fall = () => rnd(.88, .96);
     while (r > rmin && blobs.length < cap){
       let fails = 0;
@@ -357,7 +366,7 @@ export function generateBlobs(kind){
   }
   let gid = 0;
   for (const bl of blobs){
-    const T = cfg.mix ? sphereTpl(bl.r > LIM*.3 ? 20 : bl.r > LIM*.14 ? 14 : 9, bl.r > LIM*.3 ? 14 : bl.r > LIM*.14 ? 10 : 6) : cfg.tpl(), r = bl.r;
+    const T = cfg.mix && !cfg.elong ? sphereTpl(bl.r > LIM*.3 ? 20 : bl.r > LIM*.14 ? 14 : 9, bl.r > LIM*.3 ? 14 : bl.r > LIM*.14 ? 10 : 6) : cfg.tpl(), r = bl.r;
     cen.set(bl.x, bl.y, bl.z);
     const S = [r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv), r*rnd(1-cfg.axv,1+cfg.axv)];
     if (cfg.elong){ const e = Math.random()*3|0; for (let a=0;a<3;a++) S[a] *= a===e ? rnd(1.6,2.3) : 0.72; }
@@ -423,143 +432,4 @@ export function generatePlanet(){
   }
   for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
   return [cutMesh(P, N, C, F, TG), planetMat];
-}
-
-
-
-// ---------- Forest: pines and broad-leaved trees on a meadow, with mushrooms and flowers ----------
-export function generateForest(){
-  const colorAt = makePattern(), B = meshBuilder();
-  const cyl = cylTpl(8, false), cone = cylTpl(9, false), ball = sphereTpl(8, 6), box = boxTpl();
-  const soilH = 0.2, floor = -CR + ROOT_BAND + soilH, side = CR - 0.1, root = makeRoot(B, side);
-  const ST = 6, st = 2*CR/ST;
-  for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){
-    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+ROOT_BAND+soilH/2, -CR+(j+.5)*st);
-    B.add(box, c, QI, [st, soilH, st], new THREE.Color(.2,.45,.12).lerp(colorAt(c), .15).multiplyScalar(rnd(.85,1.05)));
-  }
-  const green = pos => new THREE.Color().setHSL(rnd(.24,.37), rnd(.5,.72), rnd(.27,.4)).lerp(colorAt(pos), .16);
-  const NT = 3, sp = 2*CR/NT;
-  for (let i=0;i<NT;i++) for (let j=0;j<NT;j++){
-    const x = Math.max(-side+.3, Math.min(side-.3, -CR+(i+.5)*sp + rnd(-.22,.22))), z = Math.max(-side+.3, Math.min(side-.3, -CR+(j+.5)*sp + rnd(-.22,.22)));
-    const H = rnd(2.4, 2.85), pine = Math.random() < .5, trunkH = H*(pine ? .3 : .42), r = rnd(.07,.1);
-    const bark = new THREE.Color(.35,.22,.12).lerp(colorAt(new THREE.Vector3(x,0,z)), .12).multiplyScalar(rnd(.85,1.1));
-    B.add(cyl, new THREE.Vector3(x, floor+trunkH/2, z), QI, [r, trunkH, r], bark, [1.3, .8]);
-    const rootCol = new THREE.Color(.8,.64,.42).lerp(colorAt(new THREE.Vector3(x,0,z)), .2), nR = 5 + (Math.random()*3|0), a0 = Math.random()*6.28, a1 = Math.random()*6.28;
-    for (let k=0;k<nR;k++) root(new THREE.Vector3(x, floor, z), a0 + k/nR*6.28 + rnd(-.3,.3), rnd(.7,1.1), rnd(.035,.05), 2, rootCol, floor, 1);                 // on the meadow
-    for (let k=0;k<nR;k++) root(new THREE.Vector3(x, -CR+ROOT_BAND, z), a1 + k/nR*6.28 + rnd(-.3,.3), rnd(.7,1.1), rnd(.035,.05), 2, rootCol, -CR+ROOT_BAND, -1);   // under the plate
-    if (pine){
-      const L = 4 + (Math.random()*2|0), base = floor + trunkH*.55, span = H - trunkH*.55, R0 = rnd(.5,.66);
-      for (let l=0;l<L;l++){
-        const t = l/L, h = span/L*1.8, y = base + t*span*.8 + h/2, Rl = R0*(1 - t*.72);
-        B.add(cone, new THREE.Vector3(x, Math.min(CR-.02-h/2, y), z), QI, [Rl, h, Rl], green(new THREE.Vector3(x,y,z)).multiplyScalar(.85), [1, 0]);
-      }
-    } else {
-      const cy = floor + trunkH + (H-trunkH)*.45, rc = (H-trunkH)*.5, nb = 5 + (Math.random()*3|0);
-      for (let k=0;k<nb;k++){
-        const rb = rc*rnd(.5,.8), o = new THREE.Vector3(rnd(-1,1), rnd(-.5,.8), rnd(-1,1)).multiplyScalar(rc*.55);
-        const p = new THREE.Vector3(x+o.x, Math.min(CR-.03-rb, cy+o.y), z+o.z);
-        p.x = Math.max(-side+rb*.3, Math.min(side-rb*.3, p.x)); p.z = Math.max(-side+rb*.3, Math.min(side-rb*.3, p.z));
-        B.add(ball, p, QI, [rb, rb*.9, rb], green(p));
-      }
-    }
-  }
-  // mushrooms and flowers between the trees
-  for (let k=0;k<16;k++){
-    const x = rnd(-side, side), z = rnd(-side, side), p = new THREE.Vector3(x, floor, z);
-    if (Math.random() < .5){
-      const hh = rnd(.1,.17), rr = rnd(.07,.1);
-      B.add(cyl, new THREE.Vector3(x, floor+hh/2, z), QI, [rr*.5, hh, rr*.5], new THREE.Color(.95,.92,.82));
-      B.add(ball, new THREE.Vector3(x, floor+hh, z), QI, [rr*1.5, rr*.9, rr*1.5], new THREE.Color().setHSL(Math.random()<.5 ? .0 : .08, .8, .45));
-    } else {
-      B.add(cyl, new THREE.Vector3(x, floor+.07, z), QI, [.012, .14, .012], new THREE.Color(.2,.5,.15));
-      B.add(ball, new THREE.Vector3(x, floor+.15, z), QI, [.055, .055, .055], new THREE.Color().setHSL(Math.random(), .85, .6));
-    }
-  }
-  return [B.cut(), plantMat];
-}
-
-// ---------- Fish: a swirling school of little fish ----------
-export function generateFish(){
-  const colorAt = makePattern(), B = meshBuilder();
-  const body = sphereTpl(12, 8), fin = octaTpl(), eye = sphereTpl(6, 4);
-  const NG = 5, sp = 2*CR/NG, Y = new THREE.Vector3(0,1,0), Z = new THREE.Vector3(0,0,1);
-  const q = new THREE.Quaternion(), qp = new THREE.Quaternion(), off = new THREE.Vector3(), p = new THREE.Vector3();
-  const WHITE = new THREE.Color(1,1,1), BLACK = new THREE.Color(.04,.04,.06);
-  const at = (c, o) => off.set(o[0], o[1], o[2]).applyQuaternion(q).add(c).clone();
-  for (let i=0;i<NG;i++) for (let j=0;j<NG;j++) for (let k=0;k<NG;k++){
-    const c = new THREE.Vector3(-CR+(i+.5)*sp, -CR+(j+.5)*sp, -CR+(k+.5)*sp).add(new THREE.Vector3(rnd(-.3,.3), rnd(-.3,.3), rnd(-.3,.3)).multiplyScalar(sp));
-    c.x = Math.max(-CR+.3, Math.min(CR-.3, c.x)); c.y = Math.max(-CR+.2, Math.min(CR-.2, c.y)); c.z = Math.max(-CR+.3, Math.min(CR-.3, c.z));
-    // swim around the vertical axis (a slow whirl), a little pitch and noise
-    const phi = Math.atan2(c.x, c.z) - Math.PI/2 + rnd(-.45,.45);
-    q.setFromAxisAngle(Y, phi); qp.setFromAxisAngle(Z, rnd(-.3,.3)); q.multiply(qp);
-    const L = sp*rnd(.4,.5), main = vivid(colorAt(c)), belly = main.clone().lerp(WHITE, .5);
-    const fc = main.clone().offsetHSL(rnd(-.08,.08), 0, -.1);
-    B.add(body, c, q, [L, L*.42, L*.24], main);
-    B.add(body, at(c, [L*.05, -L*.13, 0]), q, [L*.85, L*.26, L*.2], belly);
-    B.add(fin, at(c, [-L*1.05, 0, 0]), q, [L*.4, L*.46, L*.03], fc);
-    B.add(fin, at(c, [L*.05, L*.42, 0]), q, [L*.42, L*.3, L*.03], fc);
-    for (const s of [1,-1]){
-      B.add(eye, at(c, [L*.62, L*.12, s*L*.17]), q, [L*.1, L*.1, L*.1], WHITE);
-      B.add(eye, at(c, [L*.69, L*.12, s*L*.2]), q, [L*.055, L*.055, L*.055], BLACK);
-    }
-  }
-  return [B.cut(), beadMat];
-}
-
-// ---------- Town: roads, houses with gable roofs, towers with lit windows, cars ----------
-export function generateTown(){
-  const colorAt = makePattern(), B = meshBuilder();
-  const box = boxTpl(), prism = cylTpl(3, false), cone = cylTpl(10, false), cyl = cylTpl(8, false), ball = sphereTpl(8, 6);
-  const baseH = 0.1, floor = -CR + baseH, NL = 3, road = 0.22, lot = (2*CR - road*(NL+1))/NL;
-  const ST = 6, st = 2*CR/ST;
-  for (let i=0;i<ST;i++) for (let j=0;j<ST;j++){                               // asphalt, tinted a little by the pattern
-    const c = new THREE.Vector3(-CR+(i+.5)*st, -CR+baseH/2, -CR+(j+.5)*st);
-    B.add(box, c, QI, [st, baseH, st], new THREE.Color(.2,.21,.24).lerp(colorAt(c), .15));
-  }
-  const qa = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), -Math.PI/2), qb = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), Math.PI/2);
-  const qx = qb.clone().multiply(qa);
-  const grey = new THREE.Color(.74,.74,.78), lit = new THREE.Color(1,.9,.5), dark = new THREE.Color(.2,.27,.38);
-  const types = [2,2,1,1,2,1,0,1,0].sort(() => Math.random()-.5);       // 3 towers, 4 blocks, 2 houses
-  for (let i=0;i<NL;i++) for (let j=0;j<NL;j++){
-    const cx = -CR + road + lot/2 + i*(lot+road), cz = -CR + road + lot/2 + j*(lot+road);
-    const w = lot*rnd(.72,.95), d = lot*rnd(.72,.95), c0 = new THREE.Vector3(cx, 0, cz);
-    B.add(box, new THREE.Vector3(cx, floor+.02, cz), QI, [lot, .04, lot], new THREE.Color(.62,.64,.6).lerp(colorAt(c0), .2));   // pavement
-    const type = types[i*NL+j];                           // 0 house, 1 block, 2 tower
-    const H = type === 0 ? rnd(.6,.95) : type === 1 ? rnd(1.6,2.4) : rnd(2.6,3.05), top = floor + .04 + H;
-    const wall = colorAt(new THREE.Vector3(cx, floor+H/2, cz)).clone().lerp(grey, .4), cy = floor + .04 + H/2;
-    B.add(box, new THREE.Vector3(cx, cy, cz), QI, [w, H, d], wall);
-    if (type > 0){                                        // windows on the four sides
-      const rows = Math.floor(H/.2), colsX = Math.max(1, Math.floor(w/.2)), colsZ = Math.max(1, Math.floor(d/.2));
-      for (let r=0;r<rows;r++){
-        const y = floor + .04 + .14 + r*.2; if (y > top - .1) break;
-        for (let a=0;a<colsX;a++) for (const sd of [1,-1])
-          B.add(box, new THREE.Vector3(cx - w/2 + (a+.5)*w/colsX, y, cz + sd*d/2), QI, [.09, .09, .02], Math.random()<.55 ? lit : dark);
-        for (let a=0;a<colsZ;a++) for (const sd of [1,-1])
-          B.add(box, new THREE.Vector3(cx + sd*w/2, y, cz - d/2 + (a+.5)*d/colsZ), QI, [.02, .09, .09], Math.random()<.55 ? lit : dark);
-      }
-    } else {                                              // house: door, windows, gable roof
-      B.add(box, new THREE.Vector3(cx, floor+.04+.1, cz + d/2), QI, [.1, .2, .02], new THREE.Color(.4,.24,.14));
-      for (const sx of [-1,1]) B.add(box, new THREE.Vector3(cx + sx*w*.28, floor+.04+H*.6, cz + d/2), QI, [.1, .1, .02], lit);
-    }
-    const roofCol = new THREE.Color(.62,.24,.18).lerp(colorAt(c0), .2).multiplyScalar(rnd(.85,1.1));
-    if (type === 0){
-      const Hr = rnd(.28,.4), alongZ = Math.random() < .5;
-      if (alongZ) B.add(prism, new THREE.Vector3(cx, top + Hr/3, cz), qa, [w*1.08/1.732, d+.06, Hr/1.5], roofCol);
-      else        B.add(prism, new THREE.Vector3(cx, top + Hr/3, cz), qx, [d*1.08/1.732, w+.06, Hr/1.5], roofCol);
-    } else if (type === 1){
-      B.add(box, new THREE.Vector3(cx, top+.04, cz), QI, [w+.04, .08, d+.04], new THREE.Color(.35,.35,.4));
-      B.add(box, new THREE.Vector3(cx + w*.15, top+.14, cz - d*.1), QI, [w*.3, .12, d*.3], new THREE.Color(.5,.5,.55));
-    } else {
-      B.add(box, new THREE.Vector3(cx, top+.04, cz), QI, [w+.04, .08, d+.04], new THREE.Color(.3,.3,.36));
-      const sh = Math.min(.4, CR-.02-top-.08);
-      if (sh > .1) B.add(cone, new THREE.Vector3(cx, top+.08+sh/2, cz), QI, [w*.14, sh, w*.14], new THREE.Color(.8,.2,.2), [1, 0]);
-    }
-  }
-  for (let k=0;k<14;k++){                                  // cars on the roads
-    const onX = Math.random() < .5, lane = Math.floor(Math.random()*(NL+1)), t = rnd(-CR+.2, CR-.2);
-    const rc = -CR + road/2 + lane*(lot+road), x = onX ? t : rc + rnd(-.05,.05), z = onX ? rc + rnd(-.05,.05) : t;
-    B.add(box, new THREE.Vector3(x, floor+.05, z), QI, onX ? [.17,.06,.09] : [.09,.06,.17], new THREE.Color().setHSL(Math.random(), .8, .5));
-    B.add(box, new THREE.Vector3(x, floor+.1, z), QI, onX ? [.08,.05,.08] : [.08,.05,.08], new THREE.Color(.7,.85,.95));
-  }
-  return [B.cut(), legoMat];
 }

@@ -54,6 +54,15 @@ export function generateKnot(){
     B.add(ball, c, QI, [r*1.02, r*1.02, r*1.02], col);
     if (i) rod(B, cyl, pts[i-1], c, r, col);
   });
+  // a thin thread winds around the thick one, in the opposite colour, with pearls of very different size
+  const W = 24 + (Math.random()*14|0), M = 620, thin = cylTpl(6, false), th = r*.2, pearl = sphereTpl(10, 7); let last = null;
+  for (let i=0;i<=M;i++){
+    const t = i/M*2*Math.PI, c = pt(t), d = pt(t+.01).sub(c).normalize(), e1 = new THREE.Vector3(0,1,0).cross(d).normalize(), e2 = d.clone().cross(e1), a = t*W;
+    const x = c.addScaledVector(e1, Math.cos(a)*r*1.5).addScaledVector(e2, Math.sin(a)*r*1.5), col = rainbow(h0 + .5 + i/M);
+    if (last) rod(B, thin, last, x, th, col); last = x;
+    if (i % 9 === 0){ const pr = r*(.24+.5*Math.pow(Math.random(),3)); B.add(pearl, x, QI, [pr,pr,pr], i % 27 ? new THREE.Color(.96,.94,.9) : new THREE.Color(.95,.75,.3)); }
+  }
+  for (const c of B.empty()) for (let k=0;k<4;k++){ const pr = r*(.3+.8*Math.random()*Math.random()), o = () => (Math.random()-.5)*.7; B.add(pearl, new THREE.Vector3(c.x+o(), c.y+o(), c.z+o()), QI, [pr,pr,pr], rainbow(Math.random())); }
   return [B.cut(), beadMat];
 }
 

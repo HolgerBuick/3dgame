@@ -1,0 +1,342 @@
+// Scenes: one connected picture that runs through the whole cube (not one object per cell), with big, medium and tiny things.
+// Built for the SOLVED cube (half extent CR); everything that sticks out is cut off flat at the cube face by B.cut().
+import * as THREE from 'three';
+import { CR } from './consts.js';
+import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, octaTpl, icoTpl, rnd, QI, vivid, makeRoot, ROOT_BAND, legoMat, beadMat, gemMat, plantMat, planetMat } from './motifs.js';
+import { rod } from './mathmotifs.js';
+
+const X = new THREE.Vector3(1,0,0), Y = new THREE.Vector3(0,1,0), Z = new THREE.Vector3(0,0,1);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const C = (r, g, b) => new THREE.Color(r, g, b);
+const hsl = (h, s, l) => new THREE.Color().setHSL(((h%1)+1)%1, s, l);
+const WHITE = C(1,1,1), BLACK = C(.05,.05,.07);
+const pick = a => a[Math.random()*a.length|0];
+const rot = (axis, a) => new THREE.Quaternion().setFromAxisAngle(axis, a);
+const to = d => new THREE.Quaternion().setFromUnitVectors(Y, d.clone().normalize());       // turns "up" into direction d
+const TAU = Math.PI*2;
+const box  = (B, x, y, z, w, h, d, col, q) => B.add(boxTpl(), V(x,y,z), q || QI, [w,h,d], col);
+const ball = (B, p, r, col, w = 10, h = 7, q) => B.add(sphereTpl(w,h), p, q || QI, Array.isArray(r) ? r : [r,r,r], col);
+const cone = (B, x, y, z, r, h, col, seg = 10, q) => B.add(cylTpl(seg,false), V(x,y,z), q || QI, [r,h,r], col, [1,0]);   // centre at (x,y,z)
+const cyl  = (B, x, y, z, r, h, col, seg = 10, taper) => B.add(cylTpl(seg,false), V(x,y,z), QI, [r,h,r], col, taper);
+
+// A solid between two outlines (arrays of the same number of points): hulls, sails, wings, sloping ground tiles
+function loft(B, a, b, col){
+  const pos = [], nor = [], idx = [], cen = V(0,0,0), all = [...a, ...b], n = a.length; all.forEach(p => cen.addScaledVector(p, 1/all.length));
+  const e1 = V(0,0,0), e2 = V(0,0,0), m = V(0,0,0);
+  const tri = (p, q, r) => {
+    e1.subVectors(q, p); e2.subVectors(r, p); const nn = V(0,0,0).crossVectors(e1, e2); if (nn.lengthSq() < 1e-14) return; nn.normalize();
+    m.copy(p).add(q).add(r).multiplyScalar(1/3).sub(cen);
+    const L = nn.dot(m) < 0 ? (nn.negate(), [p, r, q]) : [p, q, r];
+    for (const v of L){ idx.push(pos.length/3); pos.push(v.x, v.y, v.z); nor.push(nn.x, nn.y, nn.z); }
+  };
+  for (let i=0;i<n;i++){ const j = (i+1)%n; tri(a[i], a[j], b[j]); tri(a[i], b[j], b[i]); }
+  for (let i=1;i<n-1;i++){ tri(a[0], a[i], a[i+1]); tri(b[0], b[i], b[i+1]); }
+  B.add({n:pos.length/3, pos, nor, idx}, V(0,0,0), QI, [1,1,1], col);
+}
+// Ground or sea with a sloping surface: height h(x,z), colour col(x,z,height), flat underside at y0
+function terrain(B, N, h, col, y0, deep){
+  const s = 2*CR/N, H = []; for (let i=0;i<=N;i++){ H.push([]); for (let k=0;k<=N;k++) H[i].push(h(-CR+i*s, -CR+k*s)); }
+  for (let i=0;i<N;i++) for (let k=0;k<N;k++){
+    const x0 = -CR+i*s, x1 = x0+s, z0 = -CR+k*s, z1 = z0+s, m = (H[i][k]+H[i+1][k]+H[i][k+1]+H[i+1][k+1])/4;
+    loft(B, [V(x0,y0,z0),V(x1,y0,z0),V(x1,y0,z1),V(x0,y0,z1)], [V(x0,H[i][k],z0),V(x1,H[i+1][k],z0),V(x1,H[i+1][k+1],z1),V(x0,H[i][k+1],z1)], (c => { const d = deep || c.clone().multiplyScalar(.6); return (x, y) => y < y0+1e-4 ? d : c; })(col(x0+s/2, z0+s/2, m)));
+  }
+}
+// Smooth tube along points, radius r(t), colour col(t)
+function tube(B, pts, r, col, seg = 8){
+  const n = pts.length-1, c = cylTpl(seg, false);
+  for (let i=0;i<n;i++){
+    const a = pts[i], b = pts[i+1], d = b.clone().sub(a), L = d.length(), ra = r(i/n), rb = r((i+1)/n), m = Math.max(ra, rb); if (L < 1e-5) continue;
+    B.add(c, a.clone().add(b).multiplyScalar(.5), to(d), [m, L, m], col((i+.5)/n), [ra/m, rb/m]);
+    ball(B, b, rb, col((i+1)/n), seg, 5);
+  }
+}
+// Random places for things of very different size: big ones first, the small ones fill the gaps
+function scatter(count, r0, r1, inside, taken = [], tries = 60){
+  const out = [];
+  for (let i=0;i<count;i++){
+    const r = r0*Math.pow(r1/r0, i/Math.max(1,count-1))*rnd(.88,1.12);
+    for (let t=0;t<tries;t++){
+      const p = inside(r); if (!p) continue;
+      if ([...taken, ...out].every(o => o.p.distanceTo(p) > o.r + r)){ out.push({p, r}); break; }
+    }
+  }
+  return out;
+}
+const waves = (n, amp, f0, f1) => { const w = Array.from({length:n}, () => [rnd(f0,f1)*(Math.random()<.5?-1:1), rnd(f0,f1), rnd(0,TAU), amp*rnd(.5,1)]); return (x, z) => w.reduce((s,[a,b,p,k]) => s + k*Math.sin(a*x+b*z+p), 0); };
+function cloud(B, c, r, col = C(.96,.97,1)){ for (let i=0;i<6;i++) ball(B, V(c.x+rnd(-1.2,1.2)*r, c.y+rnd(-.2,.25)*r, c.z+rnd(-.7,.7)*r), [r*rnd(.5,.85), r*rnd(.35,.55), r*rnd(.5,.8)], col, 9, 6); }
+// nothing in a cell yet? a cloud or a few birds go there, always off centre
+function fillSky(B, col){ for (const c of B.empty()){ const p = c.add(V(rnd(-.22,.22),rnd(-.2,.2),rnd(-.22,.22))); if (Math.random() < .55) cloud(B, p, rnd(.12,.24), col); else for (let i=0;i<3;i++) bird(B, p.clone().add(V(rnd(-.25,.25),rnd(-.25,.25),rnd(-.25,.25))), rnd(.1,.22), rnd(0,TAU), pick([WHITE, C(.75,.2,.15), C(.2,.45,.8)])); } }
+function bird(B, c, s, a, col){ const q = rot(Y, a); ball(B, c, [s*.5,s*.13,s*.13], col, 7, 5, q);
+  for (const k of [-1,1]){ const f = (x,y,z) => V(x,y,z).multiplyScalar(s).applyQuaternion(q).add(c); loft(B, [f(-.12,.03,0), f(.16,.03,0), f(.02,.36,k*.45), f(-.1,.36,k*.45)], [f(-.12,0,0), f(.16,0,0), f(.02,.33,k*.45), f(-.1,.33,k*.45)], col);
+    loft(B, [f(.02,.36,k*.45), f(-.1,.36,k*.45), f(-.2,.26,k*.95)], [f(.02,.33,k*.45), f(-.1,.33,k*.45), f(-.2,.24,k*.95)], col); } }
+function pineTree(B, x, y, z, H, col, bark, snow){
+  const n = H > .9 ? 5 : H > .5 ? 4 : 3, R = H*rnd(.2,.27); cyl(B, x, y+H*.12, z, H*.035, H*.24, bark, 7, [1.3,.9]);
+  for (let l=0;l<n;l++){ const t = l/n, h = H*.88/n*1.7, yy = y+H*.14+t*H*.76, r = R*(1-t*.78); cone(B, x, yy+h/2, z, r, h, col.clone().offsetHSL(rnd(-.01,.01), 0, t*.06), 9);
+    if (snow) cone(B, x, yy+h*.72, z, r*.52, h*.62, C(.95,.97,1), 9); }
+}
+function leafTree(B, x, y, z, H, leaf, bark){
+  const th = H*rnd(.38,.5), top = V(x+rnd(-.05,.05)*H, y+th, z+rnd(-.05,.05)*H); tube(B, [V(x,y-.02,z), V(x+rnd(-.02,.02)*H, y+th*.5, z), top], t => H*.05*(1.25-t*.6), () => bark, 7);
+  const R = H*rnd(.24,.3), nb = H > .8 ? 9 : H > .45 ? 6 : 4;
+  for (let i=0;i<nb;i++){ const a = i*2.4+rnd(0,1), e = i/nb, p = V(x+Math.cos(a)*R*.75*(1-e*.5), top.y+R*(.15+e*1.15), z+Math.sin(a)*R*.75*(1-e*.5)); if (i < 4) rod(B, cylTpl(5,false), top, p, H*.018, bark); ball(B, p, R*rnd(.5,.78), leaf().offsetHSL(0,0,e*.06), 9, 6); }
+}
+
+// ---------- Forest: hills, a stream with a pond, trees from seedling to giant, one of four seasons ----------
+export function generateForest(){
+  const B = meshBuilder(), season = pick(['spring','summer','autumn','winter']), y0 = -CR+ROOT_BAND, root = makeRoot(B, CR-.1);
+  const w = waves(3, .13, .8, 2.2), a = rnd(0,TAU), off = rnd(-.5,.5), bend = rnd(1.2,2), ph = rnd(0,TAU);
+  const stream = (x, z) => { const u = x*Math.cos(a)+z*Math.sin(a), v = -x*Math.sin(a)+z*Math.cos(a); return Math.abs(v - off - .3*Math.sin(u*bend+ph)); };
+  const ground = (x, z) => { const s = stream(x, z); return y0 + .42 + w(x, z) - .3*Math.exp(-s*s*22); };
+  const grass = {spring:[.27,.6,.42], summer:[.3,.6,.32], autumn:[.13,.55,.38], winter:[.58,.25,.92]}[season];
+  terrain(B, 18, ground, (x, z) => stream(x,z) < .13 ? (season==='winter' ? hsl(.54,.55,.8) : hsl(.56,.75,rnd(.45,.55))) : stream(x,z) < .22 ? C(.72,.62,.42).multiplyScalar(rnd(.9,1.05)) : hsl(grass[0]+rnd(-.02,.02), grass[1], grass[2]*rnd(.88,1.08)), y0, C(.36,.25,.16));
+  const leafOf = {spring:() => pick([hsl(rnd(.92,.97),.75,rnd(.72,.82)), hsl(.27,.6,.5), hsl(.0,.3,.92)]), summer:() => hsl(rnd(.17,.4),rnd(.45,.75),rnd(.24,.46)), autumn:() => hsl(rnd(.0,.14),rnd(.75,.95),rnd(.42,.55)), winter:() => hsl(rnd(.55,.62),.2,rnd(.86,.95))}[season];
+  const spots = scatter(46, .31, .07, r => { const x = rnd(-CR+.12,CR-.12), z = rnd(-CR+.12,CR-.12); return stream(x,z) < .2+r*.3 ? null : V(x,0,z); });
+  spots.forEach(({p, r}, i) => {
+    const y = ground(p.x,p.z), H = Math.min(CR-.04-y, r*rnd(5.5,8.5)), bark = pick([C(.36,.23,.13), C(.45,.32,.2), C(.85,.84,.8)]);
+    if (Math.random() < (season==='winter' ? .7 : .42)) pineTree(B, p.x, y, p.z, H, hsl(rnd(.36,.45),.5,rnd(.2,.3)), C(.33,.2,.11), season==='winter');
+    else { const hue = leafOf(), one = Math.random() < .7; leafTree(B, p.x, y, p.z, H*.92, one ? () => hue.clone().offsetHSL(rnd(-.015,.015),0,rnd(-.05,.05)) : leafOf, bark); }
+    if (i < 8){ const n = 5, s = rnd(0,TAU); for (let k=0;k<n;k++) root(V(p.x,y0,p.z), s+k/n*TAU+rnd(-.3,.3), rnd(.5,1.1)*(.5+r), .025+r*.06, 2, C(.8,.64,.42), y0, -1); }
+  });
+  for (let i=0;i<70;i++){ const x = rnd(-CR+.05,CR-.05), z = rnd(-CR+.05,CR-.05), y = ground(x,z), u = Math.random(); if (stream(x,z) < .15) continue;          // stones, flowers, toadstools
+    if (u < .3) ball(B, V(x,y,z), [rnd(.03,.1),rnd(.03,.07),rnd(.03,.1)], hsl(.6,.05,rnd(.45,.65)), 7, 5);
+    else if (u < .8){ if (season==='winter') continue; rod(B, cylTpl(4,false), V(x,y,z), V(x,y+.1,z), .008, C(.25,.55,.2)); ball(B, V(x,y+.11,z), .03, hsl(Math.random(),.85,.62), 6, 4); }
+    else { cyl(B, x, y+.04, z, .022, .1, C(.95,.92,.82), 7); ball(B, V(x,y+.09,z), [.06,.04,.06], hsl(.0,.8,.45), 8, 5); } }
+  const sky = season==='winter' ? C(.8,.85,.92) : C(.96,.97,1);
+  for (let i=0;i<3;i++) cloud(B, V(rnd(-1,1)*CR*.8, CR-rnd(.12,.3), rnd(-1,1)*CR*.8), rnd(.14,.3), sky);
+  for (let i=0;i<7;i++) bird(B, V(rnd(-1.4,1.4), rnd(.5,1.4), rnd(-1.4,1.4)), rnd(.09,.2), rnd(0,TAU), pick([BLACK, C(.7,.2,.15), C(.95,.95,.95), C(.2,.45,.8)]));
+  if (season==='winter') for (let i=0;i<140;i++) ball(B, V(rnd(-CR,CR), rnd(-.6,CR), rnd(-CR,CR)), rnd(.01,.024), WHITE, 5, 4);
+  if (season==='autumn') for (let i=0;i<90;i++) B.add(octaTpl(), V(rnd(-CR,CR), rnd(-1,CR-.2), rnd(-CR,CR)), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0,6),rnd(0,6),0)), [.035,.006,.022], leafOf());
+  fillSky(B, sky);
+  return [B.cut(), plantMat];
+}
+
+// ---------- Fish: a current winds through the cube; shoals of small fish, a few big ones, one giant ----------
+export function generateFish(){
+  const B = meshBuilder(), axis = V(rnd(-.5,.5),1,rnd(-.5,.5)).normalize(), cen = V(rnd(-.4,.4),0,rnd(-.4,.4)), w1 = waves(2,.7,.6,1.5), w2 = waves(2,.35,.6,1.5);
+  const flow = p => { const d = axis.clone().cross(p.clone().sub(cen)); if (d.length() < .05) d.set(1,0,0); d.normalize(); d.x += w1(p.y,p.z)*.6; d.y += w2(p.x,p.z)*.7; return d.normalize(); };
+  const kinds = [
+    {h:.36,w:.2,tail:.8,fin:.7},   // slim
+    {h:.62,w:.24,tail:.7,fin:.9},  // round
+    {h:.95,w:.16,tail:.6,fin:1.5}, // angel fish
+  ];
+  const fish = (c, L, k, main, second, style) => {
+    const d = flow(c), up = Y.clone().addScaledVector(d, -d.y).normalize(), side = d.clone().cross(up), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, up, side));
+    const at = (x,y,z) => V(x,y,z).multiplyScalar(L).applyQuaternion(q).add(c), big = L > .3, n = style, belly = main.clone().lerp(WHITE,.55);
+    const col = (x, y) => n===1 && Math.sin(x*11) > .25 ? second : n===2 && y > .15 ? second : n===3 && x > .45 ? second : y < -.35 ? belly : main;
+    ball(B, c, [L, L*k.h, L*k.w], (x,y,z) => col(x,y), big ? 28 : L > .14 ? 16 : 10, big ? 16 : L > .14 ? 9 : 6, q);
+    const fin = (pts, cc) => { const t = .02; loft(B, pts.map(([x,y]) => at(x,y,-t)), pts.map(([x,y]) => at(x,y,t)), cc); };
+    const T = k.tail, f = k.fin, fc = n===0 ? main.clone().offsetHSL(.04,0,-.1) : second;
+    fin([[-.85,0],[-1.45,T*.62],[-1.22,0]], fc); fin([[-.85,0],[-1.45,-T*.62],[-1.22,0]], fc);
+    fin([[.35,k.h*.85],[-.35,k.h*.85+f*.34],[-.55,k.h*.72]], fc); fin([[.05,-k.h*.9],[-.4,-k.h*.8-f*.3],[-.5,-k.h*.7]], fc);
+    for (const s of [1,-1]){
+      loft(B, [at(.2,-.05,s*k.w*.9), at(-.12,-.2,s*(k.w+.24)), at(-.02,.02,s*(k.w+.16))], [at(.2,-.08,s*k.w*.9), at(-.12,-.23,s*(k.w+.24)), at(-.02,-.01,s*(k.w+.16))], fc);
+      const e = at(.66, k.h*.18, s*k.w*.7); ball(B, e, L*.085, WHITE, 8, 6); ball(B, e.clone().addScaledVector(side, s*L*.05).addScaledVector(d, L*.02), L*.052, BLACK, 7, 5);
+    }
+  };
+  const inside = r => V(rnd(-1,1), rnd(-1,1), rnd(-1,1)).multiplyScalar(CR - r*.75), look = () => { const h = Math.random(); return [hsl(h,rnd(.7,.95),rnd(.45,.58)), pick([hsl(h+rnd(.3,.6),.85,.55), hsl(h+.1,.9,.6), WHITE, C(.1,.1,.18)]), Math.random()*4|0, pick(kinds)]; };
+  const giants = scatter(24, .7, .17, inside, [], 220); giants.forEach(({p,r}) => { const [m,s,st,k] = look(); fish(p, r*.82, k, m, s, st); });
+  const taken = giants.map(o => ({p:o.p, r:o.r*.62}));
+  for (let g=0;g<11;g++){                                               // shoals: same species, same size, swimming together
+    const [m,s,st,k] = look(), L = rnd(.06,.13), home = inside(.3), R = rnd(.45,.8), n = 16 + (Math.random()*20|0);
+    const sh = scatter(n, L*1.05, L*.95, () => { const p = home.clone().add(V(rnd(-1,1),rnd(-.6,.6),rnd(-1,1)).multiplyScalar(R)); return Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)) > CR-.06 ? null : p; }, taken, 25);
+    sh.forEach(o => { fish(o.p, L*rnd(.85,1.1), k, m, s, st); taken.push(o); });
+  }
+  for (let i=0;i<90;i++) ball(B, V(rnd(-CR,CR),rnd(-CR,CR),rnd(-CR,CR)), rnd(.012,.045), C(.8,.93,1), 7, 5);     // bubbles
+  return [B.cut(), beadMat];
+}
+
+// ---------- Town: a river with bridges, streets, houses, towers of many shapes, a park, balloons above ----------
+export function generateTown(){
+  const B = meshBuilder(), y0 = -CR, f = -CR+.16, lit = C(1,.88,.45), night = C(.16,.24,.38), roofs = [C(.72,.24,.16), C(.85,.45,.2), C(.3,.35,.5), C(.25,.5,.42)];
+  const walls = () => pick([hsl(.1,.75,.78), hsl(.03,.65,.7), hsl(.55,.45,.7), hsl(.14,.8,.72), hsl(.35,.3,.7), hsl(.95,.45,.76), C(.93,.9,.84), hsl(.02,.5,.48)]);
+  const rx = rnd(-.55,.55), rw = .24, amp = rnd(.1,.22), rp = rnd(0,TAU), river = z => rx + amp*Math.sin(z*1.5+rp);
+  terrain(B, 24, (x, z) => Math.abs(x-river(z)) < rw ? y0+.07 : f, (x, z) => { const d = Math.abs(x-river(z)); return d < rw ? hsl(.56,.7,rnd(.42,.52)) : d < rw+.1 ? C(.78,.74,.66) : C(.33,.34,.38).multiplyScalar(rnd(.95,1.05)); }, y0);
+  for (const z of [rnd(-1.1,-.6), rnd(.5,1.1)]){ const c = river(z), w = rw+.16; for (let i=0;i<9;i++){ const t0 = i/9*2-1, t1 = (i+1)/9*2-1, h = t => f+.02+.17*(1-t*t); loft(B, [V(c+t0*w,h(t0)-.05,z-.1),V(c+t0*w,h(t0)-.05,z+.1),V(c+t0*w,h(t0)+.03,z+.1),V(c+t0*w,h(t0)+.03,z-.1)], [V(c+t1*w,h(t1)-.05,z-.1),V(c+t1*w,h(t1)-.05,z+.1),V(c+t1*w,h(t1)+.03,z+.1),V(c+t1*w,h(t1)+.03,z-.1)], C(.8,.5,.34));
+      for (const s of [-1,1]) box(B, c+(t0+t1)/2*w, h((t0+t1)/2)+.07, z+s*.09, .02, .09, .02, C(.9,.88,.8)); } }
+  for (let i=0;i<3;i++){ const z = rnd(-1.4,1.4), x = river(z); loft(B, [V(x-.05,y0+.08,z-.12),V(x+.05,y0+.08,z-.12),V(x+.04,y0+.08,z+.1),V(x,y0+.08,z+.17),V(x-.04,y0+.08,z+.1)], [V(x-.07,y0+.14,z-.13),V(x+.07,y0+.14,z-.13),V(x+.06,y0+.14,z+.11),V(x,y0+.14,z+.21),V(x-.06,y0+.14,z+.11)], pick([C(.85,.2,.2),C(.95,.95,.95),C(.2,.4,.8)])); box(B, x, y0+.18, z-.04, .07, .08, .1, C(.95,.93,.88)); }
+  // lots: both banks are split at random again and again, so there are wide and narrow plots
+  const lots = [], split = (x0,z0,x1,z1,d) => { const w = x1-x0, l = z1-z0; if (d === 0 || (Math.max(w,l) < .62) || (d < 3 && Math.random() < .16 && Math.max(w,l) < 1)){ lots.push([x0,z0,x1,z1]); return; }
+    const t = rnd(.35,.65), g = d > 2 ? .07 : .035; if (w > l){ const m = x0+w*t; split(x0,z0,m-g,z1,d-1); split(m+g,z0,x1,z1,d-1); } else { const m = z0+l*t; split(x0,z0,x1,m-g,d-1); split(x0,m+g,x1,z1,d-1); } };
+  const bank = rw+amp+.12; if (rx-bank > -CR+.25) split(-CR+.05,-CR+.05,rx-bank,CR-.05,4); if (rx+bank < CR-.25) split(rx+bank,-CR+.05,CR-.05,CR-.05,4);
+  const windows = (x, z, w, d, yb, yt) => { const st = .15; for (let y=yb+.1;y<yt-.06;y+=st) for (const s of [1,-1]){
+      const nx = Math.max(1,Math.floor(w/.13)), nz = Math.max(1,Math.floor(d/.13));
+      for (let a=0;a<nx;a++) box(B, x-w/2+(a+.5)*w/nx, y, z+s*d/2, .06, .08, .012, Math.random()<.5 ? lit : night);
+      for (let a=0;a<nz;a++) box(B, x+s*w/2, y, z-d/2+(a+.5)*d/nz, .012, .08, .06, Math.random()<.5 ? lit : night); } };
+  const order = lots.map((l,i) => i).sort((a,b) => (lots[b][2]-lots[b][0])*(lots[b][3]-lots[b][1]) - (lots[a][2]-lots[a][0])*(lots[a][3]-lots[a][1])), shapes = ['step','round','glass','clock','pyramid'].sort(() => Math.random()-.5);
+  order.forEach((li, n) => { const [x0,z0,x1,z1] = lots[li], x = (x0+x1)/2, z = (z0+z1)/2, w = x1-x0-.05, d = z1-z0-.05, m = Math.min(w,d);
+    if (n === 0 || (n > 6 && Math.random() < .12)){                      // park
+      box(B, x, f+.02, z, w, .05, d, hsl(.29,.55,.4)); for (let i=0;i<Math.ceil(w*d*16);i++) leafTree(B, x+rnd(-.42,.42)*w, f+.04, z+rnd(-.42,.42)*d, rnd(.22,.6), () => hsl(rnd(.22,.36),.6,rnd(.32,.45)), C(.4,.27,.16));
+      ball(B, V(x,f+.05,z), [m*.2,.02,m*.2], hsl(.55,.7,.6)); return; }
+    if (n < 6 && m > .22){ const kind = shapes[n-1], H = rnd(1.5,2.75), s = m*.9; let y = f;                      // the landmarks
+      if (kind === 'step'){ const c = walls(); [1,.76,.54,.3].forEach((k,i) => { const h = H*[.42,.27,.2,.11][i]; box(B, x, y+h/2, z, s*k, h, s*k, c.clone().offsetHSL(0,0,i*.03)); windows(x, z, s*k, s*k, y, y+h); y += h; }); cone(B, x, y+.15, z, .03, .3, C(.85,.2,.2)); }
+      else if (kind === 'round'){ const c = hsl(rnd(.5,.62),.5,.62); for (let i=0;i*.12<H;i++){ cyl(B, x, f+i*.12+.045, z, s/2, .09, c, 18); cyl(B, x, f+i*.12+.105, z, s/2*.93, .03, i%3 ? night : lit, 18); y = f+i*.12+.12; } ball(B, V(x,y,z), [s*.46,s*.3,s*.46], hsl(.12,.8,.6), 16, 10); }
+      else if (kind === 'glass'){ const N = Math.round(H/.1), tw = rnd(.6,1.4)*(Math.random()<.5?-1:1); for (let i=0;i<N;i++) box(B, x, f+(i+.5)*H/N, z, s*.72, H/N*.94, s*.72, hsl(.52+i/N*.16,.6,.5+.12*(i%2)), rot(Y, tw*i/N)); }
+      else if (kind === 'clock'){ const c = hsl(.05,.5,.52); box(B, x, f+H*.4, z, s*.55, H*.8, s*.55, c); box(B, x, f+H*.86, z, s*.68, H*.12, s*.68, C(.93,.88,.76)); B.add(cylTpl(4,false), V(x,f+H*.92+s*.4,z), rot(Y,Math.PI/4), [s*.5,s*.8,s*.5], C(.25,.5,.42), [1,0]);
+        for (const [q,dx,dz] of [[rot(X,Math.PI/2),0,1],[rot(X,Math.PI/2),0,-1],[rot(Z,Math.PI/2),1,0],[rot(Z,Math.PI/2),-1,0]]){ B.add(cylTpl(16,false), V(x+dx*s*.34,f+H*.86,z+dz*s*.34), q, [H*.05,.02,H*.05], WHITE); box(B, x+dx*s*.36, f+H*.875, z+dz*s*.36, .015, H*.04, .015, BLACK); } windows(x, z, s*.55, s*.55, f, f+H*.76); }
+      else { const c = C(.9,.86,.78), h = H*.7; box(B, x, f+h/2, z, s*.8, h, s*.8, c); windows(x, z, s*.8, s*.8, f, f+h); B.add(cylTpl(4,false), V(x,f+h+H*.17,z), rot(Y,Math.PI/4), [s*.56,H*.34,s*.56], hsl(.13,.85,.55), [1,0]); }
+      return; }
+    const H = m > .45 && Math.random() < .4 ? rnd(.7,1.25) : rnd(.24,.7), c = walls(); box(B, x, f+H/2, z, w, H, d, c); windows(x, z, w, d, f, f+H);     // houses
+    if (Math.random() < .75){ const rh = m*rnd(.4,.75), o = .02, rc = pick(roofs).clone().multiplyScalar(rnd(.85,1.1)), t = f+H, tri = w > d
+        ? e => [V(e,t,z-d/2-o),V(e,t,z+d/2+o),V(e,t+rh,z)] : e => [V(x-w/2-o,t,e),V(x+w/2+o,t,e),V(x,t+rh,e)];
+      w > d ? loft(B, tri(x-w/2-o), tri(x+w/2+o), rc) : loft(B, tri(z-d/2-o), tri(z+d/2+o), rc); box(B, x+w*.22, t+rh*.6, z+d*.2, .05, rh*.8, .05, C(.6,.3,.22)); }
+    else { box(B, x, f+H+.02, z, w+.03, .04, d+.03, C(.5,.5,.55)); box(B, x+w*.15, f+H+.08, z, w*.3, .1, d*.3, C(.6,.6,.64)); if (Math.random() < .5) box(B, x-w*.2, f+H+.05, z, w*.3, .05, d*.7, hsl(.3,.55,.4)); }
+  });
+  for (let i=0;i<22;i++){ const l = pick(lots), v = Math.random()<.5, x = v ? pick([l[0]-.05,l[2]+.05]) : rnd(l[0],l[2]), z = v ? rnd(l[1],l[3]) : pick([l[1]-.05,l[3]+.05]); if (Math.abs(x-river(z)) < rw+.06) continue; box(B, x, f+.035, z, v?.05:.11, .04, v?.11:.05, hsl(Math.random(),.85,.5)); box(B, x, f+.065, z, v?.042:.055, .03, v?.055:.042, C(.7,.85,.95)); }
+  const hot = scatter(5, .33, .13, r => V(rnd(-1,1)*(CR-r), rnd(.15,CR-r*1.2), rnd(-1,1)*(CR-r)));                 // hot-air balloons
+  hot.forEach(({p,r}) => { const h = Math.random(), a = hsl(h,.85,.55), b = pick([WHITE, hsl(h+.15,.9,.6), hsl(h+.5,.8,.55)]); ball(B, p, [r*.8,r*.92,r*.8], (x,y,z) => Math.floor((Math.atan2(z,x)/TAU+.5)*12-.01)%2 ? a : b, 24, 12); cone(B, p.x, p.y-r*.82, p.z, r*.52, r*.5, b, 12, rot(X,Math.PI)); box(B, p.x, p.y-r*1.25, p.z, r*.24, r*.18, r*.24, C(.55,.36,.18)); for (const [i,k] of [[1,1],[1,-1],[-1,1],[-1,-1]]) rod(B, cylTpl(4,false), V(p.x+i*r*.1,p.y-r*1.18,p.z+k*r*.1), V(p.x+i*r*.2,p.y-r*.75,p.z+k*r*.2), .006, BLACK); });
+  for (let i=0;i<6;i++) cloud(B, V(rnd(-1.4,1.4), rnd(.75,CR-.1), rnd(-1.4,1.4)), rnd(.1,.26));
+  for (let i=0;i<9;i++) bird(B, V(rnd(-1.4,1.4), rnd(-.3,1.4), rnd(-1.4,1.4)), rnd(.07,.13), rnd(0,TAU), WHITE);
+  fillSky(B);
+  return [B.cut(), legoMat];
+}
+
+// ---------- Castle: on a rock above a moat, towers of all sizes, a village at its foot and a dragon circling the keep ----------
+export function generateCastle(){
+  const B = meshBuilder(), y0 = -CR, w = waves(3,.05,1,3), hx = rnd(-.25,.25), hz = rnd(-.3,.1), top = y0+rnd(.75,1), RH = .82;
+  const ground = (x, z) => { const d = Math.hypot(x-hx, z-hz), t = Math.min(1, Math.max(0, (1.28-d)/(1.28-RH))); const s = t*t*(3-2*t); return y0+.24+w(x,z)*(1-s) + (top-y0-.24)*s - .2*Math.exp(-Math.pow((d-1.36)*7,2)); };
+  const dist = (x, z) => Math.hypot(x-hx, z-hz);
+  terrain(B, 24, ground, (x, z, h) => { const d = dist(x,z); return Math.abs(d-1.36) < .1 ? hsl(.56,.7,rnd(.42,.52)) : d < RH-.02 ? C(.66,.6,.46).multiplyScalar(rnd(.93,1.05)) : d < 1.2 ? (Math.random() < .3 ? hsl(.28,.45,.33) : hsl(.08,.12,rnd(.4,.56))) : hsl(.28+rnd(-.02,.02),.55,rnd(.32,.42)); }, y0, C(.4,.33,.27));
+  const st = hsl(rnd(.07,.12),rnd(.12,.3),.7), rc = pick([hsl(.0,.65,.42), hsl(.6,.55,.42), hsl(.45,.45,.35), hsl(.78,.4,.42)]), flag = hsl(Math.random(),.9,.55), stone = () => st.clone().offsetHSL(0,0,rnd(-.04,.04)), win = C(1,.82,.4);
+  const tower = (x, z, r, h, y = top-.1) => { const seg = r > .16 ? 16 : 12, n = Math.max(2,Math.round(h/.22)); for (let i=0;i<n;i++) cyl(B, x, y+(i+.5)*h/n, z, r*(1-.012*i), h/n, stone(), seg); const t = y+h; cyl(B, x, t+.035, z, r*1.2, .07, stone(), seg); const m = Math.max(6,Math.round(r*46)); for (let i=0;i<m;i++){ const a = i/m*TAU; box(B, x+Math.cos(a)*r*1.1, t+.1, z+Math.sin(a)*r*1.1, .04, .07, .04, stone(), rot(Y,-a)); }
+    const rh = Math.min(CR-.12-t, r*rnd(2.4,3.4)); if (rh > .1){ cone(B, x, t+.07+rh/2, z, r*1.05, rh, rc.clone().offsetHSL(0,0,rnd(-.03,.05)), seg); const p = t+.07+rh; rod(B, cylTpl(5,false), V(x,p-.05,z), V(x,p+.14,z), .008, BLACK); loft(B, [V(x,p+.14,z),V(x,p+.06,z),V(x+.15,p+.1,z+.02)], [V(x,p+.14,z+.006),V(x,p+.06,z+.006),V(x+.15,p+.1,z+.026)], flag); }
+    for (let i=0;i<Math.round(h/.3);i++){ const a = rnd(0,TAU); box(B, x+Math.cos(a)*r, y+.2+i*.3, z+Math.sin(a)*r, .03, .1, .045, win, rot(Y,-a)); } };
+  const NW = 6 + (Math.random()*3|0), a0 = Math.PI/2 - Math.PI/NW, R = RH*.82, corner = Array.from({length:NW}, (_, i) => { const a = a0+i/NW*TAU; return [hx+Math.cos(a)*R, hz+Math.sin(a)*R]; });       // ring wall, the gate looks to the front
+  corner.forEach(([x,z], i) => { const [x2,z2] = corner[(i+1)%NW], L = Math.hypot(x2-x,z2-z), a = Math.atan2(z2-z,x2-x), wh = .42, q = rot(Y,-a); tower(x, z, rnd(.085,.15), rnd(.55,1.05));
+    box(B, (x+x2)/2, top-.1+wh/2, (z+z2)/2, L, wh, .09, stone(), q); const n = Math.floor(L/.09); for (let k=0;k<n;k+=2){ const t = (k+.5)/n; box(B, x+(x2-x)*t, top-.1+wh+.03, z+(z2-z)*t, .055, .07, .1, stone(), q); }
+    if (i === 0){ const gx = (x+x2)/2, gz = (z+z2)/2; box(B, gx, top+.16, gz, .34, .62, .2, stone()); box(B, gx, top+.05, gz+.1, .18, .3, .03, C(.35,.22,.12)); B.add(cylTpl(14,false), V(gx,top+.2,gz+.1), rot(X,Math.PI/2), [.09,.03,.09], C(.35,.22,.12)); const g2 = hz+1.42; for (let k=0;k<8;k++){ const f = t => V(gx, top-.09+(y0+.3-top)*t, gz+.1+(g2-gz)*t), p = f(k/8), n = f((k+1)/8); loft(B, [V(p.x-.09,p.y-.03,p.z),V(p.x+.09,p.y-.03,p.z),V(p.x+.09,p.y+.02,p.z),V(p.x-.09,p.y+.02,p.z)], [V(n.x-.09,n.y-.03,n.z),V(n.x+.09,n.y-.03,n.z),V(n.x+.09,n.y+.02,n.z),V(n.x-.09,n.y+.02,n.z)], C(.5,.34,.2).multiplyScalar(k%2?1:.85)); } } });
+  const KH = rnd(1.25,1.5), kx = hx+rnd(-.08,.08), kz = hz-.12; box(B, kx, top+.4, kz, .56, 1, .46, stone()); for (const s of [-1,1]) for (let i=0;i<3;i++) for (let j=0;j<3;j++) box(B, kx-.18+i*.18, top+.2+j*.24, kz+s*.23, .06, .11, .02, win);
+  { const t = top+.9, rh = .3, tri = e => [V(e,t,kz-.26),V(e,t,kz+.26),V(e,t+rh,kz)]; loft(B, tri(kx-.31), tri(kx+.31), rc); }
+  tower(kx, kz, .17, KH); for (const [i,k,r,h] of [[-1,1,.1,rnd(.95,1.3)],[1,1,.08,rnd(.8,1.2)],[1,-1,.12,rnd(1,1.4)],[-1,-1,.07,rnd(1,1.45)]]) tower(kx+i*.29, kz+k*.24, r, h);
+  scatter(26, .16, .07, r => { const x = rnd(-CR+.1,CR-.1), z = rnd(-CR+.1,CR-.1), d = dist(x,z); return d < 1.5 || (Math.abs(x-hx) < .2 && z > hz) ? null : V(x,0,z); }).forEach(({p,r}, i) => { const y = ground(p.x,p.z)-.02;      // village and wood
+    if (i%2 || r < .09) return Math.random() < .5 ? pineTree(B, p.x, y, p.z, rnd(.3,.85), hsl(rnd(.33,.42),.5,.27), C(.35,.22,.12)) : leafTree(B, p.x, y, p.z, rnd(.3,.7), () => hsl(rnd(.2,.34),.55,rnd(.32,.45)), C(.4,.27,.16));
+    const s = r*1.1, h = s*rnd(.7,1.1); box(B, p.x, y+h/2, p.z, s*1.3, h, s, C(.93,.87,.74)); const tri = e => [V(e,y+h,p.z-s*.6),V(e,y+h,p.z+s*.6),V(e,y+h+s*.75,p.z)]; loft(B, tri(p.x-s*.75), tri(p.x+s*.75), pick([C(.62,.3,.18),C(.75,.6,.3)])); box(B, p.x, y+h*.35, p.z+s*.5, s*.25, h*.6, .015, C(.4,.25,.14)); });
+  // the dragon: winds once around the keep
+  const dc = hsl(pick([.33,.0,.75,.5]),.7,.42), da = rnd(0,TAU), dir = pick([1,-1]), path = t => { const a = da+dir*t*TAU*1.15, r = .95+.2*Math.sin(t*9); return V(hx*.4+Math.cos(a)*r*1.12, -.12+t*1.15+.16*Math.sin(t*11), Math.sin(a)*r*1.12); }, pts = Array.from({length:40}, (_, i) => path(i/39)), rad = t => .02+.125*Math.pow(Math.sin(Math.PI*Math.min(1,.06+t*.86)),1.4);
+  tube(B, pts, rad, t => dc.clone().offsetHSL(0,0,.06*Math.sin(t*60)), 10); for (let i=4;i<38;i++){ const d = pts[i+1].clone().sub(pts[i]).normalize(); B.add(cylTpl(4,false), pts[i].clone().add(V(0,rad(i/39)+.025,0)), rot(Y,-Math.atan2(d.z,d.x)), [.028,.07,.01], hsl(.12,.9,.55), [1,0]); }
+  { const h = pts[39], d = h.clone().sub(pts[37]).normalize(), s = d.clone().cross(Y).normalize(), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, s.clone().cross(d), s)); ball(B, h, [.12,.075,.08], dc, 12, 8, q); ball(B, h.clone().addScaledVector(d,.12), [.09,.045,.05], dc, 10, 7, q);
+    for (const k of [-1,1]){ ball(B, h.clone().addScaledVector(s,k*.055).add(V(0,.05,0)), .022, hsl(.14,1,.55), 7, 5); rod(B, cylTpl(6,false), h.clone().addScaledVector(s,k*.04).add(V(0,.05,0)), h.clone().addScaledVector(d,-.14).addScaledVector(s,k*.08).add(V(0,.13,0)), .012, C(.95,.9,.75)); }
+    for (let i=0;i<9;i++){ const t = i/8; ball(B, h.clone().addScaledVector(d,.2+t*.4).add(V(rnd(-.05,.05)*t,-t*.08,rnd(-.05,.05)*t)), .025+t*.07, hsl(.13-t*.12,1,.55), 7, 5); }                  // fire
+    const m = pts[24], md = pts[25].clone().sub(pts[23]).normalize(), ms = md.clone().cross(Y).normalize(), wc = dc.clone().offsetHSL(.05,0,.14); for (const k of [-1,1]){ const f = (a,b,c) => m.clone().addScaledVector(md,a).addScaledVector(ms,k*b).add(V(0,c,0)), tips = [f(.36,.72,.55), f(.02,.84,.38), f(-.32,.68,.22), f(-.46,.26,.04)], r0 = f(.1,.05,.05); for (let i=0;i<3;i++) loft(B, [r0, tips[i], tips[i+1]], [r0, tips[i], tips[i+1]].map(p => p.clone().add(V(0,-.012,0))), wc); for (const t of tips) rod(B, cylTpl(5,false), r0, t, .012, dc); } }
+  for (let i=0;i<8;i++) cloud(B, V(rnd(-1.5,1.5), rnd(.1,CR-.1), pick([-1,1])*rnd(.9,1.5)), rnd(.08,.2));
+  for (let i=0;i<10;i++) bird(B, V(rnd(-1.5,1.5), rnd(-.7,1.5), rnd(-1.5,1.5)), rnd(.06,.12), rnd(0,TAU), pick([BLACK, WHITE]));
+  fillSky(B);
+  return [B.cut(), legoMat];
+}
+
+// ---------- Large crystals: quartz druses, hexagonal prisms with pointed tips growing out of a few rocks ----------
+export function generateDruse(){
+  const B = meshBuilder(), colorAt = makePattern(), n = 9 + (Math.random()*4|0), seeds = scatter(n, .62, .34, r => V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(CR*.86), [], 200).map(o => o.p);
+  const crystal = (p, d, r, L, c) => { const q = to(d).multiply(rot(Y,rnd(0,TAU))), tip = r*rnd(1.3,2.2), k = rnd(.8,1); B.add(cylTpl(6,false), p.clone().addScaledVector(d, L/2), q, [r,L,r], (x,y) => c.clone().multiplyScalar(.7+.35*(y+.5)), [1,k]); B.add(cylTpl(6,false), p.clone().addScaledVector(d, L+tip/2), q, [r*k,tip,r*k], c.clone().lerp(WHITE,.25), [1,0]); };
+  for (const s of seeds){
+    const base = vivid(colorAt(s)), m = 26 + (Math.random()*16|0), inward = s.clone().multiplyScalar(-.45/CR), rock = hsl(.7,.08,.32);
+    for (let i=0;i<5;i++) B.add(icoTpl(), s.clone().add(V(rnd(-.12,.12),rnd(-.12,.12),rnd(-.12,.12))), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0,6),rnd(0,6),0)), [rnd(.12,.24),rnd(.12,.24),rnd(.12,.24)], rock);
+    for (let i=0;i<m;i++){ const t = i/m, d = V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize().add(inward).normalize(), L = 1.25*Math.pow(1-t,1.2)*rnd(.7,1.15)+.12, r = .03+.16*Math.pow(1-t,1.5)*rnd(.6,1.2);
+      crystal(s, d, r, L, base.clone().offsetHSL(rnd(-.035,.035), 0, rnd(-.08,.1))); }
+  }
+  for (let i=0;i<150;i++) crystal(V(rnd(-CR,CR),rnd(-CR,CR),rnd(-CR,CR)), V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(), rnd(.012,.035), rnd(.03,.1), vivid(colorAt(V(rnd(-1,1),rnd(-1,1),rnd(-1,1)))));     // splinters
+  return [B.cut(), gemMat];
+}
+
+// ---------- Space: a sun, planets from moon to gas giant, rings, an asteroid belt, comet, rocket and stars ----------
+export function generateSpace(){
+  const B = meshBuilder(), sunR = rnd(.45,.6), sun = V(rnd(-1,1),rnd(-.6,.6),rnd(-1,1)).multiplyScalar(.45), tilt = to(V(rnd(-.5,.5),1,rnd(-.5,.5)));
+  const noise = () => { const w = Array.from({length:7}, () => [V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(rnd(2,7)), rnd(0,TAU)]); return (x,y,z) => w.reduce((s,[d,p]) => s+Math.sin(d.x*x+d.y*y+d.z*z+p), 0)/3; };
+  { const n = noise(); ball(B, sun, sunR, (x,y,z) => hsl(.085+.045*n(x,y,z), 1, .55+.07*n(z,x,y)), 40, 26); for (let i=0;i<26;i++){ const d = V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize(), h = rnd(.05,.28); B.add(cylTpl(7,false), sun.clone().addScaledVector(d, sunR+h/2-.03), to(d), [rnd(.03,.08),h,rnd(.03,.08)], hsl(rnd(.03,.12),1,.56), [1,0]); } }
+  const planet = (p, r) => { const n = noise(), h = Math.random(), a = hsl(h,rnd(.5,.85),.5), b = hsl(h+rnd(.06,.16),rnd(.5,.9),.68), c = hsl(h-.08,.6,.3), kind = r > .26 ? pick(['gas','gas','earth']) : pick(['rock','earth','ice','lava']), q = to(V(rnd(-.5,.5),1,rnd(-.5,.5))), f = {
+      gas:(x,y,z) => { const s = Math.sin(y*rnd(12,12.6)+n(x,y,z)*.8); return Math.hypot(x-.7,(y+.3)*1.8,z-.55) < .42 ? hsl(.02,.8,.5) : s > .35 ? b : s < -.45 ? c : a; },
+      earth:(x,y,z) => Math.abs(y) > .86 ? WHITE : n(x,y,z) > .12 ? hsl(.28,.5,.38) : hsl(.58,.75,.45), rock:(x,y,z) => a.clone().lerp(C(.55,.5,.46),.6).multiplyScalar(1+.3*n(x*2,y*2,z*2)),
+      ice:(x,y,z) => C(.75,.9,1).lerp(hsl(.55,.7,.55), Math.max(0,Math.min(1,.5+n(x,y,z)*.6))), lava:(x,y,z) => Math.abs(n(x,y,z)) < .13 ? hsl(.08,1,.55) : C(.24,.16,.15) }[kind];
+    ball(B, p, r, f, r > .2 ? 32 : 18, r > .2 ? 22 : 12, q);
+    if (kind === 'gas' && Math.random() < .75) for (const [i,k] of [[1.4,1.62],[1.67,1.95]]){ const cc = pick([b, a.clone().lerp(WHITE,.5)]), N = 40, P = (t, rr, y) => V(Math.cos(t)*rr*r, y, Math.sin(t)*rr*r).applyQuaternion(q).add(p); for (let s=0;s<N;s++){ const t0 = s/N*TAU, t1 = (s+1)/N*TAU; loft(B, [P(t0,i,-.008),P(t0,k,-.008),P(t0,k,.008),P(t0,i,.008)], [P(t1,i,-.008),P(t1,k,-.008),P(t1,k,.008),P(t1,i,.008)], cc); } }
+    if (r > .16) for (let m=0;m<(r > .3 ? 3 : 1);m++){ const d = V(rnd(-1,1),rnd(-.6,.6),rnd(-1,1)).normalize().multiplyScalar(r*rnd(2.05,2.4)); ball(B, p.clone().add(d), r*rnd(.08,.2), C(.75,.73,.7), 10, 7); } };
+  const taken = [{p:sun, r:sunR*1.15}], ps = scatter(30, .5, .06, r => V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(CR-r*.8), taken, 200); ps.forEach(o => planet(o.p, o.r*.86));
+  const all = [...taken, ...ps], free = (p, r) => all.every(o => o.p.distanceTo(p) > o.r+r);
+  for (let i=0;i<230;i++){ const a = rnd(0,TAU), R = rnd(1.18,1.5), p = V(Math.cos(a)*R, rnd(-.07,.07), Math.sin(a)*R).applyQuaternion(tilt).add(sun), r = .016+.07*Math.pow(Math.random(),4); if (free(p, r)) B.add(icoTpl(), p, new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0,6),rnd(0,6),rnd(0,6))), [r*rnd(.7,1.3),r*rnd(.7,1.3),r], hsl(rnd(.05,.1),.2,rnd(.4,.65))); }
+  for (let t=0;t<200;t++){ const p = V(rnd(-1.1,1.1),rnd(-1.1,1.1),rnd(-1.1,1.1)), d = V(rnd(-1,1),rnd(.1,1),rnd(-1,1)).normalize(); if (!free(p,.3)) continue;                                            // rocket
+    const q = to(d), at = (x,y,z) => V(x,y,z).applyQuaternion(q).add(p), c = cylTpl(14,false), red = C(.88,.2,.18), W = C(.94,.94,.96); B.add(c, at(0,0,0), q, [.085,.34,.085], (x,y) => y > .1 && y < .6 ? W : W, [.9,1]); B.add(c, at(0,.25,0), q, [.085,.16,.085], red, [1,0]); B.add(c, at(0,-.2,0), q, [.06,.06,.06], C(.3,.3,.34), [1.2,.8]);
+    for (let k=0;k<3;k++){ const a = k/3*TAU, f = (r,y,s) => at(Math.cos(a)*r-Math.sin(a)*s, y, Math.sin(a)*r+Math.cos(a)*s); loft(B, [f(.07,.0,-.012),f(.17,-.22,-.012),f(.07,-.17,-.012)], [f(.07,.0,.012),f(.17,-.22,.012),f(.07,-.17,.012)], red); }
+    B.add(sphereTpl(12,8), at(0,.08,.08), q, [.035,.035,.02], hsl(.55,.8,.6)); [[.06,.22,.12],[.04,.14,.05]].forEach(([r,h,u]) => B.add(c, at(0,-.23-h/2,0), q, [r,h,r], hsl(u,1,.55), [0,1])); for (let k=0;k<7;k++) ball(B, at(rnd(-.03,.03)*k,-.48-k*.07,rnd(-.03,.03)*k), .03+k*.008, C(.85,.85,.88), 8, 6); break; }
+  { const p = V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize().multiplyScalar(1.35), d = p.clone().sub(sun).normalize().cross(V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).normalize()).normalize(); if (d.dot(p) > 0) d.negate(); ball(B, p, .07, C(.85,.95,1), 12, 8); for (let i=1;i<46;i++){ const t = i/45, s = p.clone().addScaledVector(d, t*1.3).add(V(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(.09*t)); if (free(s, .01)) ball(B, s, .05*(1-t)+.008, hsl(.53+t*.1,.9,.75-.2*t), 7, 5); } }       // comet
+  for (let i=0;i<420;i++){ const p = V(rnd(-CR,CR),rnd(-CR,CR),rnd(-CR,CR)), r = .01+.035*Math.pow(Math.random(),3); if (free(p,.02)) B.add(octaTpl(), p, QI, [r,r,r], pick([WHITE, hsl(.14,.9,.8), hsl(.58,.9,.82), hsl(.02,.9,.78)])); }
+  return [B.cut(), planetMat];
+}
+
+// ---------- Octopus: one big animal whose eight arms curl through the whole cube, with fish, bubbles and a reef below ----------
+export function generateOctopus(){
+  const B = meshBuilder(), h = pick([.02,.06,.55,.78,.9,.45]), main = hsl(h,.75,.5), spot = hsl(h+.06,.85,.66), pale = hsl(h+.03,.6,.8), c = V(rnd(-.15,.15),.35,rnd(-.15,.15)), lean = rnd(-.25,.25), w = waves(3,.06,1,3);
+  const skin = (x,y,z) => Math.sin(x*9+Math.sin(z*7)*1.4)*Math.sin(y*8+x*3)*Math.sin(z*9+1) > .3 ? spot : y < -.6 ? pale : main;
+  ball(B, c.clone().add(V(lean*.8,.55,-.18)), [.5,.64,.5], skin, 40, 26, rot(X,-.3)); ball(B, c, [.4,.36,.4], main, 24, 16);
+  const front = Math.PI/4;                                                 // looks towards the viewer
+  for (const s of [-1,1]){ const a = front+s*.55, d = V(Math.cos(a),0,Math.sin(a)), e = c.clone().addScaledVector(d,.34).add(V(0,.16,0)); ball(B, e, .135, main, 16, 11); ball(B, e.clone().addScaledVector(d,.045).add(V(0,.02,0)), .11, hsl(.13,.95,.62), 16, 11); B.add(sphereTpl(12,8), e.clone().addScaledVector(d,.135).add(V(0,.02,0)), rot(Y,-a), [.025,.026,.065], BLACK); ball(B, e.clone().addScaledVector(d,.15).add(V(.01,.045,0)), .014, WHITE, 6, 4); }
+  for (let i=0;i<8;i++){
+    const a = (i+.5)/8*TAU+rnd(-.12,.12), reach = rnd(1.05,1.45), ph = rnd(0,TAU), yEnd = i%2 ? rnd(.1,1.2) : rnd(-1.15,-.5), turns = rnd(1,1.7)*(Math.random()<.5?-1:1), N = 46, pts = [], cr = rnd(.2,.32);
+    const hub = V(c.x+Math.cos(a)*reach, yEnd, c.z+Math.sin(a)*reach), lim = v => Math.max(-CR+.08, Math.min(CR-.08, v)); hub.x = Math.max(-CR+cr+.08, Math.min(CR-cr-.08, hub.x)); hub.z = Math.max(-CR+cr+.08, Math.min(CR-cr-.08, hub.z));
+    const start = c.clone().add(V(Math.cos(a)*.24,-.16,Math.sin(a)*.24)), ent = V(-Math.cos(a)*cr, 0, -Math.sin(a)*cr), p1 = start.clone().add(V(Math.cos(a)*.4,-.75,Math.sin(a)*.4)), p2 = hub.clone().add(ent).add(V(0,(turns>0?-1:1)*.42,0));
+    const cv = new THREE.CubicBezierCurve3(start, p1, p2, hub.clone().add(ent));
+    for (let k=0;k<=N;k++){ const t = k/N; let p; if (t < .6) p = cv.getPoint(t/.6); else { const u = (t-.6)/.4, r = cr*(1-u*.8), g = Math.PI + (-1)*turns*u*TAU; p = hub.clone().add(V(Math.cos(a)*Math.cos(g)*r, Math.sin(g)*r, Math.sin(a)*Math.cos(g)*r)); p.x += -Math.sin(a)*u*.1; p.z += Math.cos(a)*u*.1; } p.x = lim(p.x+.03*Math.sin(t*9+ph)*(t<.6?1:0)); p.y = lim(p.y); p.z = lim(p.z); pts.push(p); }
+    const rad = t => .135*Math.pow(1-t,.85)+.016; tube(B, pts, rad, t => Math.sin(t*46+ph) > .55 ? spot : main, 10);
+    for (let k=3;k<N-3;k++){ const d = pts[k+1].clone().sub(pts[k]).normalize(), side = V(-Math.sin(a),0,Math.cos(a)), under = d.clone().cross(side).normalize(); if (k < N*.6 ? under.y > 0 : under.dot(hub.clone().sub(pts[k])) < 0) under.negate(); const r = rad(k/N); for (const s of [-1,1]) ball(B, pts[k].clone().addScaledVector(under, r*.86).addScaledVector(side, s*r*.42), r*.3, pale, 7, 5); }
+  }
+  terrain(B, 16, (x,z) => -CR+.2+w(x,z), () => hsl(.11,.5,rnd(.6,.7)), -CR);
+  for (let i=0;i<22;i++){ const x = rnd(-CR+.1,CR-.1), z = rnd(-CR+.1,CR-.1), y = -CR+.18+w(x,z), u = Math.random(), hh = Math.random(); if (u < .4) for (let k=0;k<5;k++){ const H = rnd(.15,.6), a = rnd(0,TAU); tube(B, [0,1,2,3,4].map(t => V(x+Math.sin(t*1.4+a)*.04+k*.03-.06, y+H*t/4, z+Math.cos(t*1.2+a)*.04)), t => .018*(1.1-t), () => hsl(.33+hh*.1,.6,.36), 5); } else if (u < .7) ball(B, V(x,y,z), [rnd(.06,.2),rnd(.05,.14),rnd(.06,.2)], hsl(.6,.1,rnd(.4,.55)), 9, 6); else for (let k=0;k<7;k++){ const d = V(rnd(-1,1),rnd(.6,1.6),rnd(-1,1)).normalize(), L = rnd(.1,.3); rod(B, cylTpl(6,false), V(x,y,z), V(x,y,z).addScaledVector(d,L), .022, hsl(hh,.8,.6)); ball(B, V(x,y,z).addScaledVector(d,L), .034, hsl(hh,.8,.72), 7, 5); } }
+  for (let g=0;g<4;g++){ const o = V(rnd(-1.2,1.2),rnd(-.6,1.3),rnd(-1.2,1.2)), a = rnd(0,TAU), col = hsl(Math.random(),.9,.58), q = rot(Y,-a); for (let i=0;i<9;i++){ const p = o.clone().add(V(rnd(-.35,.35),rnd(-.25,.25),rnd(-.35,.35))), L = rnd(.05,.085); ball(B, p, [L,L*.5,L*.25], col, 8, 6, q); const f = (x,y,z) => V(x,y,z).multiplyScalar(L).applyQuaternion(q).add(p); loft(B, [f(-.85,0,-.05),f(-1.5,.5,-.05),f(-1.5,-.5,-.05)], [f(-.85,0,.05),f(-1.5,.5,.05),f(-1.5,-.5,.05)], col); } }
+  for (let i=0;i<110;i++) ball(B, V(rnd(-CR,CR),rnd(-1.2,CR),rnd(-CR,CR)), .01+.04*Math.pow(Math.random(),3), C(.82,.94,1), 7, 5);
+  return [B.cut(), beadMat];
+}
+
+// ---------- Sailing ship on rough sea, dolphins, gulls and clouds ----------
+export function generateShip(){
+  const B = meshBuilder(), w = waves(4,.075,1.4,3.6), sea = -CR+.78, storm = Math.random() < .35, ang = pick([.15,1.1,2.4,3.6])+rnd(-.2,.2), roll = rnd(-.1,.1), q = rot(Y,-ang+Math.PI/2).multiply(rot(X,roll)), o = V(0,sea-.06,0), at = (x,y,z) => V(x,y,z).applyQuaternion(q).add(o);
+  terrain(B, 26, (x,z) => sea+w(x,z), (x,z,h) => { const t = (h-sea)/.2; return t > .85 ? C(.88,.95,.98) : hsl(.54+rnd(-.01,.02), .75, .4+.13*t+rnd(-.03,.03)); }, -CR, hsl(.6,.85,.2));
+  const wood = pick([C(.48,.28,.14),C(.4,.22,.12),C(.3,.2,.16)]), stripe = pick([C(.85,.68,.25),C(.75,.2,.16),C(.92,.9,.82)]), sailC = storm ? C(.8,.76,.68) : pick([C(.97,.94,.85),C(.97,.94,.85),C(.86,.26,.2),C(.25,.3,.42)]), S = 15, HL = 1.18;
+  const wid = t => .36*Math.pow(Math.max(0,1-Math.pow(Math.abs(t*1.02+(t>0?0:-.0)), t>0?2.6:5)),.6)+.012, deck = t => .26+.13*t*t+(t<-.55?.14:0)+(t>.7?.06:0), keel = t => -.24+.2*Math.pow(Math.max(0,t),4);
+  const ring = (t, u0, u1) => { const f = u => { const y = keel(t)+(deck(t)-keel(t))*u, b = wid(t)*Math.pow(u,.42); return [y,b]; }, [ya,ba] = f(u0), [yb,bb] = f(u1), x = t*HL; return [at(x,ya,-ba),at(x,ya,ba),at(x,yb,bb),at(x,yb,-bb)]; };
+  for (let i=0;i<S*2;i++){ const t0 = i/S-1, t1 = (i+1)/S-1; [[.02,.3],[.3,.55],[.55,.72],[.72,.8],[.8,1]].forEach(([a,b],k) => loft(B, ring(t0,a,b), ring(t1,a,b), k===3 ? stripe : wood.clone().offsetHSL(0,0,(k%2)*.035+rnd(-.012,.012)))); if (i > 2 && i < S*2-4 && i%3===0) for (const s of [-1,1]){ const t = (t0+t1)/2; box(B, ...at(t*HL,keel(t)+(deck(t)-keel(t))*.63,s*wid(t)*.835).toArray(), .055, .055, .05, BLACK, q); } if (i > 0 && i < S*2-1) for (const s of [-1,1]) box(B, ...at((t0+t1)/2*HL,deck(t0)+.04,s*wid(t0)*.95).toArray(), .02, .08, .02, stripe, q); }
+  box(B, ...at(-.95,.5,0).toArray(), .34, .16, .5, wood.clone().offsetHSL(0,0,.08), q); for (const z of [-.15,0,.15]) box(B, ...at(-1.125,.5,z).toArray(), .02, .08, .08, C(1,.85,.4), q);
+  const spar = C(.55,.36,.19), pole = (a, b, r) => rod(B, cylTpl(7,false), a, b, r, spar); pole(at(HL*.9,.36,0), at(HL*1.42,.68,0), .025);
+  const maxY = CR-.06-o.y, masts = [[.62,.86,.82],[.02,1,1],[-.62,.74,.7]];
+  masts.forEach(([x,hh,ws], mi) => { const H = maxY*hh; pole(at(x,.1,0), at(x,H,0), .028); cyl(B, ...at(x,H*.76,0).toArray(), .07, .06, wood, 10); const n = 3, yb = .56, span = H*.93-yb;
+    for (let s=0;s<n;s++){ const y0 = yb+span*[0,.42,.76][s], y1 = yb+span*[.39,.73,1][s], b0 = .52*ws*[1,.84,.62][s], b1 = .52*ws*[.86,.66,.44][s], K = 6, full = .17*ws; pole(at(x+.03,y1,-b1-.05), at(x+.03,y1,b1+.05), .014);
+      if (storm && s===2) continue;
+      for (let a=0;a<4;a++) for (let k=0;k<K;k++){ const P = (u, v, th) => { const b = b0+(b1-b0)*v, z = (u*2-1)*b; return at(x+.04+full*Math.sin(Math.PI*Math.min(1,.12+v*.88))*(1-Math.pow(u*2-1,2)*.75)+th, y0+(y1-y0)*v+.03*Math.pow(u*2-1,2)*(1-v), z); }, u0 = k/K, u1 = (k+1)/K, v0 = a/4, v1 = (a+1)/4; loft(B, [P(u0,v0,0),P(u1,v0,0),P(u1,v1,0),P(u0,v1,0)], [P(u0,v0,.014),P(u1,v0,.014),P(u1,v1,.014),P(u0,v1,.014)], sailC.clone().multiplyScalar(a%2 ? 1 : .95)); }
+    }
+    const fy = H, fc = hsl(Math.random(),.85,.5); loft(B, [at(x,fy,0),at(x,fy-.11,0),at(x+.26,fy-.07,.03)], [at(x,fy,.01),at(x,fy-.11,.01),at(x+.26,fy-.07,.04)], fc);
+    for (const s of [-1,1]) for (const d of [-.12,0,.12]) rod(B, cylTpl(4,false), at(x+d,.36,s*.33), at(x,H*.74,s*.03), .006, C(.25,.2,.16)); });
+  rod(B, cylTpl(4,false), at(HL*1.4,.67,0), at(.62,maxY*.84,0), .007, C(.25,.2,.16)); for (const k of [0,1]) { const a = at(HL*(1.36-k*.22),.68-k*.09,0), b = at(.72,maxY*(.72-k*.16),0), c = at(.76,.5,.04); loft(B, [a,b,c], [a,b,c].map(p => p.clone().add(at(0,0,.012).sub(o))), sailC); }
+  for (let i=0;i<12;i++){ const p = at(HL*rnd(.85,1.05), 0, rnd(-.25,.25)); ball(B, V(p.x, sea+w(p.x,p.z)+rnd(0,.1), p.z), rnd(.03,.1), WHITE, 7, 5); }               // bow wave
+  for (let i=0;i<4;i++){ const a = rnd(0,TAU), p = V(Math.cos(a),0,Math.sin(a)).multiplyScalar(rnd(1.15,1.4)), b = rnd(0,TAU), R = rnd(.2,.32), y = sea+w(p.x,p.z)-.06, pts = Array.from({length:13}, (_, k) => { const g = Math.PI*(1-k/12); return V(p.x+Math.cos(g)*R*Math.cos(b), y+Math.sin(g)*R*.95, p.z+Math.cos(g)*R*Math.sin(b)); }), dc = hsl(.58,.25,.45); tube(B, pts, t => R*.27*Math.pow(Math.sin(Math.PI*(.06+t*.86)),.8)+.004, () => dc, 9); const m = pts[6], e = V(Math.cos(b),0,Math.sin(b)), g = (x,yy,z) => m.clone().addScaledVector(e,x*R).add(V(0,yy*R,0)).add(V(-Math.sin(b),0,Math.cos(b)).multiplyScalar(z*R)); loft(B, [g(.12,.2,-.03),g(-.2,.2,-.03),g(-.22,.56,-.01)], [g(.12,.2,.03),g(-.2,.2,.03),g(-.22,.56,.01)], dc); }                // dolphins
+  for (let i=0;i<9;i++){ const p = V(rnd(-1.4,1.4),rnd(-1.5,-1),rnd(-1.4,1.4)); ball(B, p, [rnd(.05,.12),.04,.03], hsl(rnd(.0,.15),.9,.55), 8, 6, rot(Y,rnd(0,TAU))); }
+  for (let i=0;i<13;i++){ const a = rnd(0,TAU), d = rnd(1.15,1.75); cloud(B, V(Math.cos(a)*d, rnd(.35,CR-.08), Math.sin(a)*d), rnd(.09,.3), storm ? hsl(.62,.12,rnd(.4,.62)) : C(.96,.97,1)); }
+  for (let i=0;i<14;i++) bird(B, V(rnd(-1.45,1.45), rnd(-.4,1.45), rnd(-1.45,1.45)), rnd(.08,.18), rnd(0,TAU), C(.95,.95,.97));
+  fillSky(B);
+  return [B.cut(), legoMat];
+}
+
+// ---------- Steam train crossing a landscape, a long plume of smoke above ----------
+export function generateTrain(){
+  const B = meshBuilder(), y0 = -CR, w = waves(3,.09,.9,2.4), tz = .32, bed = y0+.42, body = pick([C(.12,.36,.26),C(.62,.13,.12),C(.13,.25,.5),C(.13,.13,.15)]), red = C(.8,.16,.13), brass = C(.92,.7,.28), dark = C(.13,.13,.15), steel = C(.72,.74,.78), autumn = Math.random() < .4;
+  const ground = (x,z) => { const d = Math.max(0, Math.min(1, (Math.abs(z-tz)-.34)/.35)), hill = z < tz ? .75*Math.pow(Math.max(0,(tz-z-.6)/1.4),1.3) : 0; return bed + d*(w(x,z)+hill); };
+  terrain(B, 22, ground, (x,z) => Math.abs(z-tz) < .36 ? C(.52,.49,.46).multiplyScalar(rnd(.85,1.1)) : autumn ? hsl(rnd(.12,.18),.55,rnd(.36,.45)) : hsl(rnd(.24,.31),.55,rnd(.32,.42)), y0, C(.36,.25,.16));
+  for (let i=0;i<17;i++) box(B, -CR+(i+.5)*2*CR/17, bed+.02, tz, .09, .05, .62, C(.36,.24,.15)); for (const s of [-1,1]){ box(B, 0, bed+.07, tz+s*.21, 2*CR, .05, .035, steel); }
+  const R = bed+.095, cx = (x, y, r, L, col, seg = 20) => B.add(cylTpl(seg,false), V(x,y,tz), rot(Z,-Math.PI/2), [r,L,r], col), wheel = (x, r) => { for (const s of [-1,1]){ const z = tz+s*.21, q = rot(X,Math.PI/2), N = 20; for (let i=0;i<N;i++){ const a = i/N*TAU, b = (i+1)/N*TAU, P = (t,rr,zz) => V(x+Math.cos(t)*rr, R+r+Math.sin(t)*rr, zz); loft(B, [P(a,r*.82,z-.03),P(a,r,z-.03),P(a,r,z+.03),P(a,r*.82,z+.03)], [P(b,r*.82,z-.03),P(b,r,z-.03),P(b,r,z+.03),P(b,r*.82,z+.03)], i%1 ? steel : red); } const n = r > .15 ? 10 : 6; for (let i=0;i<n;i++){ const a = i/n*TAU; rod(B, cylTpl(5,false), V(x,R+r,z), V(x+Math.cos(a)*r*.85,R+r+Math.sin(a)*r*.85,z), .012, red); } B.add(cylTpl(12,false), V(x,R+r,z), q, [r*.22,.08,r*.22], steel); } };
+  // locomotive (front at +x)
+  const wx = [.12,.52,.92], wr = .2; wx.forEach(x => wheel(x, wr)); wheel(1.3,.11); box(B, .55, R+.36, tz, 1.75, .07, .3, dark); box(B, .55, R+.43, tz, 1.75, .03, .56, red);
+  cx(.72, R+.66, .235, 1.12, body, 26); [.2,.48,.76,1.04].forEach(x => cx(x, R+.66, .241, .025, brass, 26)); cx(1.36, R+.66, .245, .2, dark, 26); cx(1.47, R+.66, .19, .03, dark.clone().multiplyScalar(1.6), 22); ball(B, V(1.49,R+.66,tz), .035, brass);
+  cyl(B, 1.36, R+1.02, tz, .07, .3, dark, 14, [.9,1.1]); cyl(B, 1.36, R+1.18, tz, .1, .05, brass, 14); cyl(B, .86, R+.92, tz, .09, .1, brass, 14); ball(B, V(.86,R+.97,tz), [.09,.07,.09], brass, 14, 9); cyl(B, .5, R+.92, tz, .075, .1, body, 14); ball(B, V(.5,R+.97,tz), [.075,.06,.075], body, 14, 9); cyl(B, .22, R+.95, tz, .02, .1, brass, 8);
+  B.add(cylTpl(14,false), V(1.5,R+.98,tz), rot(Z,-Math.PI/2), [.055,.08,.055], brass); ball(B, V(1.54,R+.98,tz), .045, C(1,.95,.6));
+  for (const s of [-1,1]){ B.add(cylTpl(14,false), V(1.28,R+.24,tz+s*.3), rot(Z,-Math.PI/2), [.075,.26,.075], body); box(B, .52, R+wr-.07, tz+s*.265, .86, .035, .02, steel); rod(B, cylTpl(7,false), V(1.16,R+.24,tz+s*.3), V(.52,R+wr-.07,tz+s*.3), .014, steel); box(B, 1.585, R+.38, tz+s*.17, .06, .07, .07, dark); }
+  loft(B, [V(1.46,R+.33,tz-.27),V(1.46,R+.33,tz+.27),V(1.46,R+.03,tz+.27),V(1.46,R+.03,tz-.27)], [V(1.52,R+.33,tz-.2),V(1.52,R+.33,tz+.2),V(1.64,R+.03,tz+.05),V(1.64,R+.03,tz-.05)], red);
+  box(B, -.13, R+.62, tz, .42, .4, .54, body); box(B, -.32, R+.98, tz, .04, .36, .54, body); for (const s of [-1,1]){ box(B, .06, R+.98, tz+s*.25, .04, .36, .04, body); box(B, -.13, R+.62, tz+s*.275, .3, .26, .012, brass.clone().multiplyScalar(.9)); box(B, -.13, R+.62, tz+s*.28, .27, .23, .012, body); } box(B, .06, R+.88, tz, .04, .18, .5, body); for (let i=0;i<5;i++){ const t = i/5*2-1, u = (i+1)/5*2-1, g = t => R+1.2-.07*t*t; loft(B, [V(-.42,g(t),tz+t*.32),V(-.42,g(u),tz+u*.32),V(-.42,g(u)-.03,tz+u*.32),V(-.42,g(t)-.03,tz+t*.32)], [V(.13,g(t),tz+t*.32),V(.13,g(u),tz+u*.32),V(.13,g(u)-.03,tz+u*.32),V(.13,g(t)-.03,tz+t*.32)], dark); }
+  ball(B, V(-.1,R+.98,tz), .075, C(.95,.75,.6)); cyl(B, -.1, R+1.065, tz, .08, .05, C(.2,.25,.45), 10); box(B, -.1, R+.85, tz, .14, .18, .18, C(.25,.35,.6));
+  // tender and first coach
+  box(B, -.43, R+.3, tz, .1, .04, .06, dark); wheel(-.62,.1); wheel(-.9,.1); box(B, -.76, R+.23, tz, .6, .05, .4, dark); box(B, -.76, R+.44, tz, .56, .36, .5, body); for (let i=0;i<46;i++) B.add(icoTpl(), V(-.76+rnd(-.23,.23), R+.63+rnd(0,.08), tz+rnd(-.2,.2)), rot(Y,rnd(0,6)), [rnd(.03,.07),rnd(.03,.06),rnd(.03,.07)], C(.09,.09,.11).multiplyScalar(rnd(.8,1.8)));
+  const coach = pick([C(.72,.2,.16),C(.9,.78,.5),C(.3,.45,.65)]); box(B, -1.09, R+.3, tz, .1, .04, .06, dark); wheel(-1.3,.1); box(B, -1.42, R+.52, tz, .54, .6, .5, coach); box(B, -1.42, R+.84, tz, .56, .06, .56, dark); for (const s of [-1,1]) for (const x of [-1.27,-1.47]) box(B, x, R+.6, tz+s*.252, .13, .2, .012, C(1,.88,.5));
+  // smoke: small and dense at the chimney, then growing into big clouds
+  for (let i=0;i<34;i++){ const t = i/33, r = .055+.3*Math.pow(t,.8); ball(B, V(1.36-t*2.75+rnd(-.5,.5)*r, Math.min(CR-.1, R+1.26+Math.pow(t,.55)*1.02+rnd(-.6,.6)*r), tz-t*.55+rnd(-1,1)*r), r*rnd(.6,1), hsl(.6,.06,.72+.2*t+rnd(-.05,.05)), 12, 8); }
+  const spots = scatter(34, .24, .08, r => { const x = rnd(-CR+.08,CR-.08), z = rnd(-CR+.08,CR-.08); return Math.abs(z-tz) < .44+r*.7 ? null : V(x,0,z); });
+  spots.forEach(({p,r}, i) => { const y = ground(p.x,p.z)-.02; if (i === 3 || i === 7){ const s = r*1.7, h = s*.75; box(B, p.x, y+h/2, p.z, s*1.3, h, s, C(.94,.88,.76)); const tri = e => [V(e,y+h,p.z-s*.6),V(e,y+h,p.z+s*.6),V(e,y+h+s*.6,p.z)]; loft(B, tri(p.x-s*.75), tri(p.x+s*.75), C(.7,.27,.18)); box(B, p.x, y+h*.38, p.z+s*.5, s*.25, h*.7, .015, C(.4,.25,.14)); for (const k of [-.4,.4]) box(B, p.x+k*s, y+h*.55, p.z+s*.5, s*.2, h*.3, .015, C(1,.85,.45)); return; }
+    const H = Math.min(r*rnd(4.5,6.5), 1.5); Math.random() < .45 ? pineTree(B, p.x, y, p.z, H, hsl(rnd(.35,.43),.5,rnd(.22,.3)), C(.35,.22,.12)) : leafTree(B, p.x, y, p.z, H*.9, () => autumn ? hsl(rnd(.0,.13),.85,rnd(.42,.54)) : hsl(rnd(.22,.35),.6,rnd(.3,.44)), C(.4,.27,.16)); });
+  { const x = rnd(-.9,.3), z = tz+.52, y = ground(x,z); cyl(B, x, y+.5, z, .022, 1, C(.9,.9,.9), 8); box(B, x+.14, y+.94, z, .3, .07, .02, red); box(B, x+.25, y+.94, z+.012, .04, .07, .01, WHITE); }                        // signal
+  for (let i=0;i<6;i++) cloud(B, V(rnd(-1.5,1.5), rnd(.7,CR-.1), rnd(-1.5,1.5)), rnd(.08,.2)); for (let i=0;i<10;i++) bird(B, V(rnd(-1.45,1.45), rnd(-.1,1.45), rnd(-1.45,1.45)), rnd(.07,.15), rnd(0,TAU), pick([BLACK,WHITE,C(.7,.2,.15)]));
+  fillSky(B);
+  return [B.cut(), legoMat];
+}

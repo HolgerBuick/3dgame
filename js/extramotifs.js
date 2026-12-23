@@ -1,15 +1,13 @@
-// More motifs: voxel terrain, castle. Built for the SOLVED cube, cut into 27 cells by B.cut().
+// More motifs: voxel terrain. Built for the SOLVED cube, cut into 27 cells by B.cut().
 import * as THREE from 'three';
 import { CR } from './consts.js';
-import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, octaTpl, tplFrom, rnd, QI, vivid, legoMat, beadMat, gemMat, plantMat } from './motifs.js';
+import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, rnd, QI, vivid, legoMat } from './motifs.js';
 import { rod } from './mathmotifs.js';
 
 const Y = new THREE.Vector3(0,1,0), WHITE = new THREE.Color(1,1,1);
 const hsl = (h, s, l) => new THREE.Color().setHSL(((h%1)+1)%1, s, l);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const cell = (n, i, j, k, jit) => { const s = 2*CR/n; return V3(-CR+(i+.5)*s+rnd(-jit,jit)*s, -CR+(j+.5)*s+rnd(-jit,jit)*s, -CR+(k+.5)*s+rnd(-jit,jit)*s); };
-let _hemi; const hemiTpl = () => _hemi ||= tplFrom(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI*2, 0, Math.PI/2));
-let _tor; const torusTpl = () => _tor ||= tplFrom(new THREE.TorusGeometry(1, .42, 10, 22));
 
 // Voxel terrain: hills of grass, earth and stone with a few trees
 export function generateVoxel(){
@@ -38,33 +36,3 @@ export function generateVoxel(){
   }
   return [B.cut(), legoMat];
 }
-
-// Castle: a keep, four round towers with red cone roofs, crenellated walls, a gate and flags
-export function generateCastle(){
-  const colorAt = makePattern(), B = meshBuilder(), box = boxTpl(), cyl = cylTpl(14, false), cone = cylTpl(14, false);
-  const floor = -CR, t = .05, stone = c => new THREE.Color(.72,.7,.66).lerp(colorAt(c), .22), roof = new THREE.Color(.75,.2,.18), flag = hsl(Math.random(), .8, .5);
-  B.add(box, V3(0, floor+t/2, 0), QI, [2*CR, t, 2*CR], new THREE.Color(.28,.55,.25).lerp(colorAt(V3(0,0,0)), .15));
-  const W = CR*.78, wallH = 1.0, th = .22;
-  for (const sg of [-1,1]){
-    for (const [cx, cz, sx, sz] of [[0, sg*W, 2*W, th], [sg*W, 0, th, 2*W]]){
-      const c = V3(cx, floor+t+wallH/2, cz); B.add(box, c, QI, [sx, wallH, sz], stone(c));
-      const n = 9; for (let m=0;m<n;m++){ const f = (m/(n-1)-.5)*(sx > sz ? 2*W*.92 : 2*W*.92); if (m%2) continue;
-        B.add(box, V3(cx + (sx > sz ? f : 0), floor+t+wallH+.08, cz + (sx > sz ? 0 : f)), QI, [sx > sz ? .16 : th*1.05, .16, sx > sz ? th*1.05 : .16], stone(c)); }
-    }
-  }
-  B.add(box, V3(0, floor+t+.35, W), QI, [.5, .7, th*1.1], new THREE.Color(.3,.2,.12));
-  for (const sx of [-1,1]) for (const sz of [-1,1]){
-    const c = V3(sx*W, floor+t+1.1, sz*W), r = .3, h = 2.2;
-    B.add(cyl, c, QI, [r, h, r], stone(c));
-    B.add(cyl, c.clone().add(V3(0, h/2+.06, 0)), QI, [r*1.2, .12, r*1.2], stone(c).multiplyScalar(.85));
-    B.add(cone, c.clone().add(V3(0, h/2+.12+.45, 0)), QI, [r*1.25, .9, r*1.25], roof, [1, 0]);
-    B.add(box, c.clone().add(V3(r*.31, h/2+1.0, 0)), QI, [.2, .1, .01], flag); B.add(cyl, c.clone().add(V3(0, h/2+1.0, 0)), QI, [.012, .5, .012], new THREE.Color(.3,.3,.3));
-  }
-  const kc = V3(0, floor+t+1.2, 0); B.add(box, kc, QI, [1.1, 2.4, 1.1], stone(kc));
-  for (let m=0;m<4;m++){ const a = m*Math.PI/2; for (const o of [-.3,.3]) B.add(box, V3(Math.cos(a)*.5 + Math.sin(a)*o, floor+t+2.48, Math.sin(a)*.5 - Math.cos(a)*o), QI, [.2,.16,.2], stone(kc)); }
-  B.add(cone, V3(0, floor+t+2.4+.7, 0), QI, [.7, 1.4, .7], roof.clone().offsetHSL(.02,0,-.04), [1, 0]);
-  B.add(octaTpl(), V3(0, floor+t+1.2, 0), QI, [.25,.25,.25], new THREE.Color(.95,.3,.9));   // treasure in the keep
-  for (const [x, z] of [[.56,.2],[.56,-.2],[-.56,.2],[-.56,-.2]]) B.add(box, V3(x, floor+t+1.6, z), QI, [.02,.28,.14], new THREE.Color(1,.9,.5));
-  return [B.cut(), legoMat];
-}
-

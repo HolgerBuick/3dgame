@@ -22,7 +22,7 @@
   .ibtn.on{background:#7f9cff38;border-color:#9fb6ffaa;color:#fff}
   #tools{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:clamp(4px,1.6vw,11px);z-index:3}
   #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;pointer-events:none}
-  #motifpanel{position:fixed;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(90vw,340px);max-height:62vh;overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
+  #motifpanel{position:fixed;box-sizing:border-box;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(90vw,340px);max-height:62vh;overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
   #motifpanel.show{display:block}
   #motifpanel .head{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 10px;font-size:15px;font-weight:600;text-align:left;color:#dbe6ff}
   #motifpanel .head:active,#motifpanel .item:active{background:#ffffff22}
@@ -125,9 +125,11 @@
         <option value="bigcrystals">💠 Large crystals</option>
       </optgroup>
       <optgroup label="Nature">
+        <option value="space">🚀 Space</option>
         <option value="planet">🪐 Planet</option>
         <option value="plants">🌿 Plants</option>
         <option value="forest">🌲 Forest</option>
+        <option value="octopus">🐙 Octopus</option>
         <option value="fish">🐟 Fish</option>
         <option value="coral">🪸 Coral reef</option>
       </optgroup>
@@ -135,6 +137,8 @@
         <option value="lego">🧱 Lego</option>
         <option value="town">🏙️ Town</option>
         <option value="rubik">🟧 Rubik's Cube</option>
+        <option value="ship">⛵ Sailing ship</option>
+        <option value="train">🚂 Steam train</option>
         <option value="castle">🏰 Castle</option>
         <option value="voxel">🟩 Voxel terrain</option>
       </optgroup>
@@ -185,8 +189,9 @@
 <script type="module">
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
-import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, generateForest, generateFish, generateTown, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
-import { generateVoxel, generateCastle } from './js/extramotifs.js';
+import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
+import { generateForest, generateFish, generateTown, generateCastle, generateDruse, generateSpace, generateOctopus, generateShip, generateTrain } from './js/scenes.js';
+import { generateVoxel } from './js/extramotifs.js';
 import { generateRubik, generateCoral, generateLattice, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
@@ -624,9 +629,9 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain'};
-const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes, castle:generateCastle, voxel:generateVoxel};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train'};
+const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes, castle:generateCastle, voxel:generateVoxel, bigcrystals:generateDruse, space:generateSpace, octopus:generateOctopus, ship:generateShip, train:generateTrain};
 let motifPref = 'mix', wantScan = null; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -650,13 +655,13 @@ const SCANS = {
           credit:'CT scan, real slices: "CT_Philips" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   mni: {file:'models/mni.vol', vol:true, mat:() => volMats.mni,
           credit:'MRI brain template, real slices: "mni152" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
-  ctabdomen: {file:'models/ctabdomen.vol', vol:true, mat:() => volMats.ctabdomen,
+  ctabdomen: {file:'models/ctabdomen.vol', vol:true, win:[0.6, 0.95], mat:() => volMats.ctabdomen,
           credit:'CT scan, real slices: "CT_Abdo" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   mrihead: {file:'models/mrihead.vol', vol:true, mat:() => volMats.mrihead,
           credit:'MRI scan, real slices: "chris_t1" demo image of the NiiVue project, <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   visiblehuman: {file:'models/visiblehuman.vol', vol:true, mat:() => volMats.visiblehuman,
           credit:'Real colour photographs of a human body, cut in slices: Visible Human Project (U.S. National Library of Medicine), via the NiiVue demo image "visiblehuman", <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
-  iguana: {file:'models/iguana.vol', vol:true, mat:() => volMats.iguana,
+  iguana: {file:'models/iguana.vol', vol:true, win:[0.62, 1.0], mat:() => volMats.iguana,
           credit:'Micro-CT of a desert iguana: Dr. Jessie Maisano, University of Texas High-Resolution X-ray CT Facility (DigiMorph), CC BY-NC 4.0, via <a href="https://github.com/niivue/niivue-demo-images" target="_blank" rel="noopener">niivue-demo-images</a>'},
   skull: {file:'models/skull.bin', color:[0.93,0.89,0.79], mat:() => brainMat, rot:[-Math.PI/2,0,0],
           credit:'Skull model: DrCoretti, <a href="https://commons.wikimedia.org/wiki/File:High_quality_skull.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY-SA 4.0 (simplified)'},
@@ -709,7 +714,7 @@ function applyMotif(restore){
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -768,9 +773,9 @@ function makeVolume(key, buf){
   tex.format = col ? THREE.RGBAFormat : THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.needsUpdate = true;
   volMats[key] = new THREE.ShaderMaterial({
     transparent:true, depthWrite:false,
-    uniforms:{vol:{value:tex}, uShift:{value:new THREE.Vector3()}, uMode:{value:seeMode % 3}, uRainbow:{value:seeMode >= 3 ? 1 : 0}, uHalf:{value:SIZE*0.996/2}, uUVWScale:{value:1/(3*SIZE)}},
+    uniforms:{vol:{value:tex}, uShift:{value:new THREE.Vector3()}, uMode:{value:seeMode % 3}, uRainbow:{value:seeMode >= 3 ? 1 : 0}, uHalf:{value:SIZE*0.996/2}, uUVWScale:{value:1/(3*SIZE)}, uWin:{value:new THREE.Vector2(...(SCANS[key].win || [0.1, 0.75]))}},
     vertexShader:'attribute vec3 aUVW; attribute float aAx; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo; void main(){ vUVW = aUVW; vP = position; vRo = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:`precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; uniform int uMode; uniform int uRainbow; uniform float uHalf; uniform float uUVWScale; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo;
+    fragmentShader:`precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; uniform int uMode; uniform int uRainbow; uniform float uHalf; uniform float uUVWScale; uniform vec2 uWin; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo;
       vec3 rainbow(float t){ float h = clamp(t, 0.0, 1.0) * 0.78; vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return k * mix(0.25, 1.0, smoothstep(0.0, 0.2, t)); }   // red, orange, yellow, green, blue, indigo, violet
       vec3 tint(vec3 c){ return uRainbow == 1 ? rainbow(dot(c, vec3(0.3, 0.55, 0.15))) : c; }
       vec3 samp(vec3 u){ vec3 q = clamp(u, 0.002, 0.998) - uShift; ${col ? 'return texture(vol, q).rgb;' : 'return texture(vol, q).rrr;'} }
@@ -781,7 +786,7 @@ function makeVolume(key, buf){
         const int STEPS = 14; float dt = tEx / float(STEPS); vec3 acc = vec3(0.0); float A = 0.0;
         for (int s = 0; s < STEPS; s++){
           float t = (float(s) + 0.5) * dt; vec3 c = samp(vUVW + d * t * uUVWScale); float lum = dot(c, vec3(0.3, 0.55, 0.15));
-          float o = uMode == 1 ? smoothstep(0.1, 0.75, lum) : 1.0 - smoothstep(0.25, 0.9, lum);
+          float o = uMode == 1 ? smoothstep(uWin.x, uWin.y, lum) : 1.0 - smoothstep(0.25, 0.9, lum);
           float a = 1.0 - exp(-o * dt * 5.0); acc += (1.0 - A) * a * tint(c) * 1.25; A += (1.0 - A) * a;
         }
         if (A < 0.004) discard; gl_FragColor = vec4(acc / A, A);
@@ -984,7 +989,7 @@ function endPointer(e){
   }
   if (pointers.size === 0 && performance.now() - lastMoveT > 110) vel.x = vel.y = 0;   // finger rested before lifting: no flick
   if (pointers.size === 0 && downInfo){
-    if (!downInfo.moved && !downInfo.stopOnly && !sliceMode && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
+    if (!downInfo.moved && !downInfo.stopOnly && (!sliceMode || !pickCube(e.clientX, e.clientY)) && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
     downInfo = null;
   }
 }
@@ -1125,7 +1130,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {upd
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/extramotifs.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/extramotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
