@@ -39,3 +39,7 @@ Run locally: `python3 -m http.server` and open http://localhost:8000
 - `js/genworker.js` runs the generators (`js/generate.js`) and the cutting of scanned surfaces (`js/scanmesh.js`) in a background thread. The page keeps the old puzzle until the new one is ready and shows a message with the progress; browsers without module workers do the same work on the page.
 - While you play, the next puzzle is prepared in advance (not on devices with little memory or with data saving switched on).
 - Because of the background thread the files in `js/` import three.js by its path, not through the import map.
+
+## Mouse and keyboard
+
+Right-drag (or Shift + drag) on a cube pulls its layer out along the axis closest to the drag; holding 2 or 1 takes only the row or the cube, a right-click puts the part back. Shift + arrow keys move the layer of the selected cube. Arrow keys turn, Q/E roll, +/- zoom, Page up/down spread, space packs, Z undoes, ? shows the whole list.
