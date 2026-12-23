@@ -130,6 +130,7 @@
         <option value="plants">🌿 Plants</option>
         <option value="forest">🌲 Forest</option>
         <option value="octopus">🐙 Octopus</option>
+        <option value="volcano">🌋 Volcano &amp; dinosaurs</option>
         <option value="fish">🐟 Fish</option>
         <option value="coral">🪸 Coral reef</option>
       </optgroup>
@@ -139,6 +140,7 @@
         <option value="rubik">🟧 Rubik's Cube</option>
         <option value="ship">⛵ Sailing ship</option>
         <option value="train">🚂 Steam train</option>
+        <option value="clockwork">⚙️ Clockwork</option>
         <option value="castle">🏰 Castle</option>
         <option value="voxel">🟩 Voxel terrain</option>
       </optgroup>
@@ -189,15 +191,16 @@
 <script type="module">
 import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
-import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, brainMat, pebbleMat, beadMat, gemMat, planetMat, legoMat, plantMat } from './js/motifs.js';
-import { generateForest, generateFish, generateTown, generateCastle, generateDruse, generateSpace, generateOctopus, generateShip, generateTrain } from './js/scenes.js';
+import { cutMesh, basePattern, makePattern, generateBlobs, BLOB_CFG, generatePlanet, generateLego, generatePlants, brainMat } from './js/motifs.js';
+import { generateForest, generateFish, generateTown, generateCastle, generateDruse, generateSpace, generateOctopus, generateShip, generateTrain, generateClockwork, generateVolcano } from './js/scenes.js';
 import { generateVoxel } from './js/extramotifs.js';
 import { generateRubik, generateCoral, generateLattice, generateHilbert, generateKnot, generatePipes } from './js/mathmotifs.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const full = {max:Math.min(devicePixelRatio, 2), pr:Math.min(devicePixelRatio, 2), sharp:false};        // resolution at rest / while moving
+renderer.setPixelRatio(full.max);
 renderer.setClearColor(0x0b0f1a);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
@@ -217,8 +220,9 @@ function resize(){
   camera.userMin = camera.aspect < 1 ? 9 / camera.aspect * 0.78 : 9;
   dist = Math.max(dist, camera.userMin * 0.7);
   camera.updateProjectionMatrix();
+  const pb = document.getElementById('pvbox').style; pb.width = pb.height = Math.round(Math.min(w, h) * 0.34) + 'px';       // preview box, also the area to tap
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', () => { resize(); touch(); }); resize();
 dist = camera.userMin;
 
 /* ---------- cubes ---------- */
@@ -262,7 +266,8 @@ const SOFF = Array.from({length:27}, () => new THREE.Vector3());
 const tmp = new THREE.Vector3();
 // how far a slot is currently pulled out of the grid (sum of the offsets of the 3 layers it sits in)
 const slotDisp = s => SOFF[s];
-function layout(snap){
+function layout(snap, fk = 1){
+  const ease = k => 1 - Math.pow(1 - k, fk);                        // same speed on 30, 60 and 120 Hz screens
   const LT = layerTurn;
   if (LT){
     if (!LT.dragging){
@@ -275,14 +280,14 @@ function layout(snap){
   const base = ASSEMBLED, gT = (V.glass || hintOn || rotHintOn) ? 1 : 0;       // helpers need the glass      // packing together: cubes close up without any gap
   let displaced = false;
   for (const o of SOFF){
-    if (V.packing){ o.multiplyScalar(0.82); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
+    if (V.packing){ o.multiplyScalar(1 - ease(.18)); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
     if (o.lengthSq() > 1e-4) displaced = true;
   }
-  if (V.packing){ V.spreadK += (base - V.spreadK) * 0.18; root.position.multiplyScalar(0.82); if (root.position.lengthSq() < 1e-5) root.position.set(0,0,0); }
+  if (V.packing){ V.spreadK += (base - V.spreadK) * ease(.18); root.position.multiplyScalar(1 - ease(.18)); if (root.position.lengthSq() < 1e-5) root.position.set(0,0,0); }
   if (V.packing && !displaced && Math.abs(V.spreadK - base) < 0.01 && root.position.lengthSq() === 0){ V.spreadK = base; V.packing = false; SOFF.forEach(o => o.set(0,0,0)); }
   const kT = V.spreadK;
   if (snap){ V.k = kT; V.glassA = gT; }
-  else { V.k += (kT-V.k)*0.3; V.glassA += (gT-V.glassA)*0.14; }
+  else { V.k += (kT-V.k)*ease(.3); V.glassA += (gT-V.glassA)*ease(.14); if (Math.abs(gT-V.glassA) < .002) V.glassA = gT; }
   cubes.forEach(c => {
     const u = c.userData, s = u.slot;
     const sel = selected === s;
@@ -301,7 +306,7 @@ function layout(snap){
         u.edges.material.opacity = 1; u.edges.material.color.set(pulse > 0.5 ? 0xffffff : 0xffd34d);
       }
     }
-    if (!isSame(u.rotVis, u.rot)) u.rotVis.slerp(u.rot, 0.35); else u.rotVis.copy(u.rot);
+    if (!isSame(u.rotVis, u.rot)) u.rotVis.slerp(u.rot, ease(.35)); else u.rotVis.copy(u.rot);
     c.quaternion.copy(u.rotVis);                                   // the glass cube turns together with the piece inside
     const inTurn = LT && LT.set.has(s);
     if (inTurn) c.quaternion.premultiply(LT.q);
@@ -310,12 +315,11 @@ function layout(snap){
     tmp.add(SOFF[s]);
     if (inTurn) tmp.applyQuaternion(LT.q);                        // a layer of the Rubik's Cube turning around the centre
     if (V.shake && V.shake.slots.has(s)){ const t = performance.now()-V.shake.t0; if (t < 450) tmp.x += Math.sin(t*0.045)*0.09*(1-t/450); else if (t > 600) V.shake = null; }
-    if (snap || inTurn) c.position.copy(tmp); else c.position.lerp(tmp, 0.35);
+    if (snap || inTurn) c.position.copy(tmp); else { c.position.lerp(tmp, ease(.35)); if (c.position.distanceToSquared(tmp) < 1e-8) c.position.copy(tmp); }
   });
 }
 
 /* ---------- game logic ---------- */
-let tintOn = false, hasBrain = false, cubesPref = true;     // (no coloured glass any more: the glass is clear or off)
 const GLASS_MODES = ['clear','off'];
 let glassMode = 'clear';
 let level = 1, moves = 0, history = [], selected = null, busy = false, solved = false, hintOn = false;
@@ -454,17 +458,17 @@ const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1), O
 let grabSet = null;                            // cubes the two fingers hold (shown while moving them)
 function refresh(){
   cubes.forEach(c=>{
-    const {mat, edges, home, slot, baseColor} = c.userData;
+    const {mat, edges, home, slot} = c.userData;
     const correct = home === slot;
     const sel = selected === slot, gr = grabSet !== null && grabSet.has(slot);
-    let op = hasBrain ? 0.1 : 0.21, glow = 0;
+    let op = 0.1;
     c.userData.op = op;
     if (hintOn) { op = correct ? 0.08 : 0.6; }
     const rw = rotHintOn && tracksRot();
     if (rw) op = wrongRot(c) ? 0.6 : 0.08;
-    if (sel) { op = 0.45; glow = 1; }          // see-through, so the piece inside stays visible
+    if (sel) op = 0.45;          // see-through, so the piece inside stays visible
     c.userData.op = op;
-    const tc = rw && wrongRot(c) ? ORANGE : tintOn ? baseColor : NEUTRAL;
+    const tc = rw && wrongRot(c) ? ORANGE : NEUTRAL;
     mat.color.copy(tc);
     mat.emissive.copy(tc).multiplyScalar(sel ? 0.5 : gr ? 0.3 : 0);
     edges.material.color.copy(tc).lerp(WHITE, sel || gr ? 1 : 0.55);
@@ -512,7 +516,7 @@ function checkWin(){
   document.body.classList.add('solved');
   $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div><small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`;
   $('msg').style.opacity = 1;
-  spin = 0.004; $('help').style.opacity = 0; refresh();
+  spin = 0.004; spinT0 = performance.now(); $('help').style.opacity = 0; refresh();
 }
 
 function select(slot){
@@ -527,7 +531,7 @@ $('rothint').onclick = e => { rotHintOn = !rotHintOn; e.currentTarget.classList.
 $('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('on', hintOn); refresh(); };
 function setGlassMode(m){
   if (!GLASS_MODES.includes(m)) m = 'clear';                  // old saved value 'color'
-  glassMode = m; V.glass = m !== 'off'; tintOn = false; cubesPref = V.glass;
+  glassMode = m; V.glass = m !== 'off';
   const b = $('glassmode'); b.classList.toggle('on', m !== 'off'); b.title = m === 'off' ? 'Glass off' : 'Glass on';
   refresh();
 }
@@ -564,7 +568,7 @@ function undoAction(h){
   }
   else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
 }
-$('pvbox').onclick = () => { previewOn = !previewOn; $('pvbox').classList.toggle('off', !previewOn); };   // tap the preview to hide it; the grey area stays to bring it back
+$('pvbox').onclick = () => { touch(); previewOn = !previewOn; $('pvbox').classList.toggle('off', !previewOn); };   // tap the preview to hide it; the grey area stays to bring it back
 $('undo').onclick = () => { tourEv('undo'); if (busy || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
@@ -629,9 +633,9 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train'};
-const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes, castle:generateCastle, voxel:generateVoxel, bigcrystals:generateDruse, space:generateSpace, octopus:generateOctopus, ship:generateShip, train:generateTrain};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+const GENERATORS = {planet:generatePlanet, lego:generateLego, plants:generatePlants, forest:generateForest, fish:generateFish, town:generateTown, hilbert:generateHilbert, coral:generateCoral, rubik:generateRubik, lattice:generateLattice, knot:generateKnot, pipes:generatePipes, castle:generateCastle, voxel:generateVoxel, bigcrystals:generateDruse, space:generateSpace, octopus:generateOctopus, ship:generateShip, train:generateTrain, clockwork:generateClockwork, volcano:generateVolcano};
 let motifPref = 'mix', wantScan = null; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -670,11 +674,11 @@ const SCANS = {
 function setPieces(geoms, mat){
   cubes.forEach((c, i) => {
     const old = c.userData.piece;
-    if (old){ c.remove(old); if (old.material !== brainMat) old.geometry.dispose(); c.userData.piece = null; }
+    if (old){ c.remove(old); if (!old.geometry.userData.keep) old.geometry.dispose(); c.userData.piece = null; }
     if (geoms[i]){ const m = new THREE.Mesh(geoms[i], mat); c.add(m); c.userData.piece = m; }
   });
   buildPreview(geoms, mat);
-  hasBrain = true;
+  touch(); full.pr = full.max;
 }
 
 /* ---------- preview: the finished motif, small in the corner ---------- */
@@ -690,9 +694,6 @@ function buildPreview(geoms, mat){
   geoms.forEach((g, i) => {
     const p = slots[i].clone().multiplyScalar(SIZE/SP);
     if (g){ const m = new THREE.Mesh(g, mat); m.position.copy(p); pRoot.add(m); }
-    // coloured frame per cell = the glass colour of the piece that belongs here (matches the "Colors" hint)
-    const e = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({color:homeColor(i), transparent:true, opacity:.5}));
-    e.position.copy(p); e.scale.setScalar(0.98); e.userData.frame = true; pRoot.add(e);
   });
 }
 
@@ -705,7 +706,7 @@ function applyMotif(restore){
   const realRandom = Math.random; Math.random = seededRandom(genSeed);          // same seed = the very same pieces again (for saving)
   try {
   wantScan = SCANS[m] ? m : null;
-  if (SCANS[m] && !scanGeoms[m] && !scanLoading[m]) loadScan(m).catch(err => console.warn('Model not loaded, using pebbles only', err));
+  if (SCANS[m] && !scanGeoms[m] && !scanLoading[m]) { loadScan(m).catch(err => console.warn('Model not loaded, using pebbles only', err)); if (motifPref === m) toast('Loading ' + MOTIF_NAME[m] + ' …'); }
   if (SCANS[m] && scanGeoms[m]){ setPieces(scanGeoms[m], SCANS[m].mat()); }
   else { const [g, mat] = GENERATORS[m] ? GENERATORS[m]() : generateBlobs(BLOB_CFG[m] ? m : 'pebbles'); setPieces(g, mat); }   // pebbles also while the brain is loading
   } finally { Math.random = realRandom; }
@@ -714,7 +715,7 @@ function applyMotif(restore){
   shownMotif = m; updateMotifLabel();
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌿', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -733,10 +734,10 @@ function updateScanUI(m){                        // slicing only for the scan vo
   $('slicebtn').hidden = !vol; if (!vol && sliceMode) setSliceMode(false);
 }
 const SEE_TXT = ['solid slices', 'see-through (dark clear)', 'see-through (bright clear)', 'solid, rainbow colours', 'see-through, rainbow (dark clear)', 'see-through, rainbow (bright clear)'];
-function applySee(){ $('seethru').querySelector('span').textContent = 'Scan view: ' + SEE_TXT[seeMode]; for (const k in volMats){ volMats[k].uniforms.uMode.value = seeMode % 3; volMats[k].uniforms.uRainbow.value = seeMode >= 3 ? 1 : 0; } try { localStorage.setItem('cubeswap-see', seeMode); } catch(e){} }
+function applySee(){ touch(); full.pr = full.max; $('seethru').querySelector('span').textContent = 'Scan view: ' + SEE_TXT[seeMode]; for (const k in volMats){ volMats[k].uniforms.uMode.value = seeMode % 3; volMats[k].uniforms.uRainbow.value = seeMode >= 3 ? 1 : 0; } try { localStorage.setItem('cubeswap-see', seeMode); } catch(e){} }
 function cycleSee(d, quiet){ seeMode = (seeMode + d + 6) % 6; applySee(); if (!quiet) toast('Scan view: ' + SEE_TXT[seeMode]); }
 $('seethru').onclick = () => cycleSee(1);
-function applySlice(){
+function applySlice(){ touch();
   $('slicereset').hidden = !slice.some(v => v > 0.0005);
   const M = volMats[shownMotif]; if (M) M.uniforms.uShift.value.set(slice[0], slice[1], slice[2]);
 }
@@ -764,7 +765,7 @@ function updateSliceDrag(x, y){
   applySlice();
 }
 function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').style.opacity = 0; }
-const volMats = {};
+const volMats = {}, stepsU = {value:14};            // samples per little cube: few while something moves, many for the still picture
 let seeMode = +(localStorage.getItem('cubeswap-see') ?? 1);   // 0 solid slices, 1 dark is clear, 2 bright is clear
 // Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
 function makeVolume(key, buf){
@@ -773,9 +774,9 @@ function makeVolume(key, buf){
   tex.format = col ? THREE.RGBAFormat : THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.needsUpdate = true;
   volMats[key] = new THREE.ShaderMaterial({
     transparent:true, depthWrite:false,
-    uniforms:{vol:{value:tex}, uShift:{value:new THREE.Vector3()}, uMode:{value:seeMode % 3}, uRainbow:{value:seeMode >= 3 ? 1 : 0}, uHalf:{value:SIZE*0.996/2}, uUVWScale:{value:1/(3*SIZE)}, uWin:{value:new THREE.Vector2(...(SCANS[key].win || [0.1, 0.75]))}},
-    vertexShader:'attribute vec3 aUVW; attribute float aAx; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo; void main(){ vUVW = aUVW; vP = position; vRo = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:`precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; uniform int uMode; uniform int uRainbow; uniform float uHalf; uniform float uUVWScale; uniform vec2 uWin; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo;
+    uniforms:{vol:{value:tex}, uShift:{value:new THREE.Vector3()}, uMode:{value:seeMode % 3}, uRainbow:{value:seeMode >= 3 ? 1 : 0}, uHalf:{value:SIZE*0.996/2}, uUVWScale:{value:1/(3*SIZE)}, uSteps:stepsU, uWin:{value:new THREE.Vector2(...(SCANS[key].win || [0.1, 0.75]))}},
+    vertexShader:'attribute vec3 aUVW; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo; varying vec3 vL; void main(){ vUVW = aUVW; vP = position; vL = normalize((inverse(modelMatrix) * vec4(-0.55, 0.65, 0.55, 0.0)).xyz); vRo = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader:`precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; uniform int uMode; uniform int uRainbow; uniform float uHalf; uniform float uUVWScale; uniform vec2 uWin; uniform int uSteps; varying vec3 vL; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo;
       vec3 rainbow(float t){ float h = clamp(t, 0.0, 1.0) * 0.78; vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return k * mix(0.25, 1.0, smoothstep(0.0, 0.2, t)); }   // red, orange, yellow, green, blue, indigo, violet
       vec3 tint(vec3 c){ return uRainbow == 1 ? rainbow(dot(c, vec3(0.3, 0.55, 0.15))) : c; }
       vec3 samp(vec3 u){ vec3 q = clamp(u, 0.002, 0.998) - uShift; ${col ? 'return texture(vol, q).rgb;' : 'return texture(vol, q).rrr;'} }
@@ -783,26 +784,27 @@ function makeVolume(key, buf){
         if (uMode == 0){ float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(tint(samp(vUVW)) * vec3(0.97, 0.98, 1.0) * l, 1.0); return; }
         // see-through: march through this little box; the darkest (or brightest) tissue is clear, the rest becomes translucent
         vec3 d = normalize(vP - vRo); vec3 inv = 1.0 / d; vec3 tb = (sign(d) * uHalf - vP) * inv; float tEx = max(min(tb.x, min(tb.y, tb.z)), 0.0);
-        const int STEPS = 14; float dt = tEx / float(STEPS); vec3 acc = vec3(0.0); float A = 0.0;
-        for (int s = 0; s < STEPS; s++){
+        float dt = tEx / float(uSteps); vec3 L = normalize(vL) * 0.016; vec3 acc = vec3(0.0); float A = 0.0;
+        for (int s = 0; s < uSteps && A < 0.98; s++){
           float t = (float(s) + 0.5) * dt; vec3 c = samp(vUVW + d * t * uUVWScale); float lum = dot(c, vec3(0.3, 0.55, 0.15));
           float o = uMode == 1 ? smoothstep(uWin.x, uWin.y, lum) : 1.0 - smoothstep(0.25, 0.9, lum);
-          float a = 1.0 - exp(-o * dt * 5.0); acc += (1.0 - A) * a * tint(c) * 1.25; A += (1.0 - A) * a;
+          if (o < 0.01) continue;
+          float slope = (lum - dot(samp(vUVW + d * t * uUVWScale + L), vec3(0.3, 0.55, 0.15))) * (uMode == 1 ? 1.0 : -1.0);     // tissue that thins out towards the light is lit, the other side lies in shadow
+          float a = 1.0 - exp(-o * dt * 6.0); acc += (1.0 - A) * a * tint(c) * clamp(0.92 + slope * 3.2, 0.3, 1.5); A += (1.0 - A) * a;
         }
         if (A < 0.004) discard; gl_FragColor = vec4(acc / A, A);
       }`});
   return slots.map(s => {
     const g = new THREE.BoxGeometry(SIZE*0.996, SIZE*0.996, SIZE*0.996), P = g.attributes.position, uvw = new Float32Array(P.count*3), c = s.clone().multiplyScalar(SIZE/SP);
     for (let k=0;k<P.count;k++){ uvw[k*3] = (c.x + P.getX(k))/(3*SIZE) + .5; uvw[k*3+1] = (c.y + P.getY(k))/(3*SIZE) + .5; uvw[k*3+2] = (c.z + P.getZ(k))/(3*SIZE) + .5; }
-    const NR = g.attributes.normal, ax = new Float32Array(P.count); for (let k=0;k<P.count;k++){ const a = Math.abs(NR.getX(k)), b = Math.abs(NR.getY(k)); ax[k] = a > .5 ? 0 : b > .5 ? 1 : 2; }
-    g.setAttribute('aAx', new THREE.BufferAttribute(ax, 1));
     g.setAttribute('aUVW', new THREE.BufferAttribute(uvw, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.count*3), 3));
-    g.userData.volume = true; return g;
+    g.userData.volume = g.userData.keep = true; return g;
   });
 }
 async function loadScan(key){
   scanLoading[key] = true; const S = SCANS[key];
-  const buf = await (await fetch(S.file)).arrayBuffer();
+  let buf; try { const res = await fetch(S.file); if (!res.ok) throw new Error(res.status); buf = await res.arrayBuffer(); }
+  catch (err){ scanLoading[key] = false; if (wantScan === key) toast('Scan not available right now – showing pebbles instead'); throw err; }     // tried again the next time it is picked
   if (S.vol){
     scanGeoms[key] = makeVolume(key, buf);
     if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); showCredit(key); refresh(); }
@@ -829,10 +831,9 @@ async function loadScan(key){
   }
   for (let i=0;i<nv;i++){ const l=Math.hypot(N[i*3],N[i*3+1],N[i*3+2])||1; N[i*3]/=l; N[i*3+1]/=l; N[i*3+2]/=l; }
   const C = new Float32Array(nv*3); for (let i=0;i<nv;i++){ C[i*3]=S.color[0]; C[i*3+1]=S.color[1]; C[i*3+2]=S.color[2]; }
-  scanGeoms[key] = cutMesh(P, N, C, F);
+  scanGeoms[key] = cutMesh(P, N, C, F); scanGeoms[key].forEach(g => { if (g) g.userData.keep = true; });
   if (wantScan === key){ setPieces(scanGeoms[key], S.mat()); showCredit(key); refresh(); }
 }
-loadScan('brain').catch(err => console.warn('Brain model not loaded, using pebbles only', err));
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
@@ -1125,6 +1126,7 @@ function tap(x, y){
 function toast(t){ const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.opacity = 0, 2200); }
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r => swReg = r).catch(() => {});
+if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready.then(r => { const c = navigator.connection; if (r.active && !(c && c.saveData)) r.active.postMessage('scans'); }).catch(() => {}), 9000);
 
 // ---- automatic update: compare the page we are running with the one on the server ----
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
@@ -1143,6 +1145,7 @@ async function runningPageHash(){
 const gameInProgress = () => moves > 0 && !solved;
 /* ---------- keep the game when the phone discards the page in the background ---------- */
 function saveGame(){
+  if (!shownMotif) return;
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
     localStorage.setItem('cubeswap-save', JSON.stringify(
@@ -1195,7 +1198,7 @@ $('ioshintclose').onclick = () => { $('ioshint').hidden = true; };
 // (a slow share also loses the browser's "user just tapped" permission).
 let shareFile = null, sharePrep = null;
 function prepareShare(){
-  shareFile = null; let done; sharePrep = new Promise(r => done = r);
+  touch(); shareFile = null; let done; sharePrep = new Promise(r => done = r);
   try {
     renderer.setScissorTest(false); renderer.setViewport(0,0,innerWidth,innerHeight); renderer.render(scene, camera);
     const k = Math.min(1, 640 / Math.max(canvas.width, canvas.height)), c2 = document.createElement('canvas');
@@ -1412,13 +1415,32 @@ function tourFrame(now){
 
 /* ---------- loop ---------- */
 let lastFrameT = performance.now();
+// ---- draw only when something changed, and only as finely as the device manages while things move ----
+let dirty = 3, still = 0, lastDrawT = 0, slowMs = 16, drawn = 0, spinT0 = 0;
+function touch(){ dirty = 3; }
+const seen = new Float64Array(10 + 27*13);
+function sceneChanged(){
+  let i = 0, ch = false; const put = v => { if (Math.abs(seen[i] - v) > 1e-6){ seen[i] = v; ch = true; } i++; };
+  const q = root.quaternion, o = root.position; put(q.x); put(q.y); put(q.z); put(q.w); put(o.x); put(o.y); put(o.z); put(dist); put(previewOn ? 1 : 0); put(previewOn ? Math.round(pFit*2000) : 0);
+  for (const c of cubes){ const u = c.userData, p = c.position, r = c.quaternion, e = u.edges.material; put(p.x); put(p.y); put(p.z); put(r.x); put(r.y); put(r.z); put(r.w); put(c.scale.x);
+    put(u.mat.visible ? u.mat.opacity : -1); put(u.mat.color.r + u.mat.color.b*7); put(u.mat.emissive.r); put(u.edges.visible ? e.opacity : -1); put(e.color.r + e.color.b*7); }
+  return ch;
+}
+function setRatio(r){ if (Math.abs(renderer.getPixelRatio() - r) > .01) renderer.setPixelRatio(r); }
+function setSharp(on){ full.sharp = on; setRatio(on ? full.max : full.pr); stepsU.value = on ? 40 : 14; }
+function quality(now){                             // called for every picture while things move
+  if (full.sharp) setSharp(false);
+  if (lastDrawT){ slowMs += (Math.min(120, now - lastDrawT) - slowMs)*.12; if (++drawn > 18 && slowMs > 27 && full.pr > 1){ full.pr = Math.max(1, full.pr*.8); setRatio(full.pr); drawn = 0; slowMs = 16; } }   // below about 37 pictures per second: a little coarser
+  lastDrawT = now;
+}
+document.addEventListener('visibilitychange', touch); canvas.addEventListener('webglcontextrestored', touch); addEventListener('focus', touch);
 function frame(){
   const nowT = performance.now(), fk = Math.min(4, (nowT - lastFrameT)/16.67); lastFrameT = nowT;
-  layout(false);
+  layout(false, fk);
   if (pointers.size === 2 && twoMode) twoFingerStep();
   tourFrame(nowT);
   if (pointers.size === 0){
-    if (spin) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin));
+    if (spin){ root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin*fk)); if (nowT - spinT0 > 60000 && (spin *= Math.pow(.98, fk)) < 1e-4) spin = 0; }     // the finished picture turns for a minute, then rests
     else if (Math.abs(vel.x)+Math.abs(vel.y) > 1e-4){      // inertia after a flick
       root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), vel.x*fk))
                      .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), vel.y*fk));
@@ -1430,10 +1452,13 @@ function frame(){
   if (Math.abs(camera.near - nearWanted) > 0.02){ camera.near = nearWanted; camera.far = dist + 40; camera.updateProjectionMatrix(); }
   camera.position.set(0,0,dist);
   camera.lookAt(0,0,0);
+  const moving = sceneChanged() || dirty > 0;
+  if (moving){ if (dirty > 0) dirty--; still = 0; } else still++;
+  if (still === 0) quality(nowT); else if (still !== 12 || full.sharp){ lastDrawT = 0; requestAnimationFrame(frame); return; }     // nothing changed: the picture on the screen stays, the phone can rest
+  else setSharp(true);                                             // at rest: once more in full resolution
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.render(scene, camera);
-  { const size = Math.round(Math.min(innerWidth, innerHeight) * 0.34), b = $('pvbox').style; b.width = b.height = size + 'px'; }   // the tap area always sits where the preview is
   if (previewOn && pRoot.children.length){
     const rc = $('pvbox').getBoundingClientRect(), size = Math.round(rc.width), x = Math.round(rc.left), y = Math.round(innerHeight - rc.bottom);
     pRoot.quaternion.copy(root.quaternion);
@@ -1442,7 +1467,6 @@ function frame(){
       let m = 0; for (const sx of [-1,1]) for (const sy of [-1,1]) for (const sz of [-1,1]){ pv.set(sx*CR, sy*CR, sz*CR).applyMatrix4(pRoot.matrixWorld).project(pCam); m = Math.max(m, Math.abs(pv.x), Math.abs(pv.y)); }
       pFit += (0.94/Math.max(m, 0.2) - pFit) * 0.15; pRoot.scale.setScalar(pFit);
     }
-    pRoot.children.forEach(o => { if (o.userData.frame) o.visible = tintOn; });
     renderer.setScissorTest(true); renderer.setScissor(x, y, size, size); renderer.setViewport(x, y, size, size);
     renderer.setClearColor(0x161d33); renderer.clear();
     renderer.render(pScene, pCam);
@@ -1473,7 +1497,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(startTour, 1200);
 // debug / test hook
-window.__game = {get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, grabGroup, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
