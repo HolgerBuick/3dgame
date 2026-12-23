@@ -33,12 +33,12 @@ export function hilbert3(b){
 export function generateHilbert(){
   const B = meshBuilder(), cyl = cylTpl(10, false), ball = sphereTpl(10, 7), b = 3, N = 1 << b, u = 2*CR/N;
   const pts = hilbert3(b).map(p => new THREE.Vector3(-CR+(p[0]+.5)*u, -CR+(p[1]+.5)*u, -CR+(p[2]+.5)*u));
-  const r = u*.27, h0 = Math.random();
-  pts.forEach((p, i) => {
-    const col = rainbow(h0 + i/pts.length);
-    B.add(ball, p, QI, [r*1.12, r*1.12, r*1.12], col);
-    if (i) rod(B, cyl, pts[i-1], p, r, col);
-  });
+  // a snake that fills the whole cube: head at one end, body of changing thickness, thin tail at the other, with its own skin pattern
+  const n = pts.length, h0 = Math.random(), f1 = rnd(3,6), f2 = rnd(9,15), p1 = rnd(0,6), hue = rnd(.25,.8), band = 5+(Math.random()*8|0), skin = i => { const c = rainbow(h0 + i/n*hue), k = i%band; return k === 0 ? c.offsetHSL(.45,0,.12) : k === 1 || k === band-1 ? c.offsetHSL(0,0,-.2) : c; };
+  const rad = i => { const t = i/(n-1); return u*Math.max(.09, (.27 + .075*Math.sin(t*6.28*f1+p1) + .035*Math.sin(t*6.28*f2)) * Math.min(1, (1-t)*9+.25) * (t < .02 ? 1.1 : 1)); };
+  pts.forEach((p, i) => { const r = rad(i), col = skin(i); B.add(ball, p, QI, [r*1.03, r*1.03, r*1.03], col); if (i){ const a = pts[i-1], d = p.clone().sub(a), L = d.length(), ra = rad(i-1), m = Math.max(ra, r); B.add(cyl, a.clone().add(p).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), d.normalize()), [m, L, m], col, [ra/m, r/m]); } });
+  { const p = pts[0], d = p.clone().sub(pts[1]).normalize(), up = Math.abs(d.y) > .5 ? new THREE.Vector3(Math.sign(p.x)||1,0,0) : new THREE.Vector3(0,1,0), s = d.clone().cross(up), q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(d, up, s)), at = (x,y,z) => p.clone().addScaledVector(d,x*u).addScaledVector(up,y*u).addScaledVector(s,z*u), big = sphereTpl(20,14);
+    B.add(big, at(.08,.03,0), q, [u*.46,u*.33,u*.42], skin(3)); for (const k of [-1,1]){ B.add(big, at(.2,.24,k*.24), q, [u*.12,u*.12,u*.12], new THREE.Color(1,.9,.3)); B.add(big, at(.27,.27,k*.29), q, [u*.065,u*.09,u*.065], new THREE.Color(.03,.03,.04)); rod(B, cyl, at(.6,-.02,k*.01), at(.78,.02,k*.1), u*.025, new THREE.Color(.9,.1,.15)); } rod(B, cyl, at(.4,-.05,0), at(.62,-.02,0), u*.03, new THREE.Color(.9,.1,.15)); }
   return [B.cut(), beadMat];
 }
 
@@ -67,28 +67,6 @@ export function generateKnot(){
 }
 
 
-
-// Diamond lattice: carbon atoms (balls) and their bonds, 2 x 2 x 2 unit cells, coloured by position
-export function generateLattice(){
-  const colorAt = makePattern(), B = meshBuilder(), cyl = cylTpl(10, false), ball = sphereTpl(14, 10);
-  const S = CR*.9/1, pts = [];                                   // unit cells of size 1 -> a 2 x 2 x 2 block spanning [0,2]
-  const base = [[0,0,0],[0,.5,.5],[.5,0,.5],[.5,.5,0]];
-  for (let x=0;x<=2;x++) for (let y=0;y<=2;y++) for (let z=0;z<=2;z++) for (const b of base) for (const sh of [0,.25]){
-    const p = [x+b[0]+sh, y+b[1]+sh, z+b[2]+sh];
-    if (p.every(v => v <= 2.0001) && !pts.some(q => q.every((v,k) => Math.abs(v-p[k]) < 1e-6))) pts.push(p);
-  }
-  const W = p => new THREE.Vector3(p[0]-1, p[1]-1, p[2]-1).multiplyScalar(S);
-  const bond = Math.sqrt(3)/4, r = S*.11;
-  for (let i=0;i<pts.length;i++){
-    const a = W(pts[i]), col = colorAt(a);
-    B.add(ball, a, QI, [S*.2, S*.2, S*.2], col);
-    for (let j=i+1;j<pts.length;j++){
-      const d = Math.hypot(pts[i][0]-pts[j][0], pts[i][1]-pts[j][1], pts[i][2]-pts[j][2]);
-      if (Math.abs(d-bond) < 1e-3) rod(B, cyl, a, W(pts[j]), r, colorAt(a.clone().add(W(pts[j])).multiplyScalar(.5)).clone().offsetHSL(0, -.1, .12));
-    }
-  }
-  return [B.cut(), gemMat];
-}
 
 // The classic 3x3x3 cube: black cubies with the six sticker colours (every cell holds exactly one cubie)
 export function generateRubik(){

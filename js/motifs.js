@@ -58,7 +58,32 @@ function cellGeometry(pos, nor, col){
 export const packCells = geoms => geoms.map(g => g && [g.attributes.position.array, g.attributes.normal.data.array, g.attributes.color.data.array]);
 export const unpackCells = cells => cells.map(c => c && cellGeometry(...c));
 
-export function cutMesh(P, N, C, F, TG){
+// Ambient shadow: corners, gaps and everything below or between other things get darker. The surfaces are entered into a coarse
+// grid of little boxes; from every point some rays look outwards, and the more they meet the darker the point becomes.
+const AO_DIRS = Array.from({length:22}, (_, i) => { const y = 1-(i+.5)/11, r = Math.sqrt(1-y*y), a = i*2.39996; return [Math.cos(a)*r, y, Math.sin(a)*r]; });
+function ambientShadow(P, N, C, F, strength){
+  const G = 72, g = 2*CR/G, occ = new Float32Array(G*G*G), nv = P.length/3, ix = v => Math.floor((v+CR)/g);
+  const mark = (x, y, z) => { const a = ix(x), b = ix(y), c = ix(z); if (a >= 0 && b >= 0 && c >= 0 && a < G && b < G && c < G) occ[(a*G+b)*G+c] = 1; };
+  for (let t=0;t<F.length;t+=3){
+    const a = F[t]*3, b = F[t+1]*3, c = F[t+2]*3, L = Math.max(Math.abs(P[a]-P[b]),Math.abs(P[a+1]-P[b+1]),Math.abs(P[a+2]-P[b+2]),Math.abs(P[a]-P[c]),Math.abs(P[a+1]-P[c+1]),Math.abs(P[a+2]-P[c+2]),Math.abs(P[c]-P[b]),Math.abs(P[c+1]-P[b+1]),Math.abs(P[c+2]-P[b+2])), n = Math.min(90, Math.ceil(L/g*1.2));
+    if (n <= 1){ mark((P[a]+P[b]+P[c])/3, (P[a+1]+P[b+1]+P[c+1])/3, (P[a+2]+P[b+2]+P[c+2])/3); continue; }
+    for (let i=0;i<=n;i++) for (let k=0;k<=n-i;k++){ const u = i/n, v = k/n, w = 1-u-v; mark(P[a]*w+P[b]*u+P[c]*v, P[a+1]*w+P[b+1]*u+P[c+1]*v, P[a+2]*w+P[b+2]*u+P[c+2]*v); }
+  }
+  const at = (x, y, z) => { const a = ix(x), b = ix(y), c = ix(z); return a >= 0 && b >= 0 && c >= 0 && a < G && b < G && c < G ? occ[(a*G+b)*G+c] : 0; };
+  const steps = [1.9, 3.1, 4.6, 6.6, 9.2], fade = [1, .9, .75, .5, .28], seen = new Map();      // in grid boxes
+  for (let i=0;i<nv;i++){
+    const x = P[i*3], y = P[i*3+1], z = P[i*3+2], nx = N[i*3], ny = N[i*3+1], nz = N[i*3+2]; if (Math.abs(x) > CR+.1 || Math.abs(y) > CR+.1 || Math.abs(z) > CR+.1) continue;
+    const key = ((ix(x*1.0001)+8)*96+ix(y)+8)*96+ix(z)+8 + ((Math.round(nx*2)+2)*25+(Math.round(ny*2)+2)*5+Math.round(nz*2)+2)*1048576; let k = seen.get(key);      // neighbours that look the same way share the answer
+    if (k === undefined){
+      let sum = 0, all = 0; const ox = x+nx*g*.9, oy = y+ny*g*.9, oz = z+nz*g*.9;
+      for (const [dx,dy,dz] of AO_DIRS){ const d = dx*nx+dy*ny+dz*nz; if (d < .2) continue; const w = d*(1+.35*dy); all += w; for (let s=0;s<5;s++){ const r = steps[s]*g; if (at(ox+dx*r, oy+dy*r, oz+dz*r)){ sum += w*fade[s]; break; } } }
+      k = all ? 1-strength*Math.pow(sum/all, 1.15) : 1; seen.set(key, k);
+    }
+    C[i*3] *= k; C[i*3+1] *= Math.pow(k, 1.04); C[i*3+2] *= Math.pow(k, .97);
+  }
+}
+export function cutMesh(P, N, C, F, TG, shadow = .62){
+  if (TG) ambientShadow(P, N, C, F, shadow);
   const nf = F.length/3, h = CP/2, out = Array.from({length:27}, () => new Cell());
   const caps = TG ? new Map() : null;
   const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
@@ -217,51 +242,12 @@ export function meshBuilder(){
       for (let i=0;i<P.length;i+=3) if (Math.max(Math.abs(P[i]), Math.abs(P[i+1]), Math.abs(P[i+2])) < CR) cnt[ix(P[i])*9 + ix(P[i+1])*3 + ix(P[i+2])]++;
       return cnt.flatMap((n, c) => n < min ? [new THREE.Vector3((Math.floor(c/9)-1)*CP, (Math.floor(c/3)%3-1)*CP, (c%3-1)*CP)] : []);
     },
-    cut(){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), Uint32Array.from(G)); }
+    cut(shadow){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), Uint32Array.from(G), shadow); }
   };
 }
 export const rnd = (a,b) => a + Math.random()*(b-a);
 export const QI = new THREE.Quaternion();
 export const vivid = c => { const h = {}; c.getHSL(h); return new THREE.Color().setHSL(h.h, Math.min(1, h.s + 0.35), Math.min(.58, Math.max(.36, h.l))); };
-
-// Lego: layers of bricks (1x1 .. 2x4 studs) packed at random, staggered like a real build
-export function generateLego(){
-  const colorAt = makePattern(), B = meshBuilder(), box = boxTpl(), cyl = cylTpl(12, false);
-  const NS = 8, u = 2*CR/NS, H = u*1.2, studH = u*0.18, g = u*0.03;
-  const L = Math.floor((2*CR - studH)/H), y0 = -CR + (2*CR - studH - L*H)/2;
-  const sizes = [[2,4],[2,3],[2,2],[1,4],[1,3],[1,2],[1,1]];
-  for (let l=0;l<L;l++){
-    const used = Array.from({length:NS}, () => new Array(NS).fill(false));
-    const cells = []; for (let i=0;i<NS;i++) for (let j=0;j<NS;j++) cells.push([i,j]);
-    cells.sort(() => Math.random()-.5);
-    for (const [i,j] of cells){
-      if (used[i][j]) continue;
-      const opts = sizes.slice(0, 6).sort(() => Math.random()-.5).concat([[1,1]]);
-      for (const [a,b] of opts){
-        const [w,d] = Math.random() < .5 ? [a,b] : [b,a];
-        if (i+w > NS || j+d > NS) continue;
-        let free = true; for (let x=i;x<i+w && free;x++) for (let z=j;z<j+d;z++) if (used[x][z]){ free = false; break; }
-        if (!free) continue;
-        for (let x=i;x<i+w;x++) for (let z=j;z<j+d;z++) used[x][z] = true;
-        const cen = new THREE.Vector3(-CR + (i+w/2)*u, y0 + l*H + H/2, -CR + (j+d/2)*u);
-        const col = vivid(colorAt(cen));
-        // a real brick: top plate + four thick walls, hollow underneath with tubes (so a cut shows the wall thickness)
-        const W = w*u-g, D = d*u-g, Hh = H-g, tw = u*0.2, tp = u*0.22, yb = cen.y - Hh/2, yt = cen.y + Hh/2, hw = Hh - tp;
-        B.add(box, new THREE.Vector3(cen.x, yt - tp/2, cen.z), QI, [W, tp, D], col);
-        for (const sd of [-1,1]){
-          B.add(box, new THREE.Vector3(cen.x, yb + hw/2, cen.z + sd*(D/2 - tw/2)), QI, [W, hw, tw], col);
-          B.add(box, new THREE.Vector3(cen.x + sd*(W/2 - tw/2), yb + hw/2, cen.z), QI, [tw, hw, D - 2*tw], col);
-        }
-        if (w >= 2 && d >= 2) for (let x=1;x<w;x++) for (let z=1;z<d;z++)
-          B.add(cyl, new THREE.Vector3(-CR + (i+x)*u, yb + hw/2, -CR + (j+z)*u), QI, [u*0.3, hw, u*0.3], col);
-        for (let x=0;x<w;x++) for (let z=0;z<d;z++)
-          B.add(cyl, new THREE.Vector3(-CR + (i+x+.5)*u, cen.y + H/2 - g/2 + studH/2, -CR + (j+z+.5)*u), QI, [u*0.3, studH, u*0.3], col);
-        break;
-      }
-    }
-  }
-  return [B.cut(), legoMat];
-}
 
 // Roots: light, winding, branching roots lying half sunk in a surface. They run across the soil tiles (and, with sgn = -1,
 // along the underside of the plate) so the bottom pieces can be matched by following the roots.
@@ -352,7 +338,7 @@ export function generatePlants(){
 export const BLOB_CFG = {
   pebbles:  {NG:8, mix:true, jit:.35, r:[1.1,1.5], axv:.4, bump:.07, rot:true,  tpl:()=>sphereTpl(14,10), mat:pebbleMat},
   beads:    {NG:8, mix:true, jit:.12, r:[.9,1.0], axv:0,  bump:0,   rot:false, tpl:()=>sphereTpl(20,14), mat:beadMat},
-  crystals: {NG:10, mix:true, big:[.3,.46], small:[.05,.075], gap:.72, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
+  crystals: {NG:10, shadow:.3, mix:true, big:[.3,.46], small:[.05,.075], gap:.72, jit:.5, r:[1.0,1.5], axv:.15,bump:0,   rot:true,  elong:true, tpl:()=>Math.random()<.7?octaTpl():icoTpl(), mat:gemMat},
 };
 export function generateBlobs(kind){
   const MAXB = 1100, cfg = BLOB_CFG[kind], NG = cfg.NG, LIM = CR, sp = 2*LIM/NG, total = cfg.mix ? MAXB : NG*NG*NG;
@@ -405,7 +391,7 @@ export function generateBlobs(kind){
     G.fill(++gid, fo/3, (fo + T.idx.length)/3);
     vo += T.n; fo += T.idx.length;
   }
-  return [cutMesh(P.subarray(0,vo*3), N.subarray(0,vo*3), C.subarray(0,vo*3), F.subarray(0,fo), G.subarray(0,fo/3)), cfg.mat];
+  return [cutMesh(P.subarray(0,vo*3), N.subarray(0,vo*3), C.subarray(0,vo*3), F.subarray(0,fo), G.subarray(0,fo/3), cfg.shadow), cfg.mat];
 }
 
 // Planet with continents, oceans, polar caps and a glowing core (random each time)

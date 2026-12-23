@@ -152,10 +152,10 @@
         <option value="voxel">🟩 Voxel terrain</option>
       </optgroup>
       <optgroup label="Math">
-        <option value="hilbert">🐍 Hilbert curve</option>
+        <option value="hilbert">🐍 Hilbert snake</option>
         <option value="knot">➰ Knot</option>
         <option value="pipes">🚰 Pipes</option>
-        <option value="lattice">⚛️ Diamond lattice</option>
+        <option value="lattice">⚛️ Molecules</option>
       </optgroup>
       <optgroup label="Medical (real scans)">
         <option value="brain">🧠 Brain</option>
@@ -211,8 +211,12 @@ renderer.setPixelRatio(full.max);
 renderer.setClearColor(0x0b0f1a);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-const dl = new THREE.DirectionalLight(0xffffff, 1.2); dl.position.set(3,5,4); scene.add(dl);
+// main light from the upper right, cool light from the sky, warm light from below, a faint one from behind for the outlines
+function addLights(s){
+  s.add(new THREE.AmbientLight(0xffffff, 0.5), new THREE.HemisphereLight(0xe2ecff, 0xa8998a, 0.75));
+  for (const [c, i, x, y, z] of [[0xfff6ea, 1.55, 3,5,4], [0xb9ceff, 0.4, -4,1,-3]]){ const l = new THREE.DirectionalLight(c, i); l.position.set(x,y,z); s.add(l); }
+}
+addLights(scene);
 
 const root = new THREE.Group();      // rotated by the user
 scene.add(root);
@@ -643,7 +647,7 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
 const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert curve', coral:'Coral reef', lattice:'Diamond lattice', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Plants', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -691,8 +695,7 @@ function setPieces(geoms, mat){
 
 /* ---------- preview: the finished motif, small in the corner ---------- */
 const pScene = new THREE.Scene();
-pScene.add(new THREE.AmbientLight(0xffffff, 0.9));
-const pdl = new THREE.DirectionalLight(0xffffff, 1.2); pdl.position.set(3,5,4); pScene.add(pdl);
+addLights(pScene);
 const pv = new THREE.Vector3(); let pFit = 1;
 const pRoot = new THREE.Group(); pScene.add(pRoot);
 const pCam = new THREE.PerspectiveCamera(35, 1, 3, 30); pCam.position.set(0,0,9.2); pCam.lookAt(0,0,0);

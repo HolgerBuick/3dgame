@@ -3,7 +3,7 @@ import * as M from './motifs.js';
 import * as S from './scenes.js';
 import * as T from './mathmotifs.js';
 
-export const GENERATORS = {planet:M.generatePlanet, lego:M.generateLego, plants:M.generatePlants, rubik:T.generateRubik, lattice:T.generateLattice, knot:T.generateKnot, hilbert:T.generateHilbert,
+export const GENERATORS = {planet:M.generatePlanet, lego:S.generateLegoScene, plants:M.generatePlants, rubik:T.generateRubik, lattice:S.generateMolecules, knot:T.generateKnot, hilbert:T.generateHilbert,
   forest:S.generateForest, fish:S.generateFish, town:S.generateTown, coral:S.generateReef, pipes:S.generatePipeworks, castle:S.generateCastle, voxel:S.generateBlocks, bigcrystals:S.generateDruse, space:S.generateSpace,
   octopus:S.generateOctopus, ship:S.generateShip, train:S.generateTrain, clockwork:S.generateClockwork, volcano:S.generateVolcano};
 export const MATERIALS = {brainMat:M.brainMat, pebbleMat:M.pebbleMat, beadMat:M.beadMat, gemMat:M.gemMat, planetMat:M.planetMat, legoMat:M.legoMat, plantMat:M.plantMat};
