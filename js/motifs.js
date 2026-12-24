@@ -245,6 +245,7 @@ export function meshBuilder(){
       for (let i=0;i<P.length;i+=3) if (Math.max(Math.abs(P[i]), Math.abs(P[i+1]), Math.abs(P[i+2])) < CR && !wall(P[i]) && !wall(P[i+1]) && !wall(P[i+2])) cnt[ix(P[i])*9 + ix(P[i+1])*3 + ix(P[i+2])]++;
       return cnt.flatMap((n, c) => n < min ? [new THREE.Vector3((Math.floor(c/9)-1)*CP, (Math.floor(c/3)%3-1)*CP, (c%3-1)*CP)] : []);
     },
+    mesh(){ return {P, N, C, F}; },                                // uncut (parts that move, see living.js)
     cut(shadow){ return cutMesh(new Float32Array(P), new Float32Array(N), new Float32Array(C), Uint32Array.from(F), Uint32Array.from(G), shadow, lit); }
   };
 }

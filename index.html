@@ -159,6 +159,7 @@
         <option value="volcano">🌋 Volcano &amp; dinosaurs</option>
         <option value="fish">🐟 Fish</option>
         <option value="coral">🪸 Coral reef</option>
+        <option value="cell">🦠 Living cell</option>
       </optgroup>
       <optgroup label="Built">
         <option value="lego">🧱 Lego</option>
@@ -172,8 +173,15 @@
         <option value="music">🎹 Music</option>
         <option value="egypt">🐫 Ancient Egypt</option>
         <option value="farm">🚜 Farm</option>
+        <option value="ski">⛷️ Ski mountain</option>
+        <option value="japan">🌸 Japanese garden</option>
         <option value="castle">🏰 Castle</option>
         <option value="voxel">🟩 Voxel terrain</option>
+      </optgroup>
+      <optgroup label="Moving pictures">
+        <option value="sea">🐠 Living sea</option>
+        <option value="marbles">🔵 Marble run</option>
+        <option value="orrery">☀️ Moving planets</option>
       </optgroup>
       <optgroup label="Math: curves &amp; surfaces">
         <option value="gyroid">🌀 Minimal surface</option>
@@ -240,6 +248,7 @@ import * as THREE from 'three';
 import { SP, SIZE, CP, CR } from './js/consts.js';
 import { BLOB_CFG, brainMat, makePattern, basePattern, unpackCells } from './js/motifs.js';
 import { GENERATORS, MATERIALS, generate } from './js/generate.js';
+import { makeLive } from './js/live.js';
 import { buildScan } from './js/scanmesh.js';
 
 /* ---------- setup ---------- */
@@ -472,7 +481,7 @@ function symmetries(geom){
 }
 function rotOK(c){                                // is the piece in this cube turned so that it looks right?
   const u = c.userData; if (!u.piece) return true;
-  if (isId(u.rot)) return true;
+  if (isId(u.rot)) return true; if (living) return false;
   const qi = ROT24.findIndex(q => isSame(q, u.rot)); if (qi < 0) return false;
   return symmetries(u.piece.geometry)[qi];
 }
@@ -784,8 +793,8 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','marbles','ski','japan','cell','sea','orrery','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', marbles:'Marble run', ski:'Ski mountain', japan:'Japanese garden', cell:'Living cell', sea:'Living sea', orrery:'Moving planets', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -821,11 +830,15 @@ const SCANS = {
           credit:'Skull model: DrCoretti, <a href="https://commons.wikimedia.org/wiki/File:High_quality_skull.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY-SA 4.0 (simplified)'},
 };
 
-function setPieces(geoms, mat){
+let living = null;                             // the moving parts of the picture on the screen (js/live.js), if it has any
+function setPieces(geoms, mat, live){
+  if (living){ cubes.forEach(c => { if (c.userData.live) c.remove(c.userData.live); c.userData.live = null; }); living.dispose(); }
+  living = live ? makeLive(live) : null;
   cubes.forEach((c, i) => {
     const old = c.userData.piece;
     if (old){ c.remove(old); if (!old.geometry.userData.keep) old.geometry.dispose(); c.userData.piece = null; }
     if (geoms[i]){ const m = new THREE.Mesh(geoms[i], mat); c.add(m); c.userData.piece = m; }
+    if (living) c.add(c.userData.live = living.cells[i]);
   });
   buildPreview(geoms, mat);
   touch(); full.pr = full.max;
@@ -844,6 +857,7 @@ function buildPreview(geoms, mat){
     const p = slots[i].clone().multiplyScalar(SIZE/SP);
     if (g){ const m = new THREE.Mesh(g, mat); m.position.copy(p); pRoot.add(m); }
   });
+  if (living) pRoot.add(living.whole);
 }
 
 let genSeed = 0;
@@ -856,7 +870,7 @@ function startWorker(){
   w.onerror = broken; setTimeout(() => { if (!alive) broken(); }, 10000);      // old browsers: the page works it out itself
   w.onmessage = e => { const d = e.data; alive = true; const j = jobs.get(d.id); if (!j) return;
     if (d.progress !== undefined) return j.report(d.progress);
-    jobs.delete(d.id); d.error ? j.fail(new Error(d.error)) : j.done({geoms:unpackCells(d.cells), mat:d.mat}); };
+    jobs.delete(d.id); d.error ? j.fail(new Error(d.error)) : j.done({geoms:unpackCells(d.cells), mat:d.mat, live:d.live}); };
 }
 function stopWorker(why){ if (worker) worker.terminate(); worker = null; const open = [...jobs.values()]; jobs.clear(); open.forEach(j => j.fail(new Error(why))); }
 // job for the thread; without one: `here` does it on the page, after the message had the chance to appear
@@ -912,13 +926,13 @@ async function applyMotif(restore){
   }
   if (mine !== wanted) return false;
   delete progress[m]; hidePending();
-  genSeed = seed; setPieces(res.geoms, res.mat ? MATERIALS[res.mat] : SCANS[m].mat());
+  genSeed = seed; setPieces(res.geoms, res.mat ? MATERIALS[res.mat] : SCANS[m].mat(), res.live);
   showCredit(m); $('motif').value = motifPref; shownMotif = m; updateMotifLabel();
   prepareNext.h = setTimeout(prepareNext, 2500);
   return true;
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', foam:'🫧', romanesco:'🥦', shells:'🐚', klein:'♾️', orbitals:'🔴', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', marbles:'🔵', ski:'⛷️', japan:'🌸', cell:'🦠', sea:'🐠', orrery:'☀️', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', foam:'🫧', romanesco:'🥦', shells:'🐚', klein:'♾️', orbitals:'🔴', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -1414,7 +1428,7 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1693,7 +1707,7 @@ function tourFrame(now){
 /* ---------- loop ---------- */
 let lastFrameT = performance.now();
 // ---- draw only when something changed, and only as finely as the device manages while things move ----
-let dirty = 3, still = 0, lastDrawT = 0, slowMs = 16, drawn = 0, spinT0 = 0;
+let liveT = 0, liveMs = 34, dirty = 3, still = 0, lastDrawT = 0, slowMs = 16, drawn = 0, spinT0 = 0;
 function touch(){ dirty = 3; }
 const seen = new Float64Array(10 + 27*13);
 function sceneChanged(){
@@ -1732,7 +1746,12 @@ function frame(){
   camera.lookAt(0,0,0);
   const moving = sceneChanged() || dirty > 0;
   if (moving){ if (dirty > 0) dirty--; still = 0; } else still++;
-  if (still === 0) quality(nowT); else if (still !== 12 || full.sharp){ lastDrawT = 0; requestAnimationFrame(frame); return; }     // nothing changed: the picture on the screen stays, the phone can rest
+  if (living && (moving || nowT - liveT > 30)){                    // the picture itself moves: about 30 pictures per second are enough for that
+    const gap = Math.min(200, nowT - liveT); liveT = nowT; living.step(gap/1000);
+    if (!moving){ if (full.sharp) setSharp(false); lastDrawT = 0; liveMs += (gap - liveMs)*.05; if (liveMs > 48 && full.pr > 1){ full.pr = Math.max(1, full.pr*.8); setRatio(full.pr); liveMs = 34; } }
+  }
+  if (living && liveT === nowT){ if (moving) quality(nowT); }
+  else if (still === 0) quality(nowT); else if (living || still !== 12 || full.sharp){ lastDrawT = 0; requestAnimationFrame(frame); return; }     // nothing changed: the picture on the screen stays, the phone can rest
   else setSharp(true);                                             // at rest: once more in full resolution
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
@@ -1775,7 +1794,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>

@@ -6,10 +6,11 @@ import { X, Y, Z, V, C, hsl, WHITE, BLACK, pick, rot, TAU, ball, cyl, box, loft,
 import { frame, glow, blade } from './scenes2.js';
 
 // free places on the ground for things of very different size
-function places(ground, ok, taken = []){
+export function places(ground, ok, taken = []){
   return {taken, spot(r, extra){ for (let t=0;t<260;t++){ const x = rnd(-1,1)*(CR-r), z = rnd(-1,1)*(CR-r); if (ok(x,z,r) && (!extra || extra(x,z)) && taken.every(o => Math.hypot(o.x-x,o.z-z) > o.r+r)){ taken.push({x,z,r}); return V(x,ground(x,z),z); } } return null; }};
 }
-const face = a => rot(Y,a), RX = rot(X,Math.PI/2), RZ = rot(Z,Math.PI/2);
+export const face = a => rot(Y,a);
+const RX = rot(X,Math.PI/2), RZ = rot(Z,Math.PI/2);
 // four-legged animal: body, neck, head, legs, tail; sizes relative to the shoulder height 1; looks along +x
 function animal(F, o){
   const {col, leg = col, len = .62, fat = .3, neck = [.75,1.25], head = .17, muzzle = col, legs = .055} = o;
@@ -19,7 +20,7 @@ function animal(F, o){
     for (const x of [-1,1]) F.tube([[x*len*.66,.7,k*fat*.5],[x*len*.7,.36,k*fat*.52],[x*len*.66,.02,k*fat*.52]],t => legs*(1.5-t*.6),leg,7); }
   F.tube([[-len*.95,.88,0],[-len*1.16,.66,0],[-len*1.14,.4,0]],t => .035*(1-t*.3),leg,5);
 }
-function person(F, shirt, skin = C(.72,.48,.32), hat){ F.cyl(0,.32,0,.15,.6,shirt,10,[1.15,.75]); F.ball(0,.6,0,[.12,.09,.1],shirt,9,6); F.ball(0,.79,0,.11,skin,10,7); for (const k of [-1,1]) F.tube([[0,.6,k*.1],[.06,.42,k*.17],[.14,.34,k*.13]],.035,skin,5); if (hat) hat(F); }
+export function person(F, shirt, skin = C(.72,.48,.32), hat){ F.cyl(0,.32,0,.15,.6,shirt,10,[1.15,.75]); F.ball(0,.6,0,[.12,.09,.1],shirt,9,6); F.ball(0,.79,0,.11,skin,10,7); for (const k of [-1,1]) F.tube([[0,.6,k*.1],[.06,.42,k*.17],[.14,.34,k*.13]],.035,skin,5); if (hat) hat(F); }
 
 // ---------- Ancient Egypt: stepped pyramids with golden tips, sphinx, temple, obelisks, the Nile with sailing boats, camels, palms, sun ----------
 export function generateEgypt(){
