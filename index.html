@@ -174,6 +174,11 @@
         <option value="voxel">🟩 Voxel terrain</option>
       </optgroup>
       <optgroup label="Math">
+        <option value="gyroid">🌀 Minimal surface</option>
+        <option value="attractor">🦋 Strange attractor</option>
+        <option value="hopf">🪢 Linked rings</option>
+        <option value="fractaltree">🌳 Fractal tree</option>
+        <option value="platonic">⭐ Kepler's solids</option>
         <option value="hilbert">🐍 Hilbert snake</option>
         <option value="knot">➰ Knot</option>
         <option value="pipes">🚰 Pipes</option>
@@ -203,7 +208,7 @@
 </div>
 <div id="motifpanel"></div>
 <div id="toast"></div>
-<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>right-drag, or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Spread the cubes</td><td>Shift + wheel · Page up / down</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
+<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>right-drag, or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Spread the cubes</td><td>Shift + wheel · Page up / down</td></tr><tr><td>Pack together / open</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
 <div id="work" role="status" aria-hidden="true"><div class="card"><div id="workgrid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b id="workname"></b><span id="worktext"></span></div></div></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
@@ -211,7 +216,7 @@
 <div class="finger" id="f0"></div><div class="finger" id="f1"></div><div class="finger" id="f2"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) · twist = roll · anywhere: pinch = zoom<br>3 fingers: pull the cubes apart or push them together · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) · twist = roll · anywhere: pinch = zoom<br>3 fingers: pull the cubes apart or push them together · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together / open</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -633,7 +638,11 @@ function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
   const snap = viewSnapshot(), base = ASSEMBLED;
   const changed = snap.offs.some(o=>o.lengthSq() > 1e-4) || Math.abs(snap.spread-base) > 0.01 || snap.pos.lengthSq() > 1e-4;
-  if (changed) pushAction({type:'pack', offs:snap.offs, spread:snap.spread, pos:snap.pos});
+  const now = performance.now(); if (now - (V.packT || 0) < 600) return; V.packT = now;
+  if (!changed){                               // already together: the same double tap opens the cube – the way out where three fingers do not work
+    pushAction({type:'view', spread:snap.spread, pos:snap.pos, dist:snap.dist, qDelta:new THREE.Quaternion()}); V.spreadK = Math.min(SPREAD_MAX, 1.75); tourEv('spread'); return;
+  }
+  pushAction({type:'pack', offs:snap.offs, spread:snap.spread, pos:snap.pos});
   V.packing = true;
   tourEv('pack');
 }
@@ -697,8 +706,8 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','gyroid','attractor','hopf','fractaltree','platonic','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -831,7 +840,7 @@ async function applyMotif(restore){
   return true;
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -1022,7 +1031,7 @@ canvas.addEventListener('pointerdown', e=>{
   if (pull) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
-  if (pointers.size >= 3 || tri){ if (pointers.size >= 3) startTri(); return; }
+  if (pointers.size >= 3 || tri){ startTri(); return; }
   rotDrag = null;
   if (pointers.size === 1 && superMode && selected !== null && !busy){
     const h = pickHit(e.clientX, e.clientY);                   // remember WHICH face of the cube the thumb touches
@@ -1039,7 +1048,7 @@ canvas.addEventListener('pointerdown', e=>{
     if (h){ const r = root.worldToLocal(h.point.clone()), rel = r.clone().sub(h.object.position);
       rubDrag = {x:e.clientX, y:e.clientY, slot:h.object.userData.slot, r, k:[0,1,2].reduce((b,i) => Math.abs(rel.getComponent(i)) > Math.abs(rel.getComponent(b)) ? i : b, 0), t:null, angle:0}; }
   }
-  if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:performance.now(), moved:false, stopOnly: Math.abs(vel.x)+Math.abs(vel.y) > 0.01};   // a tap on a spinning cube just stops it
+  if (pointers.size === 1) downInfo = {x:e.clientX, y:e.clientY, t:e.timeStamp, moved:false, stopOnly: Math.abs(vel.x)+Math.abs(vel.y) > 0.01};   // a tap on a spinning cube just stops it
   else if (pointers.size === 2){
     sliceDrag = null;
     if (rotDrag){ const u = cubes[rotDrag.ci].userData; u.rot.copy(rotDrag.base); rotDrag = null; }     // a second finger cancels the turn
@@ -1047,7 +1056,7 @@ canvas.addEventListener('pointerdown', e=>{
     if (downInfo) downInfo.moved = true;
     const [a,b] = [...pointers.values()];
     for (const q of [a, b]){ q.x0 = q.x; q.y0 = q.y; }
-    pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = angle0 = Math.atan2(b.y-a.y, b.x-a.x);
+    pinchDist0 = pinchFirst = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; lastAngle = angle0 = Math.atan2(b.y-a.y, b.x-a.x);
     mid0 = {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; panMid = {x:mid0.x, y:mid0.y};
     const g = grabGroup(a, b);               // what do the two fingers span? (cube / column / plane / whole cube)
     layerDrag = rubikMode ? null : g.layer; onCubes = g.both;       // (no pulling out of layers in Rubik's Cube mode)
@@ -1059,30 +1068,31 @@ canvas.addEventListener('pointerdown', e=>{
   vel.x = vel.y = 0; spin = 0;
   $('help').style.opacity = 0;
 });
+/* Fingers that lie close together melt into one for the touch screen: the third one often shows up only while they part, and one vanishes while they close.
+   So a late third finger takes back what the first two did, and once three were seen the gesture goes on with the two that are left. */
 /* three fingers, anywhere: pull the 27 cubes apart or push them together. Devices that only know two fingers keep "two fingers beside the cube". */
-let threeOK = navigator.maxTouchPoints >= 3, tri = null;
+let threeOK = navigator.maxTouchPoints >= 3, tri = null, pinchFirst = 0;
 function triSize(){ const P = [...pointers.values()], cx = P.reduce((a,p) => a+p.x, 0)/P.length, cy = P.reduce((a,p) => a+p.y, 0)/P.length; return {cx, cy, r:P.reduce((a,p) => a+Math.hypot(p.x-cx, p.y-cy), 0)/P.length}; }
 function startTri(){
-  threeOK = true;
+  threeOK = true; let already = 1;                                  // how far the fingers had already parted before the third one was seen
   if (!tri){
     if (gestureSnap && twoMode && twoMode !== 'pending'){          // the first two fingers have already moved something
-      if (performance.now() - twoTap.t > 400) commitTwo();
-      else if (twoMode === 'layer' && layerDrag) layerDrag.slots.forEach((t, i) => SOFF[t].copy(layerDrag.starts[i]));      // the third finger just came a little late
-      else { root.position.copy(gestureSnap.pos); root.quaternion.copy(gestureSnap.q); dist = gestureSnap.dist; V.spreadK = gestureSnap.spread; }
+      if (performance.now() - twoTap.t > 2000) commitTwo();
+      else if (twoMode === 'layer' && layerDrag) layerDrag.slots.forEach((t, i) => SOFF[t].copy(layerDrag.starts[i]));      // the third finger was seen late
+      else { root.position.copy(gestureSnap.pos); root.quaternion.copy(gestureSnap.q); dist = gestureSnap.dist; V.spreadK = gestureSnap.spread; const [a, b] = [...pointers.values()]; if (twoMode === 'zoom') already = Math.min(3, Math.max(1, Math.hypot(a.x-b.x, a.y-b.y)/Math.max(30, pinchFirst))); }
     }
     layerDrag = null; twoMode = null; gestureSnap = null; twoTap = null; downInfo = null; showGesture(null); grabSet = null; refresh();
     tri = {snap:viewSnapshot()};
   }
-  tri.r0 = Math.max(20, triSize().r); tri.k0 = V.spreadK; tri.on = false; vel.x = vel.y = 0; spin = 0;
+  tri.r0 = Math.max(16, triSize().r); tri.k0 = V.spreadK; tri.on = already > 1.05; if (tri.on){ tri.r0 /= already; V.packing = false; } vel.x = vel.y = 0; spin = 0;
 }
 function triStep(){
-  if (pointers.size < 3) return; const {cx, cy, r} = triSize();
-  if (!tri.on){ if (Math.abs(r - tri.r0) < 5) return; tri.on = true; tri.r0 = Math.max(20, r); V.packing = false; }
+  if (pointers.size < 2) return; const {cx, cy, r} = triSize();
+  if (!tri.on){ if (Math.abs(r - tri.r0) < (pointers.size > 2 ? 5 : 9)) return; tri.on = true; tri.r0 = Math.max(16, r); V.packing = false; }
   V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, tri.k0 * r / tri.r0)); showGesture('spread', cx, cy);
 }
 function endTri(){                                                  // over when the last finger has left: the others must not start something new
-  if (pointers.size >= 3) return startTri();
-  if (pointers.size) return;
+  if (pointers.size) return startTri();                             // go on from here with the fingers that are left
   if (Math.abs(V.spreadK - tri.snap.spread) > .01){ pushAction({type:'view', spread:tri.snap.spread, pos:tri.snap.pos, dist:tri.snap.dist, qDelta:new THREE.Quaternion()}); tourEv('spread'); }
   tri = null; showGesture(null);
 }
@@ -1196,7 +1206,7 @@ function endPointer(e){
   }
   if (pointers.size === 0 && performance.now() - lastMoveT > 110) vel.x = vel.y = 0;   // finger rested before lifting: no flick
   if (pointers.size === 0 && downInfo){
-    if (!downInfo.moved && !downInfo.stopOnly && (!sliceMode || !pickCube(e.clientX, e.clientY)) && performance.now()-downInfo.t < 500) tap(e.clientX, e.clientY);
+    if (!downInfo.moved && !downInfo.stopOnly && (!sliceMode || !pickCube(e.clientX, e.clientY)) && e.timeStamp-downInfo.t < 500) tap(e.clientX, e.clientY, downInfo.t);
     downInfo = null;
   }
 }
@@ -1316,13 +1326,12 @@ function grabGroup(a, b){
   return {both:true, layer:{ slots:group, starts:group.map(s => SOFF[s].clone()) }, sa, sb};
 }
 
-function tap(x, y){
+function tap(x, y, now = performance.now()){                      // now: when the finger touched, not when a busy phone got round to it
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
   const hits = ray.intersectObjects(cubes, false);
   if (!hits.length){
     selected = null; refresh();
-    const now = performance.now();
     const isVol = !$('seethru').hidden;                    // scan slice motif: a tap on the background cycles the scan view
     if (now - lastEmptyTap.t < 380 && Math.hypot(x-lastEmptyTap.x, y-lastEmptyTap.y) < 50){ if (isVol) cycleSee(-1, true); packTogether(); lastEmptyTap.t = 0; }   // double tap = pack together (undo the view change of the first tap)
     else { lastEmptyTap = {t:now, x, y}; if (isVol) cycleSee(1); }
@@ -1343,7 +1352,7 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1442,7 +1451,7 @@ const TOUR_TOUCH = [
   {ic:'✥', t:'Pull cubes out', x:'Two fingers on a row of cubes: a blue frame shows what they hold – one cube, a row, a plane or everything. Then slide. Wrong part? Just lift the fingers.', ev:'layer', demo:'layer', not:'rubik'},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
   {ic:'⤢', t:'Spread out', x:navigator.maxTouchPoints >= 3 ? 'Three fingers: pull all cubes apart, or push them together again.' : 'Two fingers beside the cube: pinch open to make gaps.', ev:'spread', demo:'spread'},
-  {ic:'📦', t:'Pack together', x:'Double-tap beside the cube.', ev:'pack', demo:'pack'},
+  {ic:'📦', t:'Pack together', x:'Double-tap beside the cube. Once more opens it again.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.", ev:'turn', demo:'turnlayer', only:'rubik'},
   {ic:'🌀', t:'Turn a cube', x:'Super Heavy: tap a cube, then drag over it. It turns and clicks into place. The ⟳ button shows what is still turned wrong.', ev:'rotcube', demo:'rotcube', only:'heavy'},
   {ic:'↩', t:'Undo', x:'Undo takes back any step – swaps and moves.', ev:'undo', demo:'undo'},
@@ -1453,7 +1462,7 @@ const TOUR_MOUSE = [
   {ic:'✥', t:'Pull a layer out', x:'Drag a cube with the right mouse button (or hold Shift and drag). A right-click puts it back.', ev:'layer', demo:null, not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Turn the mouse wheel.', ev:'zoom', demo:null},
   {ic:'⤢', t:'Spread out', x:'Hold Shift and turn the mouse wheel.', ev:'spread', demo:null},
-  {ic:'📦', t:'Pack together', x:'Double-click beside the cube.', ev:'pack', demo:'pack'},
+  {ic:'📦', t:'Pack together', x:'Double-click beside the cube. Once more opens it again.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a layer.", ev:'turn', demo:'turnlayer', only:'rubik'},
   {ic:'🌀', t:'Turn a cube', x:'Super Heavy: click a cube, then drag over it.', ev:'rotcube', demo:'rotcube', only:'heavy'},
   {ic:'↩', t:'Undo', x:'Undo takes back any step.', ev:'undo', demo:'undo'},
