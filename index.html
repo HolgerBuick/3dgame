@@ -227,7 +227,7 @@
 <div class="finger" id="f0"></div><div class="finger" id="f1"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the middle cube of a side (outer layer) or of an edge (middle layer) until it shimmers, then slide: pull the layer out<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the middle cube of a side (outer layer) or of an edge (middle layer) until it shimmers, then slide: pull the layer out · on a seam: both layers<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -1041,12 +1041,25 @@ function layerOf(s, k = null){
   const mid = all.filter(a => slotCoord(s, a) === 1), a = part.length === 18 && thin !== undefined ? thin : mid.length === 2 ? all.find(a => !mid.includes(a)) : mid.length === 1 ? mid[0] : k;
   if (a === null) return null; const L = layer(a); return L.length === 9 ? L : null;
 }
+// Which layers does the finger hold? On the seam between two cubes it touches two layers at once: both come along. Otherwise the one the cube stands for.
+// How wide the seam counts depends a little on the size of the finger, if the screen reports it; the middle of a cube always means one layer.
+function layersAt(h, e, k = null){
+  const s = h.object.userData.slot, d = slotDisp(s), f = faceAxis(h), r = root.worldToLocal(h.point.clone()).sub(h.object.position);
+  const wide = e.pointerType === 'mouse' ? 0 : Math.max(e.width || 0, e.height || 0), seam = e.pointerType === 'mouse' ? .1*SIZE : wide > 4 ? Math.min(.17*SIZE, Math.max(.12*SIZE, wide*worldPerPixel()*.12)) : .145*SIZE;
+  let best = null, gap = seam;
+  for (let a=0;a<3;a++){
+    if (a === f) continue; const x = r.getComponent(a), to = slotCoord(s, a) + Math.sign(x), g = SIZE/2 - Math.abs(x); if (g >= gap || to < 0 || to > 2) continue;
+    const both = [slotCoord(s, a), to].map(c => [...Array(27).keys()].filter(t => slotCoord(t, a) === c && slotDisp(t).distanceTo(d) <= .05)); if (both.some(L => L.length !== 9)) continue;      // whole layers only, and only those that still hang together
+    gap = g; best = both.flat();
+  }
+  return best || layerOf(s, k);
+}
 const faceAxis = h => { const r = root.worldToLocal(h.point.clone()).sub(h.object.position); return [0,1,2].reduce((b,i) => Math.abs(r.getComponent(i)) > Math.abs(r.getComponent(b)) ? i : b, 0); };
 // One finger that rests on a cube: after a moment the layer it stands for shimmers – it has come loose – and follows the finger. Moving at once turns the cube.
 const HOLD = 420; let press = null;
 function startHold(e){
   if (rubikMode || sliceMode || busy || rotDrag || V.intro) return; const h = pickHit(e.clientX, e.clientY); if (!h) return;
-  const slot = h.object.userData.slot, slots = layerOf(slot); if (!slots) return;
+  const slot = h.object.userData.slot, slots = layersAt(h, e); if (!slots) return;
   press = {id:e.pointerId, slot, slots, t0:performance.now(), timer:setTimeout(armHold, HOLD)}; V.looseFrom = slot; V.looseSet = new Set(slots);
 }
 function cancelHold(){ if (press){ clearTimeout(press.timer); press = null; } }
@@ -1064,7 +1077,7 @@ const worldPerPixel = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/
 function startPull(e){
   if (e.pointerType === 'touch' || pointers.size || pull || !(e.button === 2 || e.button === 0 && (e.shiftKey || ['1','2','3'].some(k => held.has(k))))) return false;
   const h = pickHit(e.clientX, e.clientY), c = h && h.object; if (c && (rubikMode || busy)) return e.button === 2;
-  pull = {id:e.pointerId, x:e.clientX, y:e.clientY, slot:c ? c.userData.slot : null, slots:h && pullSize() === 3 ? layerOf(c.userData.slot, faceAxis(h)) || pullGroup(c.userData.slot, faceAxis(h), 3) : null, size:pullSize(), g:null, snap:viewSnapshot(), moved:false}; vel.x = vel.y = 0; spin = 0;
+  pull = {id:e.pointerId, x:e.clientX, y:e.clientY, slot:c ? c.userData.slot : null, slots:h && pullSize() === 3 ? layersAt(h, e, faceAxis(h)) || pullGroup(c.userData.slot, faceAxis(h), 3) : null, size:pullSize(), g:null, snap:viewSnapshot(), moved:false}; vel.x = vel.y = 0; spin = 0;
   return true;
 }
 function movePull(e){
@@ -1482,7 +1495,7 @@ const TOUR_TOUCH = [
   {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Twist and move the cube at the same time.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Pull a layer out', x:'Hold one finger still on the middle cube of a side until its layer shimmers, then slide it anywhere. The middle cube of an edge holds the middle layer.', ev:'layer', demo:'layer', not:'rubik'},
+  {ic:'✥', t:'Pull a layer out', x:'Hold one finger still on the middle cube of a side until its layer shimmers, then slide it anywhere. The middle cube of an edge holds the middle layer, a finger on the seam between two cubes holds both layers.', ev:'layer', demo:'layer', not:'rubik'},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
   {ic:'📦', t:'Pack together', x:'Double-tap beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.", ev:'turn', demo:'turnlayer', only:'rubik'},
@@ -1747,7 +1760,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get pull(){return pull}, layerOf, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
