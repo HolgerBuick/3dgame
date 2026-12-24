@@ -20,7 +20,7 @@
   .ibtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .ibtn:active{background:#ffffff30}
   .ibtn.on{background:#7f9cff38;border-color:#9fb6ffaa;color:#fff}
-  #tools{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:clamp(4px,1.6vw,11px);z-index:3}
+  #tools{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px + var(--lift, 0px));display:flex;gap:clamp(4px,1.6vw,11px);z-index:3}
   #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;pointer-events:none}
   #motifpanel{position:fixed;box-sizing:border-box;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(94vw,440px);max-height:min(74vh,calc(100vh - 90px));overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
   #motifpanel.show{display:block}
@@ -55,7 +55,7 @@
   [hidden]{display:none !important}
   #update{background:#2fa86666;border-color:#2fa866;color:#fff;font-size:20px}
   #gest{position:fixed;transform:translate(-50%,-100%);background:#000b;padding:5px 11px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:5}
-  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px);transform:translateX(-50%);background:#000c;padding:9px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
+  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px + var(--lift, 0px));transform:translateX(-50%);background:#000c;padding:9px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
   #ioshint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#10172bf2;border:1px solid #ffffff40;border-radius:16px;padding:18px 20px;text-align:center;line-height:1.6;font-size:15px;z-index:5}
   #ioshint button{margin-top:10px;min-height:40px}
   #ioshint button,#tour button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:12px;padding:8px 14px}
@@ -76,7 +76,7 @@
   body.solved #next{visibility:visible;pointer-events:auto} #next:active{background:#3a5190}
   body.solved #pvbox{visibility:hidden}
   #fact{margin:12px auto 0;max-width:330px;padding:0 14px;box-sizing:border-box;font-size:13.5px;line-height:1.4;font-weight:400;color:#c3cde6;text-wrap:balance} #fact b{display:block;color:#e8ecf5;font-weight:600;margin-bottom:2px}
-  @media (orientation:portrait){ #fact{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 144px)} #next{position:fixed;left:50%;transform:translateX(-50%);margin:0;bottom:calc(env(safe-area-inset-bottom) + 88px)} }
+  @media (orientation:portrait){ #fact{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 144px + var(--lift, 0px))} #next{position:fixed;left:50%;transform:translateX(-50%);margin:0;bottom:calc(env(safe-area-inset-bottom) + 88px + var(--lift, 0px))} }
   @media (orientation:portrait) and (max-height:720px){ #msg{top:calc(env(safe-area-inset-top) + 10px)} #msg .okring{width:40px;height:40px;margin-bottom:6px} #msg .halo{top:20px} #msg .t{font-size:16px} #fact{position:static;margin:6px auto 0;font-size:12.5px;line-height:1.35} #fact b{display:none} }
   @media (orientation:landscape) and (max-height:560px){ #msg{right:66%;top:50%;transform:translateY(-54%)} }
   #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
@@ -111,6 +111,7 @@
   #tour.ok{border-color:#2fa866}
   #tour.ok .ic{animation:pop .5s}
   @keyframes pop{50%{transform:scale(1.4)}}
+  @media (orientation:landscape) and (max-height:560px){ #tour{left:10px;transform:none;width:min(290px,32vw)} #tour .ic{display:none} #tour .dots{display:none} #tour .ft{justify-content:flex-end} }
   .finger{position:fixed;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#ffffff55;border:2px solid #fff;box-shadow:0 0 14px #fff8;
           pointer-events:none;z-index:4;opacity:0;transition:opacity .15s}
   .ibtn.pulse{animation:pulse 1.2s infinite}
@@ -242,7 +243,7 @@
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
 <div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the middle cube of a side (outer layer) or of an edge (middle layer) until it shimmers, then slide: pull the layer out · on a seam: both layers<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
-<div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
+<div id="credit"></div>
 <div id="bar">
 </div>
 
@@ -276,7 +277,12 @@ const root = new THREE.Group();      // rotated by the user
 scene.add(root);
 root.quaternion.setFromEuler(new THREE.Euler(0.5, -0.7, 0));
 
-let dist = 9, viewUp = 0;
+let dist = 9, viewUp = 0, tourLift = 0;                  // tourLift: how far the cube is moved up to stay clear of the tour card
+function applyView(){
+  const w = innerWidth, h = innerHeight, up = viewUp + tourLift;
+  if (up) camera.setViewOffset(w, h, 0, up, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
 function resize(){
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
@@ -284,9 +290,8 @@ function resize(){
   // keep the cube fully visible on narrow (portrait) screens
   camera.userMin = camera.aspect < 1 ? Math.max(9, 9 / camera.aspect * 0.78) : 9 * Math.max(1, .78*h/(h - 84));
   viewUp = camera.aspect < .75 ? 0 : 36;                      // wide screens: the cube sits in the middle of the space above the buttons
-  if (viewUp) camera.setViewOffset(w, h, 0, viewUp, w, h); else camera.clearViewOffset();
   dist = Math.max(dist, camera.userMin * 0.7);
-  camera.updateProjectionMatrix();
+  applyView();
   const pb = document.getElementById('pvbox').style; pb.width = pb.height = Math.round(Math.min(w, h) * 0.34) + 'px';       // preview box, also the area to tap
 }
 addEventListener('resize', () => { resize(); touch(); }); resize();
@@ -493,14 +498,16 @@ function rotOK(c){                                // is the piece in this cube t
 }
 const wrongRot = c => tracksRot() && !rotOK(c);
 function isSolved(){ return state.every((ci,s)=>ci===s || (!cubes[ci].userData.piece && !cubes[s].userData.piece)) && !cubes.some(wrongRot); }
+// Mixes so that exactly n swaps are needed to sort the cubes again: no swap takes back an earlier one.
 function seedShuffle(n){
   state = [...Array(27).keys()];
-  let swaps = 0;
-  while (swaps < n || isSolved()){
+  const together = (a, b) => { let s = a; do { if (s === b) return true; s = state[s]; } while (s !== a); return false; };   // same cycle: swapping would undo work
+  for (let swaps = 0; swaps < n;){
     const a = Math.floor(Math.random()*27), b = Math.floor(Math.random()*27);
-    if (a===b) continue;
+    if (together(a, b)) continue;
     [state[a], state[b]] = [state[b], state[a]]; swaps++;
   }
+  if (isSolved()) seedShuffle(n);
 }
 // ---- Rubik's Cube mode: only whole layers (9 cubes) turn, by quarter turns around the centre ----
 const idxOf = (x,y,z) => x*9 + y*3 + z;
@@ -544,9 +551,9 @@ async function newLevel(restore, keepPieces){
   if (!keepPieces && !(await applyMotif(restore))) return false;
   if (preGlass){ setGlassMode(preGlass); preGlass = null; }
   const before = keepPieces && root.visible ? cubes.map(c => ({p:c.position.clone(), q:c.quaternion.clone()})) : null;
-  const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
+  const n = 3 + level*2;                  // swaps needed: 5 at level 1, 23 at level 10
   layerTurn = null; busy = false; rubDrag = null;
-  if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(Math.min(8 + level*2, 24)); }
+  if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(8 + level*2); }
   else {
   // Super Heavy: some pieces start turned the wrong way (more of them in higher levels)
   const pTurn = Math.min(0.85, 0.35 + level*0.05);
@@ -995,7 +1002,9 @@ function updateSliceDrag(x, y){
   slice[ax[0]] = (((slice[ax[0]] + a/per) % 1) + 1) % 1; slice[ax[1]] = (((slice[ax[1]] + bb/per) % 1) + 1) % 1;
   applySlice();
 }
-function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').style.opacity = 0; }
+function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[m]){ $('credit').innerHTML = s.credit; $('credit').style.opacity = .45; } else $('credit').innerHTML = ''; }
+// a long credit needs several lines on a narrow screen: then the buttons (and what stands above them) move up
+if (window.ResizeObserver) new ResizeObserver(() => { const h = $('credit').offsetHeight; document.body.style.setProperty('--lift', Math.max(0, h + 9 - 22) + 'px'); }).observe($('credit'));
 const volMats = {}, stepsU = {value:14};            // samples per little cube: few while something moves, many for the still picture
 let seeMode = +(localStorage.getItem('cubeswap-see') ?? 1);   // 0 solid slices, 1 dark is clear, 2 bright is clear
 // Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
@@ -1117,7 +1126,7 @@ function dropHold(){                                                // a second 
   const p = pull; pull = null; if (p.g){ p.g.slots.forEach((t, i) => SOFF[t].copy(p.g.starts[i])); } grabSet = null; refresh();
   pointers.set(p.id, {x:p.cx, y:p.cy}); downInfo = null;
 }
-const worldPerPixel = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/innerHeight;
+const worldPerPixel = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/innerHeight/camera.zoom;
 function startPull(e){
   if (e.pointerType === 'touch' || pointers.size || pull || !(e.button === 2 || e.button === 0 && (e.shiftKey || ['1','2','3'].some(k => held.has(k))))) return false;
   const h = pickHit(e.clientX, e.clientY), c = h && h.object; if (c && (rubikMode || busy)) return e.button === 2;
@@ -1377,8 +1386,8 @@ function startView(curD, mx, my, ang){
   view2 = {zoom:twoMode === 'zoom', roll:twoMode === 'roll', ang, mx, my}; pinchStart = dist; pinchDist0 = curD;
 }
 function viewStep(curD, mx, my, ang, wrap){
-  const v = view2, unit = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;                     // world units per pixel
-  const at = (x, y, u) => new THREE.Vector3((x - innerWidth/2)*u, -(y - innerHeight/2 + viewUp)*u, 0);                      // the place under a point of the screen
+  const v = view2, unit = worldPerPixel;                                                                                   // world units per pixel
+  const at = (x, y, u) => new THREE.Vector3((x - innerWidth/2)*u, -(y - innerHeight/2 + viewUp + tourLift)*u, 0);                      // the place under a point of the screen
   const rel = root.position.clone().sub(at(v.mx, v.my, unit())), d = wrap(ang - v.ang);
   if (v.roll){ const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -d); root.quaternion.premultiply(q); rel.applyQuaternion(q); v.ang = ang; }
   else if (Math.abs(d) > .14 && Math.abs(d)*curD/2 > 10){ v.roll = true; v.ang = ang; }
@@ -1621,15 +1630,16 @@ function slotScreen(s){
 }
 const visibleAt = (s, p) => { const c = pickCube(p[0], p[1]); return !!c && c.userData.slot === s; };
 function okScreen(p){                  // not under the HUD, the preview, the tour card or the edges
-  const cardTop = $('tour').getBoundingClientRect().top || innerHeight - 200;
-  if (p[1] < 40 || p[1] > cardTop - 12 || p[0] < 28 || p[0] > innerWidth - 28) return false;
+  const card = $('tour').getBoundingClientRect(), tools = $('tools').getBoundingClientRect();
+  if (p[1] < 40 || p[1] > tools.top - 12 || p[0] < 28 || p[0] > innerWidth - 28) return false;
+  if (p[0] > card.left - 12 && p[0] < card.right + 12 && p[1] > card.top - 12 && p[1] < card.bottom + 12) return false;
   { const rc = $('pvbox').getBoundingClientRect(); if (p[0] > rc.left - 12 && p[1] < rc.bottom + 12) return false; }
   return true;
 }
 function visibleSlots(){ const r = []; for (let s=0;s<27;s++){ const p = slotScreen(s); if (okScreen(p) && visibleAt(s, p)) r.push([s, p]); } return r; }
 function cubeCenter(){ const v = root.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x+1)/2*innerWidth, (1-v.y)/2*innerHeight]; }
 function freeArea(){                     // a spot beside the cube where two fingers fit (or null)
-  const top = 40, bottom = $('tour').getBoundingClientRect().top - 10;
+  const top = 40, bottom = $('tools').getBoundingClientRect().top - 10;
   const free = p => okScreen(p) && !pickCube(p[0], p[1]);
   let best = null, bd = -Infinity;
   for (let y = top+20; y < bottom-20; y += 20) for (let x = 40; x < innerWidth-40; x += 20) for (const vert of [false, true]){
@@ -1676,6 +1686,22 @@ function placeFinger(id, p, press){
   if (!p){ el.style.opacity = 0; return; }
   el.style.left = p[0]+'px'; el.style.top = p[1]+'px'; el.style.opacity = 1;
   el.style.transform = `scale(${press ? 0.8 : 1})`; el.style.background = press ? '#ffffffaa' : '#ffffff55';
+}
+// Where the card lies over the cube, the cube moves up and, if that is not enough, gets a little smaller.
+function makeRoom(fk){
+  let lift = 0, zoom = 1;
+  if (tour.on){
+    const card = $('tour').getBoundingClientRect(), h = innerHeight;
+    const R = CR*1.72 / (2*camera.userMin*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/h);      // half the height of the cube on the screen, at the normal distance
+    if (card.right > innerWidth/2 - R*.8){
+      const top = $('pvbox').getBoundingClientRect().bottom - 20, mid = h/2 - viewUp;
+      zoom = Math.max(.65, Math.min(1, (card.top - top) / (2*R)));
+      lift = Math.max(0, mid - (card.top - R*zoom));
+    }
+  }
+  if (lift === tourLift && zoom === camera.zoom) return;
+  const k = Math.abs(lift - tourLift) < .5 && Math.abs(zoom - camera.zoom) < .003 ? 1 : 1 - Math.pow(.85, fk);      // the last bit in one step
+  tourLift += (lift - tourLift)*k; camera.zoom += (zoom - camera.zoom)*k; applyView(); touch();
 }
 function tourFrame(now){
   if (!tour.on) return;
@@ -1746,6 +1772,7 @@ function frame(){
   layout(false, fk);
   if (pointers.size === 2 && twoMode) twoFingerStep();
   tourFrame(nowT);
+  makeRoom(fk);
   if (pointers.size === 0){
     if (spin){ root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin*fk)); if (nowT - spinT0 > 60000 && (spin *= Math.pow(.98, fk)) < 1e-4) spin = 0; }     // the finished picture turns for a minute, then rests
     else if (Math.abs(vel.x)+Math.abs(vel.y) > 1e-4){      // inertia after a flick
