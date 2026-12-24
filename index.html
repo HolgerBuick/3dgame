@@ -337,7 +337,7 @@ function layout(snap, fk = 1){
     u.mat.opacity = u.op * a;
     u.mat.visible = a > 0.02;
     u.edges.visible = a > 0.02;
-    u.edges.material.opacity = 0.9 * a * (grabSet && !grabSet.has(s) ? .22 : 1);      // while a part is held, the glass of the others steps back
+    u.edges.material.opacity = 0.9 * a * (grabSet ? grabSet.has(s) ? .5 : .25 : 1);      // while a part is held, the glass of the others steps back
     // Hint on + a cube selected: the place where it belongs blinks
     if (hintOn && selected !== null && !solved){
       const target = cubes[state[selected]].userData.home;
@@ -501,17 +501,17 @@ const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1), O
 let grabSet = null;                            // cubes the two fingers hold (shown while moving them)
 // A glowing frame around the part that two fingers (or the mouse) hold: it shows what will move BEFORE it moves.
 // The edges in front are bright, those behind the pieces shine through faintly, so the part is seen in space.
-const MARK = 0x4fd6ff, mark = (() => {
+const MARK = 0x9cc4e4, mark = (() => {
   const g = new THREE.Group(), bar = new THREE.BoxGeometry(1,1,1), mk = (o, depthTest) => new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:o, depthTest, depthWrite:false});
   const add = (m, n, order) => { const x = new THREE.InstancedMesh(bar, m, n); x.frustumCulled = false; x.renderOrder = order; g.add(x); return x; };
-  const skin = new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:.13, depthWrite:false, side:THREE.DoubleSide}), body = new THREE.Mesh(bar, skin);
+  const skin = new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:.07, depthWrite:false, side:THREE.DoubleSide}), body = new THREE.Mesh(bar, skin);
   body.renderOrder = 29; g.add(body); g.visible = false; root.add(g);
-  return {g, body, lines:[add(mk(.38, false), 144, 30), add(mk(1, true), 144, 31)], cells:add(new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:.1, depthWrite:false}), 27, 29), count:0, size:new THREE.Vector3(), m:new THREE.Matrix4(), p:new THREE.Vector3(), s:new THREE.Vector3(), q:new THREE.Quaternion()};
+  return {g, body, lines:[add(mk(.14, false), 144, 30), add(mk(.6, true), 144, 31)], cells:add(new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:.05, depthWrite:false}), 27, 29), count:0, size:new THREE.Vector3(), m:new THREE.Matrix4(), p:new THREE.Vector3(), s:new THREE.Vector3(), q:new THREE.Quaternion()};
 })();
 // The frame follows the real outline of the part: an edge is drawn where one or three of the four cubes around it belong to the part (or two diagonal ones).
 function placeMark(){
   mark.g.visible = grabSet !== null && grabSet.size > 0; if (!mark.g.visible) return;
-  const first = cubes.find(c => grabSet.has(c.userData.slot)), pitch = SP*V.k, pad = SIZE/2 + .035, th = .055, at = (a, i) => first.position.getComponent(a) + (i - slotCoord(first.userData.slot, a))*pitch;
+  const first = cubes.find(c => grabSet.has(c.userData.slot)), pitch = SP*V.k, pad = SIZE/2 + .035, th = .022, at = (a, i) => first.position.getComponent(a) + (i - slotCoord(first.userData.slot, a))*pitch;
   const has = (a, i, j, u, k, v) => { if (i < 0 || i > 2 || u < 0 || u > 2 || v < 0 || v > 2) return false; const c = [0,0,0]; c[a] = i; c[j] = u; c[k] = v; return grabSet.has(c[0]*9 + c[1]*3 + c[2]); };
   // which way the outline runs at the line (u,v) beside cube i along axis a; null = no edge there
   const edge = (a, i, u, v) => { const j = (a+1)%3, k = (a+2)%3, q = [has(a,i,j,u-1,k,v-1), has(a,i,j,u,k,v-1), has(a,i,j,u-1,k,v), has(a,i,j,u,k,v)], n = q.filter(Boolean).length; return n === 1 || n === 3 || n === 2 && q[0] === q[3] ? q : null; };
@@ -1459,7 +1459,7 @@ const TOUR_TOUCH = [
   {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Pull cubes out', x:'Two fingers on a row of cubes: a blue frame shows what they hold – one cube, a row, a plane or everything. Then slide. Wrong part? Just lift the fingers.', ev:'layer', demo:'layer', not:'rubik'},
+  {ic:'✥', t:'Pull cubes out', x:'Two fingers on a row of cubes: a fine frame shows what they hold – one cube, a row, a plane or everything. Then slide. Wrong part? Just lift the fingers.', ev:'layer', demo:'layer', not:'rubik'},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
   {ic:'⤢', t:'Spread out', x:navigator.maxTouchPoints >= 3 ? 'Three fingers: pull all cubes apart, or push them together again.' : 'Two fingers beside the cube: pinch open to make gaps.', ev:'spread', demo:'spread'},
   {ic:'📦', t:'Pack together', x:'Double-tap beside the cube. Once more opens it again.', ev:'pack', demo:'pack'},
