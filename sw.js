@@ -13,7 +13,7 @@ self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const old = await caches.open('cube-swap-v3');                    // take over scans that are already on the device
     if (await old.match('js/scenes.js')){ const c = await caches.open(SCANS); for (const f of MODELS){ const r = await old.match(f); if (r && !(await c.match(f))) await c.put(f, r); } }
-    for (const k of await caches.keys()) if (k !== CACHE && k !== SCANS) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('cube-swap-') && k !== CACHE && k !== SCANS) await caches.delete(k);
     await self.clients.claim();
   })());
 });
