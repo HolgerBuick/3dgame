@@ -34,7 +34,9 @@
   #motifpanel .item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:10px;min-height:42px;padding:6px 12px;font-size:15px;text-align:left;color:inherit}
   #motifpanel .item.cur{color:#ffb866;background:#ffffff12}
   #menu{position:fixed;z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
-  #menu.show{display:block}
+  #menu{box-sizing:border-box;max-height:calc(100vh - 84px);max-height:calc(100dvh - 84px);overflow:auto}
+  #menu.show{display:block} #menu button[hidden]{display:none}
+  @media (max-height:480px){ #menu.show{display:grid;grid-template-columns:1fr 1fr;column-gap:6px;width:max-content;max-width:94vw} }
   #menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;text-align:left}
   #menu button.active{color:#ffb866}
   #menu button.active svg{stroke:#ffb866}
@@ -65,6 +67,11 @@
   @keyframes okdraw{to{stroke-dashoffset:0}}
   @keyframes okhalo{0%{transform:scale(.7);opacity:.8}100%{transform:scale(3.6);opacity:0}}
   #tour .ic svg{width:30px;height:30px;stroke:#7ee0a8;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  #next{display:block;margin:16px auto 0;padding:11px 24px;border-radius:22px;border:1px solid #9fb6ff88;background:#24345ee6;color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;text-shadow:none;visibility:hidden}
+  body.solved #next{visibility:visible;pointer-events:auto} #next:active{background:#3a5190}
+  body.solved #pvbox{visibility:hidden}
+  @media (orientation:portrait){ #next{position:fixed;left:50%;transform:translateX(-50%);margin:0;bottom:calc(env(safe-area-inset-bottom) + 88px)} }
+  @media (orientation:landscape) and (max-height:560px){ #msg{right:66%;top:50%;transform:translateY(-54%)} }
   #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
   #keys{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;box-sizing:border-box;width:min(94vw,470px);max-height:88vh;overflow:auto;background:#10172bf7;border:1px solid #ffffff40;border-radius:16px;padding:16px 20px;font-size:14px;box-shadow:0 8px 34px #000a}
   #keys[hidden]{display:none} #keys h3{margin:0 0 8px;font-size:17px} #keys table{width:100%;border-collapse:collapse} #keys td{padding:5px 0;border-top:1px solid #ffffff14;vertical-align:top} #keys td+td{text-align:right;padding-left:14px;color:#a9c8ff}
@@ -189,7 +196,7 @@
 </div>
 <div id="motifpanel"></div>
 <div id="toast"></div>
-<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>right-drag, or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Spread the cubes</td><td>Shift + wheel · Page up / down</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
+<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>right-drag, or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Spread the cubes</td><td>Shift + wheel · Page up / down</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
 <div id="work" role="status" aria-hidden="true"><div class="card"><div id="workgrid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b id="workname"></b><span id="worktext"></span></div></div></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
@@ -231,13 +238,15 @@ const root = new THREE.Group();      // rotated by the user
 scene.add(root);
 root.quaternion.setFromEuler(new THREE.Euler(0.5, -0.7, 0));
 
-let dist = 9;
+let dist = 9, viewUp = 0;
 function resize(){
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w/h;
   // keep the cube fully visible on narrow (portrait) screens
-  camera.userMin = camera.aspect < 1 ? 9 / camera.aspect * 0.78 : 9;
+  camera.userMin = camera.aspect < 1 ? Math.max(9, 9 / camera.aspect * 0.78) : 9 * Math.max(1, .78*h/(h - 84));
+  viewUp = camera.aspect < .75 ? 0 : 36;                      // wide screens: the cube sits in the middle of the space above the buttons
+  if (viewUp) camera.setViewOffset(w, h, 0, viewUp, w, h); else camera.clearViewOffset();
   dist = Math.max(dist, camera.userMin * 0.7);
   camera.updateProjectionMatrix();
   const pb = document.getElementById('pvbox').style; pb.width = pb.height = Math.round(Math.min(w, h) * 0.34) + 'px';       // preview box, also the area to tap
@@ -535,7 +544,8 @@ function checkWin(){
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   V.spreadK = ASSEMBLED;
   document.body.classList.add('solved');
-  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div><small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`;
+  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}<button id="next">Next puzzle ›</button>`;
+  $('next').onclick = () => { if (solved && !pending) newLevel(); };
   $('msg').style.opacity = 1;
   spin = 0.004; spinT0 = performance.now(); $('help').style.opacity = 0; refresh();
 }
@@ -857,9 +867,10 @@ function makeVolume(key, buf){
         if (uMode == 0){ float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(tint(samp(vUVW)) * vec3(0.97, 0.98, 1.0) * l, 1.0); return; }
         // see-through: march through this little box; the darkest (or brightest) tissue is clear, the rest becomes translucent
         vec3 d = normalize(vP - vRo); vec3 inv = 1.0 / d; vec3 tb = (sign(d) * uHalf - vP) * inv; float tEx = max(min(tb.x, min(tb.y, tb.z)), 0.0);
-        float dt = tEx / float(uSteps); vec3 L = normalize(vL) * 0.016; vec3 acc = vec3(0.0); float A = 0.0;
+        float dt = tEx / float(uSteps); float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));      // every pixel starts a little deeper or shallower: no wood grain
+         vec3 L = normalize(vL) * 0.016; vec3 acc = vec3(0.0); float A = 0.0;
         for (int s = 0; s < uSteps && A < 0.98; s++){
-          float t = (float(s) + 0.5) * dt; vec3 c = samp(vUVW + d * t * uUVWScale); float lum = dot(c, vec3(0.3, 0.55, 0.15));
+          float t = (float(s) + j) * dt; vec3 c = samp(vUVW + d * t * uUVWScale); float lum = dot(c, vec3(0.3, 0.55, 0.15));
           float o = uMode == 1 ? smoothstep(uWin.x, uWin.y, lum) : 1.0 - smoothstep(0.25, 0.9, lum);
           if (o < 0.01) continue;
           float slope = (lum - dot(samp(vUVW + d * t * uUVWScale + L), vec3(0.3, 0.55, 0.15))) * (uMode == 1 ? 1.0 : -1.0);     // tissue that thins out towards the light is lit, the other side lies in shadow
@@ -939,6 +950,7 @@ function endPull(){
     const d = SOFF[p.slot].clone(), slots = [...Array(27).keys()].filter(t => SOFF[t].distanceTo(d) <= .05); pushAction({type:'layer', slots, from:slots.map(t => SOFF[t].clone())}); slots.forEach(t => SOFF[t].set(0,0,0)); tourEv('merge'); }
 }
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+if (!matchMedia('(any-hover: hover)').matches && navigator.maxTouchPoints > 0) $('keysbtn').hidden = true;      // a phone without a mouse
 const showKeys = on => { $('keys').hidden = !on; };
 $('keysbtn').onclick = () => showKeys(true); $('keysclose').onclick = () => showKeys(false);
 const ARROWS = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]};
@@ -959,6 +971,7 @@ addEventListener('keydown', e => {
   if (ARROWS[k]){ e.preventDefault(); if (e.shiftKey) nudge(ARROWS[k]); else { held.add(k); spin = 0; vel.x = vel.y = 0; } return; }
   if (['q','e','+','=','-','PageUp','PageDown'].includes(k)){ e.preventDefault(); held.add(k); return; }
   if (e.repeat) return;
+  if (k === 'Enter' && solved && e.target.tagName !== 'BUTTON'){ $('next').click(); return; }
   if (k === ' '){ if (e.target.tagName === 'BUTTON') return; e.preventDefault(); packTogether(); }
   else if (k === 'z' || k === 'Backspace') $('undo').onclick();
   else if (k === 'h') $('hint').click(); else if (k === 'g') $('glassmode').click(); else if (k === 'n') $('newpuz').click(); else if (k === '?' || k === 'F1'){ e.preventDefault(); showKeys($('keys').hidden); }
@@ -1180,7 +1193,7 @@ function twoFingerStep(){
       dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
       // zoom towards the fingers: what is under them stays under them
       const wpp2 = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;
-      root.position.x += (mx - innerWidth/2)*(wpp2 - wpp); root.position.y -= (my - innerHeight/2)*(wpp2 - wpp);
+      root.position.x += (mx - innerWidth/2)*(wpp2 - wpp); root.position.y -= (my - innerHeight/2 + viewUp)*(wpp2 - wpp);
       root.position.clampLength(0, 6);
     }
     else if (twoMode === 'spread') V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadStart * curD / Math.max(10, pinchDist0)));
@@ -1552,7 +1565,7 @@ function touch(){ dirty = 3; }
 const seen = new Float64Array(10 + 27*13);
 function sceneChanged(){
   let i = 0, ch = false; const put = v => { if (Math.abs(seen[i] - v) > 1e-6){ seen[i] = v; ch = true; } i++; };
-  const q = root.quaternion, o = root.position; put(q.x); put(q.y); put(q.z); put(q.w); put(o.x); put(o.y); put(o.z); put(dist); put(previewOn ? 1 : 0); put(previewOn ? Math.round(pFit*2000) : 0);
+  const q = root.quaternion, o = root.position; put(q.x); put(q.y); put(q.z); put(q.w); put(o.x); put(o.y); put(o.z); put(dist); put(previewOn && !solved ? 1 : 0); put(previewOn ? Math.round(pFit*2000) : 0);
   for (const c of cubes){ const u = c.userData, p = c.position, r = c.quaternion, e = u.edges.material; put(p.x); put(p.y); put(p.z); put(r.x); put(r.y); put(r.z); put(r.w); put(c.scale.x);
     put(u.mat.visible ? u.mat.opacity : -1); put(u.mat.color.r + u.mat.color.b*7); put(u.mat.emissive.r); put(u.edges.visible ? e.opacity : -1); put(e.color.r + e.color.b*7); }
   return ch;
@@ -1591,7 +1604,7 @@ function frame(){
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, innerWidth, innerHeight);
   renderer.render(scene, camera);
-  if (previewOn && pRoot.children.length){
+  if (previewOn && !solved && pRoot.children.length){
     const rc = $('pvbox').getBoundingClientRect(), size = Math.round(rc.width), x = Math.round(rc.left), y = Math.round(innerHeight - rc.bottom);
     pRoot.quaternion.copy(root.quaternion);
     {                                                      // scale the picture so that it fills the box whatever the turn (smoothly)
