@@ -219,15 +219,15 @@
 </div>
 <div id="motifpanel"></div>
 <div id="toast"></div>
-<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold until it shimmers, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Spread the cubes</td><td>Shift + wheel · Page up / down</td></tr><tr><td>Pack together / open</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
+<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold on the middle cube of a side, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
 <div id="work" role="status" aria-hidden="true"><div class="card"><div id="workgrid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b id="workname"></b><span id="worktext"></span></div></div></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
 <div id="gest"></div>
-<div class="finger" id="f0"></div><div class="finger" id="f1"></div><div class="finger" id="f2"></div>
+<div class="finger" id="f0"></div><div class="finger" id="f1"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the cube until it shimmers, then slide: pull a layer out<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>3 fingers: pull the cubes apart or push them together · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together / open</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the middle cube of a side until its layer shimmers, then slide: pull the layer out<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -308,8 +308,7 @@ function place(){ state.forEach((ci, s) => { cubes[ci].userData.slot = s; }); la
 
 /* view settings */
 const ASSEMBLED = SIZE / SP * 0.997;            // spacing factor at which neighbouring pieces touch
-const SPREAD_MAX = 2.6;
-const V = { loose:0, looseFrom:0, shake:null, glass:true, k:1, glassA:1, packing:false, spreadK:1, spreadStart:1 };
+const V = { loose:0, looseFrom:0, looseSet:new Set(), shake:null, glass:true, k:1, glassA:1, packing:false, intro:null };
 const AXDIR = [0,1,2].map(a => { const d = new THREE.Vector3(); d.setComponent(a,1); return d; });
 const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 : s%3;
 // groups of cubes can be pulled out freely; offsets are in cube space
@@ -318,7 +317,24 @@ const SOFF = Array.from({length:27}, () => new THREE.Vector3());
 const tmp = new THREE.Vector3(), looseCol = new THREE.Color();
 // how far a slot is currently pulled out of the grid (sum of the offsets of the 3 layers it sits in)
 const slotDisp = s => SOFF[s];
+// They fly in from all sides, the core first and the corners last; the finished cube turns into place meanwhile.
+function startIntro(){
+  root.visible = true; V.intro = null; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const TURN = -1.5;
+  V.intro = {t:0, turned:0, TURN, end:0, c:slots.map((p, s) => {
+    const ring = [0,1,2].filter(a => slotCoord(s, a) !== 1).length, z = Math.random()*1.5 - 1.15, a = Math.random()*6.283, r = Math.sqrt(1 - Math.min(1, z*z)), R = 15 + Math.random()*9;
+    return {delay:[0,350,850,1450][ring] + Math.random()*[1,450,750,750][ring], dur:1500 + Math.random()*350, from:new THREE.Vector3(Math.cos(a)*r*R, Math.sin(a)*r*R, z*R),                                  // (as seen on the screen, never close to the camera)
+      axis:new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize(), spin:(3 + Math.random()*5)*(Math.random() < .5 ? -1 : 1)}; })};
+  V.intro.end = Math.max(...V.intro.c.map(c => c.delay + c.dur));
+  root.quaternion.premultiply(introQ.setFromAxisAngle(AXDIR[1], TURN));
+}
+const introQ = new THREE.Quaternion(), introV = new THREE.Vector3();
+function introStep(fk){
+  const I = V.intro; I.t += fk*16.67*(I.fast ? 3.5 : 1); const u = Math.min(1, I.t/I.end), turned = 1 - Math.pow(1 - u, 2.4);
+  root.quaternion.premultiply(introQ.setFromAxisAngle(AXDIR[1], -I.TURN*(turned - I.turned))); I.turned = turned; if (u >= 1) V.intro = null;
+}
 function layout(snap, fk = 1){
+  if (V.intro && !snap) introStep(fk);
   const ease = k => 1 - Math.pow(1 - k, fk);                        // same speed on 30, 60 and 120 Hz screens
   const LT = layerTurn;
   if (LT){
@@ -329,15 +345,15 @@ function layout(snap, fk = 1){
     }
     LT.q.setFromAxisAngle(LT.axis, LT.angle);
   }
-  const base = ASSEMBLED, gT = (V.glass || hintOn || rotHintOn) ? 1 : 0;       // helpers need the glass      // packing together: cubes close up without any gap
+  const gT = (V.glass || hintOn || rotHintOn) ? 1 : 0;       // helpers need the glass      // packing together: cubes close up without any gap
   let displaced = false;
   for (const o of SOFF){
     if (V.packing){ o.multiplyScalar(1 - ease(.18)); if (o.lengthSq() < 1e-5) o.set(0,0,0); }
     if (o.lengthSq() > 1e-4) displaced = true;
   }
-  if (V.packing){ V.spreadK += (base - V.spreadK) * ease(.18); root.position.multiplyScalar(1 - ease(.18)); if (root.position.lengthSq() < 1e-5) root.position.set(0,0,0); }
-  if (V.packing && !displaced && Math.abs(V.spreadK - base) < 0.01 && root.position.lengthSq() === 0){ V.spreadK = base; V.packing = false; SOFF.forEach(o => o.set(0,0,0)); }
-  const kT = V.spreadK, now = performance.now();
+  if (V.packing){ root.position.multiplyScalar(1 - ease(.18)); if (root.position.lengthSq() < 1e-5) root.position.set(0,0,0); }
+  if (V.packing && !displaced && root.position.lengthSq() === 0){ V.packing = false; SOFF.forEach(o => o.set(0,0,0)); }
+  const kT = ASSEMBLED, now = performance.now();
   // loose: 0 = firm, 1 = a layer can be pulled out; grows a little before that, so one can see it coming
   const looseT = pull && pull.hold ? 1 : press ? Math.max(0, Math.min(.45, (now - press.t0 - 170)/(HOLD - 170)*.45)) : 0, from = press ? press.slot : V.looseFrom || 0, was = V.loose;
   V.loose += (looseT - V.loose)*ease(looseT > V.loose ? .3 : .16); if (!looseT && V.loose < .01) V.loose = 0; if (was && !V.loose) refresh();
@@ -365,7 +381,7 @@ function layout(snap, fk = 1){
     c.quaternion.copy(u.rotVis);                                   // the glass cube turns together with the piece inside
     const inTurn = LT && LT.set.has(s);
     if (inTurn) c.quaternion.premultiply(LT.q);
-    const held = looseT ? !grabSet || grabSet.has(s) : u.lw > .25; u.lw = V.loose ? (u.lw || 0) + ((held ? (grabSet ? .5 : 1) : 0) - (u.lw || 0))*ease(.25) : 0;
+    const held = V.looseSet.has(s); u.lw = V.loose ? (u.lw || 0) + ((held ? (pull && pull.g || !looseT ? .5 : 1) : 0) - (u.lw || 0))*ease(.25) : 0;
     const lo = V.loose*u.lw, away = slots[s].distanceTo(slots[from]);
     if (lo > .004){                                               // an odd shimmer runs through the glass, away from the finger
       const wave = .5 + .5*Math.sin(now*.0055 - away*1.5); looseCol.setHSL(.70 + .22*wave, .75, .55);
@@ -377,7 +393,11 @@ function layout(snap, fk = 1){
     tmp.add(SOFF[s]);
     if (inTurn) tmp.applyQuaternion(LT.q);                        // a layer of the Rubik's Cube turning around the centre
     if (V.shake && V.shake.slots.has(s)){ const t = performance.now()-V.shake.t0; if (t < 450) tmp.x += Math.sin(t*0.045)*0.09*(1-t/450); else if (t > 600) V.shake = null; }
-    if (lo > .3 && !grabSet){ const j = now*.031 + s*2.4; tmp.x += Math.sin(j)*.035*lo; tmp.y += Math.sin(j*1.13 + 1)*.035*lo; tmp.z += Math.sin(j*.91 + 2)*.035*lo; }       // and it trembles
+    if (lo > .15 && looseT && !(pull && pull.g)){ const j = now*.031 + s*2.4; tmp.x += Math.sin(j)*.035*lo; tmp.y += Math.sin(j*1.13 + 1)*.035*lo; tmp.z += Math.sin(j*.91 + 2)*.035*lo; }       // and it trembles
+    if (V.intro){
+      const e = V.intro.c[s], left = Math.pow(1 - Math.max(0, Math.min(1, (V.intro.t - e.delay)/e.dur)), 3);             // 1 = far away, 0 = in place
+      tmp.add(introV.copy(e.from).multiplyScalar(left).applyQuaternion(introQ.setFromAxisAngle(AXDIR[2], left*1.1)).applyQuaternion(introQ.copy(root.quaternion).invert())); c.quaternion.premultiply(introQ.setFromAxisAngle(e.axis, e.spin*left)); c.position.copy(tmp); return;
+    }
     if (snap || inTurn) c.position.copy(tmp); else { c.position.lerp(tmp, ease(.35)); if (c.position.distanceToSquared(tmp) < 1e-8) c.position.copy(tmp); }
   });
   placeMark();
@@ -509,14 +529,14 @@ async function newLevel(restore, keepPieces){
   moves = 0; history = []; selected = null; solved = false;
   $('lvl').textContent = level; $('lvtxt').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
-  SOFF.forEach(o => o.set(0,0,0)); V.spreadK = 1; V.packing = false;
+  SOFF.forEach(o => o.set(0,0,0)); V.packing = false;
   V.glass = glassMode !== 'off';
   if (restore && restore.state){
     state = restore.state.slice(); moves = restore.moves|0; $('moves').textContent = moves;
     cubes.forEach((c, i) => { const q = restore.rots && restore.rots[i]; if (q){ c.userData.rot.fromArray(q); c.userData.rotVis.fromArray(q); } });
     if (V.glass !== (glassMode !== 'off')) V.glass = glassMode !== 'off';
   }
-  place(); refresh();
+  startIntro(); place(); refresh();
   return true;
 }
 const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1), ORANGE = new THREE.Color(1,0.62,0.2);
@@ -621,7 +641,6 @@ function checkWin(){
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
-  V.spreadK = ASSEMBLED;
   if (shownMotif && moves > 0 && history.length && !history.some(h => h.type === 'solve') && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved');
   $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${FACT[shownMotif]}</div>` : ''}<button id="next">Next puzzle ›</button>`;
@@ -649,7 +668,7 @@ function setGlassMode(m){
 $('glassmode').onclick = () => { preGlass = null; setGlassMode(GLASS_MODES[(GLASS_MODES.indexOf(glassMode)+1) % GLASS_MODES.length]); };
 // ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
-function viewSnapshot(){ return {spread:V.spreadK, pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
+function viewSnapshot(){ return {pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
 function autoSolve(){
   if (pending) return;                              // the cubes glide home by themselves; Undo brings the puzzle back
   const shifted = slice.some(v => v > 0.0005);                  // the scan was slid through the cube: Solve slides it back home too
@@ -675,24 +694,20 @@ function undoAction(h){
   else if (h.type === 'rot'){ cubes[h.ci].userData.rot.copy(h.from); moves = Math.max(0, moves-1); $('moves').textContent = moves; refresh(); }
   else if (h.type === 'layer') h.slots.forEach((sl,i) => SOFF[sl].copy(h.from[i]));
   else if (h.type === 'view'){
-    V.spreadK = h.spread; root.position.copy(h.pos); dist = h.dist;
+    root.position.copy(h.pos); dist = h.dist;
     root.quaternion.premultiply(h.qDelta.clone().invert());            // take back the roll of that gesture
   }
-  else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); V.spreadK = h.spread; root.position.copy(h.pos); }
+  else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); root.position.copy(h.pos); }
 }
 $('pvbox').onclick = () => { touch(); previewOn = !previewOn; $('pvbox').classList.toggle('off', !previewOn); };   // tap the preview to hide it; the grey area stays to bring it back
 $('undo').onclick = () => { tourEv('undo'); if (busy || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
-  const snap = viewSnapshot(), base = ASSEMBLED;
-  const changed = snap.offs.some(o=>o.lengthSq() > 1e-4) || Math.abs(snap.spread-base) > 0.01 || snap.pos.lengthSq() > 1e-4;
-  const now = performance.now(); if (now - (V.packT || 0) < 600) return; V.packT = now;
-  if (!changed){                               // already together: the same double tap opens the cube – the way out where three fingers do not work
-    pushAction({type:'view', spread:snap.spread, pos:snap.pos, dist:snap.dist, qDelta:new THREE.Quaternion()}); V.spreadK = Math.min(SPREAD_MAX, 1.75); tourEv('spread'); return;
-  }
-  pushAction({type:'pack', offs:snap.offs, spread:snap.spread, pos:snap.pos});
+  const snap = viewSnapshot();
+  const changed = snap.offs.some(o=>o.lengthSq() > 1e-4) || snap.pos.lengthSq() > 1e-4;
+  tourEv('pack'); if (!changed) return;
+  pushAction({type:'pack', offs:snap.offs, pos:snap.pos});
   V.packing = true;
-  tourEv('pack');
 }
 function setMode(m, quiet){
   if (m === curMode()) return;
@@ -996,8 +1011,8 @@ function loadScan(key){
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
-let twoTap = null, onCubes = false, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, panMid = null, twoMode = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, spin = 0, vel = {x:0,y:0}, lastMoveT = 0;
-const GEST_LABEL = {zoom:'🔍 zoom', spread:'⤢ spread', roll:'⟳ roll', pan:'✥ move all'};
+let twoTap = null, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, twoMode = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, spin = 0, vel = {x:0,y:0}, lastMoveT = 0;
+const GEST_LABEL = {zoom:'🔍 zoom', roll:'⟳ roll', pan:'✥ move all'};
 function showGesture(mode, x, y){
   const el = $('gest');
   if (!mode || !tour.on){ el.style.opacity = 0; return; }
@@ -1017,54 +1032,56 @@ function screenAxis(dx, dy){
 }
 // what moves along axis a together with the cube in slot s; cubes that were pulled away before stay where they are
 function pullGroup(s, a, size){ const d = slotDisp(s), r = []; for (let t=0;t<27;t++) if (size === 1 ? t === s : slotDisp(t).distanceTo(d) <= .05 && (size === 3 ? slotCoord(t,a) === slotCoord(s,a) : [0,1,2].every(k => k === a || slotCoord(t,k) === slotCoord(s,k)))) r.push(t); return r; }
-// Which whole layer comes along when the cube in slot s is pushed? k = axis of the touched face, ax = direction of the push.
-// On the outside in that direction the outer layer comes off; further in, the layer slides out like a drawer. Never less than a whole layer:
-// a part that has no such layer (one that was pulled out before) moves as it is.
-function layerFor(s, k, ax){
-  const d = slotDisp(s), part = [...Array(27).keys()].filter(t => slotDisp(t).distanceTo(d) <= .05), a = ax.a, c = slotCoord(s, a);
-  const front = t => (t === k ? -10 : 0) + (slotCoord(s, t) === 1 ? 0 : 2) + Math.abs(AXDIR[t].clone().applyQuaternion(root.quaternion).z);
-  const order = [0,1,2].filter(t => t !== a).sort((t, u) => front(u) - front(t)); if (!part.some(t => (slotCoord(t, a) - c)*ax.sign > 0)) order.unshift(a);
-  for (const t of order){ const L = part.filter(u => slotCoord(u, t) === slotCoord(s, t)); if (L.length === 9) return L; }
-  return part;
+// The layer that belongs to the touched side: k = axis of the touched face, out = +1 or -1, the way it looks. Only the middle cube of a side holds
+// its layer (anywhere = true: every cube of the side does). A part that was pulled out before moves as it is. null = nothing to pull here.
+function faceLayer(s, k, out, anywhere){
+  const d = slotDisp(s), part = [...Array(27).keys()].filter(t => slotDisp(t).distanceTo(d) <= .05), wide = t => new Set(part.map(u => slotCoord(u, t))).size > 1;
+  if (!anywhere && [0,1,2].some(t => t !== k && slotCoord(s, t) !== 1 && wide(t))) return null;
+  if (part.length <= 9) return part;
+  if (part.some(t => (slotCoord(t, k) - slotCoord(s, k))*out > 0)) return null;               // seen through a gap: not the outside
+  const L = part.filter(t => slotCoord(t, k) === slotCoord(s, k)); return L.length === 9 ? L : null;
 }
-const faceAxis = h => { const r = root.worldToLocal(h.point.clone()).sub(h.object.position); return [0,1,2].reduce((b,i) => Math.abs(r.getComponent(i)) > Math.abs(r.getComponent(b)) ? i : b, 0); };
-// One finger that rests on the cube: after a moment the cube shimmers – it has come loose – and a push now pulls a layer out. Moving at once turns the cube.
+const faceAxis = h => { const r = root.worldToLocal(h.point.clone()).sub(h.object.position); return [0,1,2].reduce((b,i) => Math.abs(r.getComponent(i)) > Math.abs(r.getComponent(b)) ? i : b, 0); }, faceOut = (h, k) => Math.sign(root.worldToLocal(h.point.clone()).sub(h.object.position).getComponent(k)) || 1;
+// One finger that rests on the middle cube of a side: after a moment its layer shimmers – it has come loose – and follows the finger. Moving at once turns the cube.
 const HOLD = 420; let press = null;
 function startHold(e){
-  if (rubikMode || sliceMode || busy || rotDrag) return; const h = pickHit(e.clientX, e.clientY); if (!h) return;
-  press = {id:e.pointerId, slot:h.object.userData.slot, k:faceAxis(h), t0:performance.now(), timer:setTimeout(armHold, HOLD)};
+  if (rubikMode || sliceMode || busy || rotDrag || V.intro) return; const h = pickHit(e.clientX, e.clientY); if (!h) return;
+  const k = faceAxis(h), slot = h.object.userData.slot, slots = faceLayer(slot, k, faceOut(h, k)); if (!slots) return;
+  press = {id:e.pointerId, slot, slots, t0:performance.now(), timer:setTimeout(armHold, HOLD)}; V.looseFrom = slot; V.looseSet = new Set(slots);
 }
 function cancelHold(){ if (press){ clearTimeout(press.timer); press = null; } }
 function armHold(){
   const q = press; press = null; const p = q && pointers.get(q.id); if (!p || pointers.size !== 1 || pending || busy || pull) return;
-  pointers.delete(q.id); downInfo = null; vel.x = vel.y = 0; spin = 0; selected = null; refresh();
-  pull = {id:q.id, x:p.x, y:p.y, cx:p.x, cy:p.y, slot:q.slot, k:q.k, size:3, hold:true, g:null, snap:viewSnapshot(), moved:false}; V.looseFrom = q.slot;
+  pointers.delete(q.id); downInfo = null; vel.x = vel.y = 0; spin = 0; selected = null; grabSet = new Set(q.slots); refresh();
+  pull = {id:q.id, x:p.x, y:p.y, cx:p.x, cy:p.y, slot:q.slot, slots:q.slots, size:3, hold:true, g:null, snap:viewSnapshot(), moved:false};
   if (navigator.vibrate) try { navigator.vibrate(18); } catch {}
 }
 function dropHold(){                                                // a second finger comes before or just after the push began: it is a gesture of several fingers after all (close ones look like one at first)
-  const p = pull; pull = null; if (p.g){ p.g.slots.forEach((t, i) => SOFF[t].copy(p.g.starts[i])); grabSet = null; refresh(); }
+  const p = pull; pull = null; if (p.g){ p.g.slots.forEach((t, i) => SOFF[t].copy(p.g.starts[i])); } grabSet = null; refresh();
   pointers.set(p.id, {x:p.cx, y:p.cy}); downInfo = null;
 }
 const worldPerPixel = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/innerHeight;
 function startPull(e){
   if (e.pointerType === 'touch' || pointers.size || pull || !(e.button === 2 || e.button === 0 && (e.shiftKey || ['1','2','3'].some(k => held.has(k))))) return false;
   const h = pickHit(e.clientX, e.clientY), c = h && h.object; if (c && (rubikMode || busy)) return e.button === 2;
-  pull = {id:e.pointerId, x:e.clientX, y:e.clientY, slot:c ? c.userData.slot : null, k:h ? faceAxis(h) : 0, size:pullSize(), g:null, snap:viewSnapshot(), moved:false}; vel.x = vel.y = 0; spin = 0;
+  pull = {id:e.pointerId, x:e.clientX, y:e.clientY, slot:c ? c.userData.slot : null, slots:h && pullSize() === 3 ? (k => faceLayer(c.userData.slot, k, faceOut(h, k), true) || pullGroup(c.userData.slot, k, 3))(faceAxis(h)) : null, size:pullSize(), g:null, snap:viewSnapshot(), moved:false}; vel.x = vel.y = 0; spin = 0;
   return true;
 }
 function movePull(e){
   const dx = e.clientX - pull.x, dy = e.clientY - pull.y, w = worldPerPixel(), far = Math.hypot(dx, dy); pull.cx = e.clientX; pull.cy = e.clientY;
-  if (pull.hold && pull.g && far < 9){ pull.g.slots.forEach((t, i) => SOFF[t].copy(pull.g.starts[i])); pull.g = null; grabSet = null; refresh(); return; }      // back at the start: choose another direction
   if (!pull.g && far < (pull.hold ? 12 : 7) && !(pull.moved && !pull.hold)) return; pull.moved = true;
   if (pull.slot === null){ root.position.set(pull.snap.pos.x + dx*w, pull.snap.pos.y - dy*w, pull.snap.pos.z).clampLength(0, 6); V.packing = false; return; }
-  if (!pull.g){ const ax = screenAxis(dx, dy), slots = pull.size === 3 ? layerFor(pull.slot, pull.k, ax) : pullGroup(pull.slot, ax.a, pull.size); pull.g = {ax, slots, t:performance.now(), starts:slots.map(t => SOFF[t].clone())}; V.packing = false; grabSet = new Set(slots); refresh(); }
-  const {ax, slots, starts} = pull.g, k = (dx*ax.ux + dy*ax.uy)*w/ax.len;
-  slots.forEach((t, i) => { const o = SOFF[t].copy(starts[i]).addScaledVector(AXDIR[ax.a], k); if (o.length() > 7) o.setLength(7); });
+  if (!pull.g){ const ax = screenAxis(dx, dy), slots = pull.slots || pullGroup(pull.slot, ax.a, pull.size); pull.g = {ax, slots, t:performance.now(), starts:slots.map(t => SOFF[t].clone())}; V.packing = false; grabSet = new Set(slots); refresh(); }
+  const {ax, slots, starts} = pull.g, by = pull.slots ? new THREE.Vector3(dx*w, -dy*w, 0).applyQuaternion(root.quaternion.clone().invert())      // a layer goes wherever the finger goes
+    : AXDIR[ax.a].clone().multiplyScalar((dx*ax.ux + dy*ax.uy)*w/ax.len);                                                                         // (a row or a cube along its axis)
+  slots.forEach((t, i) => { const o = SOFF[t].copy(starts[i]).add(by); if (o.length() > 7) o.setLength(7); });
 }
 function endPull(){
   const p = pull; pull = null; if (grabSet){ grabSet = null; refresh(); }
-  if (p.g){ const {slots, starts} = p.g; if (SOFF[slots[0]].length() < (p.hold ? .28 : .16)) slots.forEach(t => SOFF[t].set(0,0,0)); if (SOFF[slots[0]].distanceTo(starts[0]) > .02){ pushAction({type:'layer', slots, from:starts}); tourEv('layer'); } }
-  else if (p.moved){ if (root.position.distanceTo(p.snap.pos) > .02) pushAction({type:'view', spread:p.snap.spread, pos:p.snap.pos, dist:p.snap.dist, qDelta:new THREE.Quaternion()}); }
+  if (p.g){ const {slots, starts} = p.g; const mine = new Set(slots), o = SOFF[slots[0]], near = [new THREE.Vector3(), ...SOFF.filter((_, t) => !mine.has(t))].map(v => v.clone()).sort((a, b) => a.distanceTo(o) - b.distanceTo(o))[0];
+    if (near.distanceTo(o) < (p.slots ? .4 : .16)) slots.forEach(t => SOFF[t].copy(near));                                   // close to where it fits: it clicks in
+     if (SOFF[slots[0]].distanceTo(starts[0]) > .02){ pushAction({type:'layer', slots, from:starts}); tourEv('layer'); } }
+  else if (p.moved){ if (root.position.distanceTo(p.snap.pos) > .02) pushAction({type:'view', pos:p.snap.pos, dist:p.snap.dist, qDelta:new THREE.Quaternion()}); }
   else if (!p.hold && p.slot !== null && SOFF[p.slot].length() > .05){      // just a click on a part that was pulled out: it goes back
     const d = SOFF[p.slot].clone(), slots = [...Array(27).keys()].filter(t => SOFF[t].distanceTo(d) <= .05); pushAction({type:'layer', slots, from:slots.map(t => SOFF[t].clone())}); slots.forEach(t => SOFF[t].set(0,0,0)); tourEv('merge'); }
 }
@@ -1088,7 +1105,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (digit){ held.add(digit[1]); return; }
   if (ARROWS[k]){ e.preventDefault(); if (e.shiftKey) nudge(ARROWS[k]); else { held.add(k); spin = 0; vel.x = vel.y = 0; } return; }
-  if (['q','e','+','=','-','PageUp','PageDown'].includes(k)){ e.preventDefault(); held.add(k); return; }
+  if (['q','e','+','=','-'].includes(k)){ e.preventDefault(); held.add(k); return; }
   if (e.repeat) return;
   if (k === 'Enter' && solved && e.target.tagName !== 'BUTTON'){ $('next').click(); return; }
   if (k === ' '){ if (e.target.tagName === 'BUTTON') return; e.preventDefault(); packTogether(); }
@@ -1100,7 +1117,7 @@ addEventListener('blur', () => held.clear());
 function keyStep(fk){                                               // called for every frame: keys that are held down
   if (!held.size || pending) return; const on = k => held.has(k) ? 1 : 0, r = .03*fk, turn = (x, y, z, a) => { if (a) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(x,y,z), a)); };
   turn(0,1,0, (on('ArrowRight')-on('ArrowLeft'))*r); turn(1,0,0, (on('ArrowDown')-on('ArrowUp'))*r); turn(0,0,1, (on('q')-on('e'))*r);
-  const z = on('-') - Math.max(on('+'), on('=')), p = on('PageUp')-on('PageDown'); if (z) dist = clampDist(dist*(1 + z*.018*fk)); if (p){ V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadK*(1 + p*.018*fk))); V.packing = false; }
+  const z = on('-') - Math.max(on('+'), on('=')); if (z) dist = clampDist(dist*(1 + z*.018*fk));
 }
 
 canvas.addEventListener('pointerdown', e=>{
@@ -1108,10 +1125,10 @@ canvas.addEventListener('pointerdown', e=>{
   if (startPull(e)){ canvas.setPointerCapture(e.pointerId); return; }
   if (pull && pull.hold && (!pull.g || performance.now() - pull.g.t < 1000)) dropHold();
   if (pull) return;
+  if (pointers.size >= 2) return;                                   // a third finger does nothing
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
-  cancelHold();
-  if (pointers.size >= 3 || tri){ startTri(); return; }
+  cancelHold(); if (V.intro) V.intro.fast = true;                     // impatient: the rest comes quickly
   rotDrag = null;
   if (pointers.size === 1 && superMode && selected !== null && !busy){
     const h = pickHit(e.clientX, e.clientY);                   // remember WHICH face of the cube the thumb touches
@@ -1137,49 +1154,22 @@ canvas.addEventListener('pointerdown', e=>{
     if (downInfo) downInfo.moved = true;
     const [a,b] = [...pointers.values()];
     for (const q of [a, b]){ q.x0 = q.x; q.y0 = q.y; }
-    pinchDist0 = pinchFirst = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; angle0 = Math.atan2(b.y-a.y, b.x-a.x);
-    mid0 = {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; panMid = {x:mid0.x, y:mid0.y};
-    const ca = pickCube(a.x, a.y), cb = pickCube(b.x, b.y); onCubes = !!(ca && cb); const g = {both:onCubes, sa:ca && ca.userData.slot, sb:cb && cb.userData.slot};
+    pinchDist0 = Math.hypot(a.x-b.x,a.y-b.y); pinchStart = dist; angle0 = Math.atan2(b.y-a.y, b.x-a.x);
+    mid0 = {x:(a.x+b.x)/2, y:(a.y+b.y)/2};
+    const ca = pickCube(a.x, a.y), cb = pickCube(b.x, b.y); const g = {both:!!(ca && cb), sa:ca && ca.userData.slot, sb:cb && cb.userData.slot};
     twoTap = {t:performance.now(), simul:!!downInfo && performance.now()-downInfo.t < 260, sa:g.both && !rubikMode ? g.sa : null, sb:g.both && !rubikMode ? g.sb : null};
     twoMode = 'pending';                     // decided later, after clearly visible movement
-    gestureSnap = viewSnapshot(); V.spreadStart = V.spreadK;
+    gestureSnap = viewSnapshot();
   }
   vel.x = vel.y = 0; spin = 0;
   $('help').style.opacity = 0;
 });
-/* Fingers that lie close together melt into one for the touch screen: the third one often shows up only while they part, and one vanishes while they close.
-   So a late third finger takes back what the first two did, and once three were seen the gesture goes on with the two that are left. */
-/* three fingers, anywhere: pull the 27 cubes apart or push them together. Devices that only know two fingers keep "two fingers beside the cube". */
-let threeOK = navigator.maxTouchPoints >= 3, tri = null, pinchFirst = 0;
-function triSize(){ const P = [...pointers.values()], cx = P.reduce((a,p) => a+p.x, 0)/P.length, cy = P.reduce((a,p) => a+p.y, 0)/P.length; return {cx, cy, r:P.reduce((a,p) => a+Math.hypot(p.x-cx, p.y-cy), 0)/P.length}; }
-function startTri(){
-  threeOK = true; let already = 1;                                  // how far the fingers had already parted before the third one was seen
-  if (!tri){
-    if (gestureSnap && twoMode && twoMode !== 'pending'){          // the first two fingers have already moved something
-      if (performance.now() - twoTap.t > 2000) commitTwo();
-      else { root.position.copy(gestureSnap.pos); root.quaternion.copy(gestureSnap.q); dist = gestureSnap.dist; V.spreadK = gestureSnap.spread; const [a, b] = [...pointers.values()]; if (view2 && view2.zoom) already = Math.min(3, Math.max(1, Math.hypot(a.x-b.x, a.y-b.y)/Math.max(30, pinchFirst))); }
-    }
-    twoMode = null; gestureSnap = null; twoTap = null; downInfo = null; showGesture(null); grabSet = null; refresh();
-    tri = {snap:viewSnapshot()};
-  }
-  tri.r0 = Math.max(16, triSize().r); tri.k0 = V.spreadK; tri.on = already > 1.05; if (tri.on){ tri.r0 /= already; V.packing = false; } vel.x = vel.y = 0; spin = 0;
-}
-function triStep(){
-  if (pointers.size < 2) return; const {cx, cy, r} = triSize();
-  if (!tri.on){ if (Math.abs(r - tri.r0) < (pointers.size > 2 ? 5 : 9)) return; tri.on = true; tri.r0 = Math.max(16, r); V.packing = false; }
-  V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, tri.k0 * r / tri.r0)); showGesture('spread', cx, cy);
-}
-function endTri(){                                                  // over when the last finger has left: the others must not start something new
-  if (pointers.size) return startTri();                             // go on from here with the fingers that are left
-  if (Math.abs(V.spreadK - tri.snap.spread) > .01){ pushAction({type:'view', spread:tri.snap.spread, pos:tri.snap.pos, dist:tri.snap.dist, qDelta:new THREE.Quaternion()}); tourEv('spread'); }
-  tri = null; showGesture(null);
-}
 canvas.addEventListener('pointermove', e=>{
   if (pull && e.pointerId === pull.id) return movePull(e);
   const p = pointers.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
   p.x = e.clientX; p.y = e.clientY;
-  if (pointers.size === 2 || tri) return;     // handled in twoFingerStep() once per frame
+  if (pointers.size === 2) return;     // handled in twoFingerStep() once per frame
   if (downInfo && !downInfo.moved && Math.hypot(e.clientX-downInfo.x, e.clientY-downInfo.y) > 8){ downInfo.moved = true; cancelHold(); }
   if (sliceDrag && pointers.size === 1){ if (downInfo && downInfo.moved) updateSliceDrag(e.clientX, e.clientY); return; }
   if (rotDrag && pointers.size === 1){ if (downInfo && downInfo.moved) updateRotDrag(e.clientX, e.clientY); return; }
@@ -1258,10 +1248,10 @@ function finishRotDrag(){
 }
 function commitTwo(){                                               // a two-finger gesture is over: remember it for Undo
   const g = gestureSnap;
-  if (twoMode === 'zoom' || twoMode === 'spread' || twoMode === 'roll' || twoMode === 'pan'){
+  if (twoMode === 'zoom' || twoMode === 'roll' || twoMode === 'pan'){
     const qDelta = root.quaternion.clone().multiply(g.q.clone().invert());
-    if (Math.abs(V.spreadK-g.spread) > 0.01 || root.position.distanceTo(g.pos) > 0.02 || Math.abs(dist-g.dist) > 0.05 || qDelta.angleTo(new THREE.Quaternion()) > 0.02)
-    { pushAction({type:'view', spread:g.spread, pos:g.pos, dist:g.dist, qDelta}); tourEv(twoMode); if (view2) for (const k of ['zoom', 'roll']) if (view2[k] && k !== twoMode) tourEv(k); }
+    if (root.position.distanceTo(g.pos) > 0.02 || Math.abs(dist-g.dist) > 0.05 || qDelta.angleTo(new THREE.Quaternion()) > 0.02)
+    { pushAction({type:'view', pos:g.pos, dist:g.dist, qDelta}); tourEv(twoMode); if (view2) for (const k of ['zoom', 'roll']) if (view2[k] && k !== twoMode) tourEv(k); }
   }
 }
 function endPointer(e){
@@ -1269,7 +1259,6 @@ function endPointer(e){
   if (press && press.id === e.pointerId) cancelHold();
   const had = pointers.delete(e.pointerId);
   if (!had) return;
-  if (tri) return endTri();
   if (rotDrag && pointers.size === 0) finishRotDrag();
   if (rubDrag && pointers.size === 0) finishRubDrag();
   if (pointers.size === 1 && twoMode === 'pending' && twoTap && twoTap.simul && twoTap.sa != null && performance.now()-twoTap.t < 450)
@@ -1291,8 +1280,7 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', e=>{
   e.preventDefault();
-  if (e.shiftKey || e.ctrlKey){ V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadK * (1 - (e.deltaY || e.deltaX)*0.001))); V.packing = false; tourEv('spread'); }
-  else { dist = clampDist(dist * (1 + e.deltaY*0.001)); tourEv('zoom'); }
+  dist = clampDist(dist * (1 + (e.deltaY || e.deltaX)*0.001)); tourEv('zoom');
 }, {passive:false});
 canvas.addEventListener('dblclick', e => { if (!pickCube(e.clientX, e.clientY)) packTogether(); });
 function clampDist(d){ return Math.min(camera.userMin*1.6, Math.max(camera.userMin*0.55, d)); }
@@ -1315,22 +1303,14 @@ function twoFingerStep(){
       if (Math.min(wa, wb) < 3 && Math.max(wa, wb) < 28) return;
       if (!pinchy && dm < 8) return;
       // fingers arrive one at a time, so a slide briefly looks like a bit of pinch/turn: give sliding some benefit of the doubt
-      if (pinchy) twoMode = da > dd ? 'roll' : (onCubes || threeOK ? 'zoom' : 'spread');
+      if (pinchy) twoMode = da > dd ? 'roll' : 'zoom';
       else twoMode = 'pan';
-      if (twoMode === 'spread') V.packing = false;
       mid0 = {x:mx, y:my}; pinchDist0 = curD;                   // start from here: no jump
       showGesture(twoMode, mx, my);
-      panMid = {x:mid0.x, y:mid0.y}; view2 = null; if (twoMode !== 'spread') startView(curD, mx, my, ang);
+      startView(curD, mx, my, ang);
     }
     showGesture(twoMode, mx, my);
-    if (view2) return viewStep(curD, mx, my, ang, wrap);
-    // spread: the whole cube follows the fingers
-    const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;
-    root.position.x += (mx - panMid.x)*wpp; root.position.y -= (my - panMid.y)*wpp;
-    root.position.clampLength(0, 6);
-    panMid = {x:mx, y:my};
-    V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadStart * curD / Math.max(10, pinchDist0)));
-    return;
+    viewStep(curD, mx, my, ang, wrap);
 }
 
 // Looking at the cube with two fingers: pinch = zoom, twist = roll, slide = move, all at the same time – the cube sticks to the fingers like a map.
@@ -1346,7 +1326,7 @@ function viewStep(curD, mx, my, ang, wrap){
   if (v.roll){ const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -d); root.quaternion.premultiply(q); rel.applyQuaternion(q); v.ang = ang; }
   else if (Math.abs(d) > .14 && Math.abs(d)*curD/2 > 10){ v.roll = true; v.ang = ang; }
   if (v.zoom) dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
-  else if ((onCubes || threeOK) && Math.abs(curD - pinchDist0) > Math.max(14, pinchDist0*.1)){ v.zoom = true; pinchStart = dist; pinchDist0 = curD; }
+  else if (Math.abs(curD - pinchDist0) > Math.max(14, pinchDist0*.1)){ v.zoom = true; pinchStart = dist; pinchDist0 = curD; }
   root.position.copy(rel.add(at(mx, my, unit()))).clampLength(0, 6); v.mx = mx; v.my = my;
 }
 
@@ -1380,6 +1360,7 @@ function pickCube(x, y){
   return hits.length ? hits[0].object : null;
 }
 function tap(x, y, now = performance.now()){                      // now: when the finger touched, not when a busy phone got round to it
+  if (V.intro) return;
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((x-r.left)/r.width)*2-1, -((y-r.top)/r.height)*2+1), camera);
   const hits = ray.intersectObjects(cubes, false);
@@ -1501,10 +1482,9 @@ const TOUR_TOUCH = [
   {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Twist and move the cube at the same time.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Pull a layer out', x:'Hold one finger still on the cube until it shimmers: it has come loose. Now slide, and the layer follows.', ev:'layer', demo:'layer', not:'rubik'},
+  {ic:'✥', t:'Pull a layer out', x:'Hold one finger still on the middle cube of a side until its layer shimmers: it has come loose. Now slide it anywhere.', ev:'layer', demo:'layer', not:'rubik'},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
-  {ic:'⤢', t:'Spread out', x:navigator.maxTouchPoints >= 3 ? 'Three fingers: pull all cubes apart, or push them together again.' : 'Two fingers beside the cube: pinch open to make gaps.', ev:'spread', demo:'spread'},
-  {ic:'📦', t:'Pack together', x:'Double-tap beside the cube. Once more opens it again.', ev:'pack', demo:'pack'},
+  {ic:'📦', t:'Pack together', x:'Double-tap beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.", ev:'turn', demo:'turnlayer', only:'rubik'},
   {ic:'🌀', t:'Turn a cube', x:'Super Heavy: tap a cube, then drag over it. It turns and clicks into place. The ⟳ button shows what is still turned wrong.', ev:'rotcube', demo:'rotcube', only:'heavy'},
   {ic:'↩', t:'Undo', x:'Undo takes back any step – swaps and moves.', ev:'undo', demo:'undo'},
@@ -1512,10 +1492,9 @@ const TOUR_TOUCH = [
 const TOUR_MOUSE = [
   {ic:'🖱️', t:'Turn the cube', x:'Drag with the mouse.', ev:'rotate', demo:'rotate'},
   {ic:'🔀', t:'Swap two cubes', x:'Click one cube, then another one.', x2:'Now click a second cube.', ev:'swap', demo:'swap', not:'rubik'},
-  {ic:'✥', t:'Pull a layer out', x:'Hold the mouse button on the cube until it shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'layer', demo:null, not:'rubik'},
+  {ic:'✥', t:'Pull a layer out', x:'Hold the mouse button on the middle cube of a side until its layer shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'layer', demo:null, not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Turn the mouse wheel.', ev:'zoom', demo:null},
-  {ic:'⤢', t:'Spread out', x:'Hold Shift and turn the mouse wheel.', ev:'spread', demo:null},
-  {ic:'📦', t:'Pack together', x:'Double-click beside the cube. Once more opens it again.', ev:'pack', demo:'pack'},
+  {ic:'📦', t:'Pack together', x:'Double-click beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a layer.", ev:'turn', demo:'turnlayer', only:'rubik'},
   {ic:'🌀', t:'Turn a cube', x:'Super Heavy: click a cube, then drag over it.', ev:'rotcube', demo:'rotcube', only:'heavy'},
   {ic:'↩', t:'Undo', x:'Undo takes back any step.', ev:'undo', demo:'undo'},
@@ -1530,7 +1509,7 @@ function tourShow(){
   el.querySelector('.dots').innerHTML = tour.steps.map((_,k) => `<i class="${k<tour.i?'d':k===tour.i?'c':''}"></i>`).join('');
   $('undo').classList.toggle('pulse', st.ev === 'undo');
   tour.acc = 0; tour.done = false; tour.t0 = performance.now(); tour.plan = null;
-  tour.settle = ['layer','merge','spread','pack'].includes(st.demo) ? (st.demo === 'spread' || st.demo === 'pack' ? 1.2 : 1) : 0;
+  tour.settle = ['layer','merge','pack'].includes(st.demo) ? (st.demo === 'pack' ? 1.2 : 1) : 0;
 }
 function startTour(){
   tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => (!st.only || st.only === curMode()) && st.not !== curMode());
@@ -1538,7 +1517,7 @@ function startTour(){
 }
 function endTour(){
   tour.on = false; $('tour').classList.remove('show'); $('undo').classList.remove('pulse');
-  $('f0').style.opacity = $('f1').style.opacity = $('f2').style.opacity = 0;
+  $('f0').style.opacity = $('f1').style.opacity = 0;
   try { localStorage.setItem('cubeswap-tour', '1'); } catch {}
 }
 function tourNext(){
@@ -1550,7 +1529,7 @@ function tourNext(){
   el.querySelector('.tx').textContent = 'Bring every piece back to its place. Open ☰ → How to play to see this tour again.';
   el.querySelector('.dots').innerHTML = tour.steps.map(() => '<i class="d"></i>').join('');
   $('tourskip').hidden = true; $('tourend').textContent = '▶ Play';
-  tour.done = true; tour.plan = null; $('f0').style.opacity = $('f1').style.opacity = $('f2').style.opacity = 0;
+  tour.done = true; tour.plan = null; $('f0').style.opacity = $('f1').style.opacity = 0;
 }
 function tourEv(name, amount){
   if (!tour.on || tour.done) return;
@@ -1559,7 +1538,7 @@ function tourEv(name, amount){
   if (name !== st.ev) return;
   if (name === 'rotate'){ tour.acc += amount; if (tour.acc < 160) return; }
   tour.done = true; $('tour').classList.add('ok'); $('tour').querySelector('.ic').innerHTML = CHECK_SVG;
-  $('f0').style.opacity = $('f1').style.opacity = $('f2').style.opacity = 0;
+  $('f0').style.opacity = $('f1').style.opacity = 0;
   setTimeout(() => { if (tour.on) tourNext(); }, 900);
 }
 $('tourbtn').onclick = () => { if (tour.on) endTour(); else startTour(); };
@@ -1614,9 +1593,12 @@ function tourPlan(kind){
     for (const a of vis) for (const b of vis){ const d = Math.hypot(a[1][0]-b[1][0], a[1][1]-b[1][1]); if (d > bd && d < 220){ bd = d; best = [a[1], b[1]]; } }
     return best ? {a:best[0], b:best[1]} : {c};
   }
-  if (kind === 'layer'){                 // a cube of the top layer, to be pushed upwards
-    const ax = screenAxis(0, -1), top = visibleSlots().filter(([t]) => slotCoord(t, ax.a) === 1 + ax.sign).sort((p, q) => Math.abs(p[1][0]-c[0]) - Math.abs(q[1][0]-c[0]));
-    return top.length ? {a:top[0][1], d:[ax.ux*ax.sign, ax.uy*ax.sign]} : {c};
+  if (kind === 'layer'){                 // the middle cube of a side that faces the player, to be pulled away from the centre
+    let best = null, bz = .25;
+    for (let k=0;k<3;k++) for (const out of [1,-1]){ const n = AXDIR[k].clone().multiplyScalar(out).applyQuaternion(root.quaternion), s = 13 + out*[9,3,1][k], h = n.z + (n.y > .3 ? .3 : 0); if (h <= bz) continue;
+      const p = slots[s].clone().multiplyScalar(V.k).add(AXDIR[k].clone().multiplyScalar(out*SIZE/2)); root.localToWorld(p); p.project(camera); const q = [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight], hit = pickCube(q[0], q[1]);
+      if (hit && hit.userData.slot === s){ const l = Math.hypot(n.x, n.y); bz = h; best = {a:q, d:l > .2 ? [n.x/l, -n.y/l] : [0,-1]}; } }
+    return best || {c};
   }
   if (kind === 'merge'){                 // a moved part and a neighbour it fits to
     let best = null, bd = 1e9;
@@ -1628,8 +1610,7 @@ function tourPlan(kind){
     }
     return best ? {a:best[0], b:best[1]} : {none:true};
   }
-  if (kind === 'spread' && threeOK) return {c};
-  if (kind === 'spread' || kind === 'pack'){ const f = freeArea(); return f ? {c:[f[0], f[1]], vert:f[2]} : {zoomOut:true}; }
+  if (kind === 'pack'){ const f = freeArea(); return f ? {c:[f[0], f[1]], vert:f[2]} : {zoomOut:true}; }
   if (kind === 'undo'){ const r = $('undo').getBoundingClientRect(); return {c:[r.left+r.width/2, r.top+r.height/2]}; }
   return null;
 }
@@ -1649,15 +1630,15 @@ function tourFrame(now){
     dist += (target - dist) * 0.08; root.position.multiplyScalar(0.9);
     if (Math.abs(target - dist) < 0.05 && root.position.length() < 0.02){ tour.settle = 0; tour.plan = null; tour.t0 = now; }
   }
-  if (tour.done || !st || !st.demo || pointers.size > 0 || pull || busy){ placeFinger('f0'); placeFinger('f1'); placeFinger('f2'); return; }
+  if (tour.done || !st || !st.demo || pointers.size > 0 || pull || busy || V.intro || tour.settle){ placeFinger('f0'); placeFinger('f1'); return; }
   const P = 2600, cyc = Math.floor((now - tour.t0) / P), u = ((now - tour.t0) % P) / P;
   if (!tour.plan || tour.plan.cyc !== cyc){ tour.plan = tourPlan(st.demo) || {}; tour.plan.cyc = cyc; }   // re-plan every cycle (the view may have changed)
   const pl = tour.plan, ease = v => v<0 ? 0 : v>1 ? 1 : v*v*(3-2*v);
-  let f0 = null, f1 = null, f2 = null, pr0 = false, pr1 = false;
+  let f0 = null, f1 = null, pr0 = false, pr1 = false;
   const on = u > .08 && u < .85, m = ease((u-.2)/.5);
   if (pl.zoomOut){ dist = clampDist(dist*1.03); if (now - (tour.lastZ||0) > 250){ tour.plan = null; tour.lastZ = now; } }
   else if (pl.none){                    // nothing separated (any more): show how to pull a row out first
-    $('tour').querySelector('.tx').textContent = 'First pull a layer out: hold one finger on the cube, then slide. After that tap the layer and its neighbour with two fingers.';
+    $('tour').querySelector('.tx').textContent = 'First pull a layer out: hold one finger on the middle cube of a side, then slide. After that tap the layer and its neighbour with two fingers.';
   }
   else switch (st.demo){
     case 'rotate': if (on) { f0 = [pl.c[0]-80 + 160*m, pl.c[1] + 30*Math.sin(m*3)]; pr0 = true; } break;
@@ -1670,7 +1651,6 @@ function tourFrame(now){
       { const p = pl.a || pl.c, d = pl.d || [0,-1], w = 85*ease((u-.45)/.32); if (on){ f0 = [p[0]+d[0]*w, p[1]+d[1]*w]; pr0 = u > .14; } }
       break;
     case 'merge': if (pl.a && u > .2 && u < .55){ f0 = pl.a; f1 = pl.b; pr0 = pr1 = u > .3 && u < .42; } break;
-    case 'spread': if (on && threeOK){ const r = 34 + 62*m, P = a => [pl.c[0]+Math.cos(a)*r, pl.c[1]+Math.sin(a)*r]; f0 = P(-2.5); f1 = P(-.5); f2 = P(1.5); pr0 = pr1 = true; } else if (on){ const r = 22 + 60*m; f0 = pl.vert ? [pl.c[0], pl.c[1]-r] : [pl.c[0]-r, pl.c[1]]; f1 = pl.vert ? [pl.c[0], pl.c[1]+r] : [pl.c[0]+r, pl.c[1]]; pr0 = pr1 = true; } break;
     case 'turnlayer': if (pl.a && u > .15 && u < .65){ f0 = [pl.a[0] + 100*ease((u-.15)/.5), pl.a[1]]; pr0 = true; } break;
     case 'rotcube':
       if (pl.a){ if (u > .08 && u < .3){ f0 = pl.a; pr0 = u > .14 && u < .24; } else if (u >= .34 && u < .74){ f0 = [pl.a[0] + 90*ease((u-.34)/.4), pl.a[1]]; pr0 = true; } }
@@ -1679,7 +1659,7 @@ function tourFrame(now){
       if (u > .15 && u < .6){ f0 = pl.c; pr0 = (u > .22 && u < .3) || (st.demo === 'pack' && u > .36 && u < .44); }
       break;
   }
-  placeFinger('f0', f0, pr0); placeFinger('f1', f1, pr1); placeFinger('f2', f2, true);
+  placeFinger('f0', f0, pr0); placeFinger('f1', f1, pr1);
 }
 
 /* ---------- loop ---------- */
@@ -1707,7 +1687,7 @@ function frame(){
   const nowT = performance.now(), fk = Math.min(4, (nowT - lastFrameT)/16.67); lastFrameT = nowT;
   keyStep(fk);
   layout(false, fk);
-  if (tri) triStep(); else if (pointers.size === 2 && twoMode) twoFingerStep();
+  if (pointers.size === 2 && twoMode) twoFingerStep();
   tourFrame(nowT);
   if (pointers.size === 0){
     if (spin){ root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin*fk)); if (nowT - spinT0 > 60000 && (spin *= Math.pow(.98, fk)) < 1e-4) spin = 0; }     // the finished picture turns for a minute, then rests
@@ -1761,13 +1741,13 @@ if (savedGame){
   if (savedGame.glass) setGlassMode(savedGame.glass);
   previewOn = savedGame.preview !== false; $('pvbox').classList.toggle('off', !previewOn);
 }
-place(); refresh();                                                // empty glass until the first picture is ready
+root.visible = false; place(); refresh();                          // nothing to see until the first picture is ready
 newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(); });
 frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get pull(){return pull}, layerFor, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, get tri(){return tri}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get pull(){return pull}, faceLayer, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>

@@ -12,9 +12,9 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 ## Play
 - On the first start an interactive tour shows every gesture with animated fingers and waits until you have tried it. Open ☰ → *How to play* to see it again (with a mouse the tour shows the mouse controls).
 - 1 finger: rotate · tap two cubes: swap them.
-- Hold 1 finger on the cube until it shimmers (it has come loose), then slide: the whole layer is pulled out in that direction. Moving at once turns the cube as usual.
+- Hold 1 finger on the middle cube of a side until its layer shimmers (it has come loose), then slide: the layer follows the finger in any direction and clicks in where it fits. Moving at once turns the cube as usual.
 - 2 fingers anywhere: pinch = zoom · twist = roll · slide together = move, all at the same time.
-- 3 fingers anywhere: pull the mini cubes apart or push them together (devices that report fewer than 3 touch points: 2 fingers beside the cube) · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together, once more: open again.
+- Quick 2-finger tap on two separated parts: join them · double-tap beside: pack together.
 - Icons top left: ↩ undo (takes back any action), 💡 hint (shows wrong pieces and, with a piece selected, where it belongs), ▢ glass on/off, and the pattern picker. ☰ top right: share, how to play, install. The preview (top right) shows the finished picture; tap it to hide it, tap the grey area to show it again.
 - **Super Heavy mode** (☰ menu): every little cube can also be turned inside itself, and some start turned the wrong way. Tap a cube, then drag over it: it turns by quarter turns and clicks into place. A drag that starts on the selected cube turns it (start anywhere else to turn the whole view). The ⟳ button shows which cubes are still turned wrong. Solved = right place *and* right orientation.
 - **Rubik's Cube mode** (☰ menu): the cube starts scrambled by layer turns, and only whole layers can be turned (drag across the cubes; start beside the cube to turn the view). Pieces carry their orientation, so the picture must be right in place *and* orientation. In both special modes the glass is kept on while a help is active.
@@ -43,6 +43,6 @@ Run locally: `python3 -m http.server` and open http://localhost:8000
 
 ## Mouse and keyboard
 
-Right-drag (or Shift + drag) on a cube pulls its layer out along the axis closest to the drag; holding 2 or 1 takes only the row or the cube, a right-click puts the part back. Shift + arrow keys move the layer of the selected cube. Arrow keys turn, Q/E roll, +/- zoom, Page up/down spread, space packs, Z undoes, ? shows the whole list.
+Right-drag (or Shift + drag) on a cube pulls the layer of that side out; holding 2 or 1 takes only the row or the cube, a right-click puts the part back. Shift + arrow keys move the layer of the selected cube. Arrow keys turn, Q/E roll, +/- zoom, space packs, Z undoes, ? shows the whole list.
 
 The pictures in the motif list are one file, `icons/motifs.webp`, in the order of `MOTIFS`. After adding a motif: serve the folder on port 8123, run `node thumbs.js 0 1` and `python3 sprite.py` (both in `tools/`).
