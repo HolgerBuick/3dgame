@@ -219,7 +219,7 @@
 </div>
 <div id="motifpanel"></div>
 <div id="toast"></div>
-<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold on the middle cube of a side, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
+<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold on the middle cube of a side or an edge, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
 <div id="work" role="status" aria-hidden="true"><div class="card"><div id="workgrid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b id="workname"></b><span id="worktext"></span></div></div></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
@@ -227,7 +227,7 @@
 <div class="finger" id="f0"></div><div class="finger" id="f1"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the middle cube of a side until its layer shimmers, then slide: pull the layer out<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the middle cube of a side (outer layer) or of an edge (middle layer) until it shimmers, then slide: pull the layer out<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -1032,21 +1032,21 @@ function screenAxis(dx, dy){
 }
 // what moves along axis a together with the cube in slot s; cubes that were pulled away before stay where they are
 function pullGroup(s, a, size){ const d = slotDisp(s), r = []; for (let t=0;t<27;t++) if (size === 1 ? t === s : slotDisp(t).distanceTo(d) <= .05 && (size === 3 ? slotCoord(t,a) === slotCoord(s,a) : [0,1,2].every(k => k === a || slotCoord(t,k) === slotCoord(s,k)))) r.push(t); return r; }
-// The layer that belongs to the touched side: k = axis of the touched face, out = +1 or -1, the way it looks. Only the middle cube of a side holds
-// its layer (anywhere = true: every cube of the side does). A part that was pulled out before moves as it is. null = nothing to pull here.
-function faceLayer(s, k, out, anywhere){
-  const d = slotDisp(s), part = [...Array(27).keys()].filter(t => slotDisp(t).distanceTo(d) <= .05), wide = t => new Set(part.map(u => slotCoord(u, t))).size > 1;
-  if (!anywhere && [0,1,2].some(t => t !== k && slotCoord(s, t) !== 1 && wide(t))) return null;
-  if (part.length <= 9) return part;
-  if (part.some(t => (slotCoord(t, k) - slotCoord(s, k))*out > 0)) return null;               // seen through a gap: not the outside
-  const L = part.filter(t => slotCoord(t, k) === slotCoord(s, k)); return L.length === 9 ? L : null;
+// Which layer does the cube in slot s stand for? In the whole cube: the middle cube of a side -> the layer of that side, the middle cube of an edge ->
+// the middle layer it lies in, a corner -> none (or the side k that was touched, if given). Where only two layers are left together, every cube
+// stands for its own one, and a part that was pulled out before moves as it is. null = nothing to pull here.
+function layerOf(s, k = null){
+  const d = slotDisp(s), all = [0,1,2], part = [...Array(27).keys()].filter(t => slotDisp(t).distanceTo(d) <= .05); if (part.length <= 9) return part;
+  const layer = a => part.filter(t => slotCoord(t, a) === slotCoord(s, a)), thin = all.find(a => new Set(part.map(t => slotCoord(t, a))).size === 2);
+  const mid = all.filter(a => slotCoord(s, a) === 1), a = part.length === 18 && thin !== undefined ? thin : mid.length === 2 ? all.find(a => !mid.includes(a)) : mid.length === 1 ? mid[0] : k;
+  if (a === null) return null; const L = layer(a); return L.length === 9 ? L : null;
 }
-const faceAxis = h => { const r = root.worldToLocal(h.point.clone()).sub(h.object.position); return [0,1,2].reduce((b,i) => Math.abs(r.getComponent(i)) > Math.abs(r.getComponent(b)) ? i : b, 0); }, faceOut = (h, k) => Math.sign(root.worldToLocal(h.point.clone()).sub(h.object.position).getComponent(k)) || 1;
-// One finger that rests on the middle cube of a side: after a moment its layer shimmers – it has come loose – and follows the finger. Moving at once turns the cube.
+const faceAxis = h => { const r = root.worldToLocal(h.point.clone()).sub(h.object.position); return [0,1,2].reduce((b,i) => Math.abs(r.getComponent(i)) > Math.abs(r.getComponent(b)) ? i : b, 0); };
+// One finger that rests on a cube: after a moment the layer it stands for shimmers – it has come loose – and follows the finger. Moving at once turns the cube.
 const HOLD = 420; let press = null;
 function startHold(e){
   if (rubikMode || sliceMode || busy || rotDrag || V.intro) return; const h = pickHit(e.clientX, e.clientY); if (!h) return;
-  const k = faceAxis(h), slot = h.object.userData.slot, slots = faceLayer(slot, k, faceOut(h, k)); if (!slots) return;
+  const slot = h.object.userData.slot, slots = layerOf(slot); if (!slots) return;
   press = {id:e.pointerId, slot, slots, t0:performance.now(), timer:setTimeout(armHold, HOLD)}; V.looseFrom = slot; V.looseSet = new Set(slots);
 }
 function cancelHold(){ if (press){ clearTimeout(press.timer); press = null; } }
@@ -1064,7 +1064,7 @@ const worldPerPixel = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/
 function startPull(e){
   if (e.pointerType === 'touch' || pointers.size || pull || !(e.button === 2 || e.button === 0 && (e.shiftKey || ['1','2','3'].some(k => held.has(k))))) return false;
   const h = pickHit(e.clientX, e.clientY), c = h && h.object; if (c && (rubikMode || busy)) return e.button === 2;
-  pull = {id:e.pointerId, x:e.clientX, y:e.clientY, slot:c ? c.userData.slot : null, slots:h && pullSize() === 3 ? (k => faceLayer(c.userData.slot, k, faceOut(h, k), true) || pullGroup(c.userData.slot, k, 3))(faceAxis(h)) : null, size:pullSize(), g:null, snap:viewSnapshot(), moved:false}; vel.x = vel.y = 0; spin = 0;
+  pull = {id:e.pointerId, x:e.clientX, y:e.clientY, slot:c ? c.userData.slot : null, slots:h && pullSize() === 3 ? layerOf(c.userData.slot, faceAxis(h)) || pullGroup(c.userData.slot, faceAxis(h), 3) : null, size:pullSize(), g:null, snap:viewSnapshot(), moved:false}; vel.x = vel.y = 0; spin = 0;
   return true;
 }
 function movePull(e){
@@ -1482,7 +1482,7 @@ const TOUR_TOUCH = [
   {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Twist and move the cube at the same time.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Pull a layer out', x:'Hold one finger still on the middle cube of a side until its layer shimmers: it has come loose. Now slide it anywhere.', ev:'layer', demo:'layer', not:'rubik'},
+  {ic:'✥', t:'Pull a layer out', x:'Hold one finger still on the middle cube of a side until its layer shimmers, then slide it anywhere. The middle cube of an edge holds the middle layer.', ev:'layer', demo:'layer', not:'rubik'},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
   {ic:'📦', t:'Pack together', x:'Double-tap beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.", ev:'turn', demo:'turnlayer', only:'rubik'},
@@ -1492,7 +1492,7 @@ const TOUR_TOUCH = [
 const TOUR_MOUSE = [
   {ic:'🖱️', t:'Turn the cube', x:'Drag with the mouse.', ev:'rotate', demo:'rotate'},
   {ic:'🔀', t:'Swap two cubes', x:'Click one cube, then another one.', x2:'Now click a second cube.', ev:'swap', demo:'swap', not:'rubik'},
-  {ic:'✥', t:'Pull a layer out', x:'Hold the mouse button on the middle cube of a side until its layer shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'layer', demo:null, not:'rubik'},
+  {ic:'✥', t:'Pull a layer out', x:'Hold the mouse button on the middle cube of a side (or of an edge: middle layer) until it shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'layer', demo:null, not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Turn the mouse wheel.', ev:'zoom', demo:null},
   {ic:'📦', t:'Pack together', x:'Double-click beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a layer.", ev:'turn', demo:'turnlayer', only:'rubik'},
@@ -1747,7 +1747,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get pull(){return pull}, faceLayer, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get pull(){return pull}, layerOf, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>
