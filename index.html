@@ -219,7 +219,7 @@
 </div>
 <div id="motifpanel"></div>
 <div id="toast"></div>
-<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold on the middle cube of a side or an edge, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
+<div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold on the middle cube of a side or an edge, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Shuffle again (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
 <div id="work" role="status" aria-hidden="true"><div class="card"><div id="workgrid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b id="workname"></b><span id="worktext"></span></div></div></div>
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
@@ -328,9 +328,17 @@ function startIntro(){
   V.intro.end = Math.max(...V.intro.c.map(c => c.delay + c.dur));
   root.quaternion.premultiply(introQ.setFromAxisAngle(AXDIR[1], TURN));
 }
+// The same picture is mixed: every cube flies in an arc from where it was to its new place.
+function startMix(before){
+  V.intro = null; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  V.intro = {mix:true, t:0, end:0, c:slots.map((p, s) => {
+    const ci = state[s], to = p.clone().multiplyScalar(ASSEMBLED), b = before[ci], from = b.p.clone().sub(to), far = from.length(), out = b.p.clone().add(to).addScaledVector(new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5), 1.2).normalize();
+    const turn = b.q.clone().multiply(cubes[ci].userData.rot.clone().invert()); return {delay:far > .01 ? Math.random()*750 : 0, dur:950 + Math.random()*250, from, turn, out:out.multiplyScalar(far > .01 ? .9 + far*.4 : 0)}; })};
+  V.intro.end = Math.max(...V.intro.c.map(c => c.delay + c.dur));
+}
 const introQ = new THREE.Quaternion(), introV = new THREE.Vector3();
 function introStep(fk){
-  const I = V.intro; I.t += fk*16.67*(I.fast ? 3.5 : 1); const u = Math.min(1, I.t/I.end), turned = 1 - Math.pow(1 - u, 2.4);
+  const I = V.intro; I.t += fk*16.67*(I.fast ? 3.5 : 1); if (I.mix){ if (I.t >= I.end) V.intro = null; return; } const u = Math.min(1, I.t/I.end), turned = 1 - Math.pow(1 - u, 2.4);
   root.quaternion.premultiply(introQ.setFromAxisAngle(AXDIR[1], -I.TURN*(turned - I.turned))); I.turned = turned; if (u >= 1) V.intro = null;
 }
 function layout(snap, fk = 1){
@@ -394,6 +402,10 @@ function layout(snap, fk = 1){
     if (inTurn) tmp.applyQuaternion(LT.q);                        // a layer of the Rubik's Cube turning around the centre
     if (V.shake && V.shake.slots.has(s)){ const t = performance.now()-V.shake.t0; if (t < 450) tmp.x += Math.sin(t*0.045)*0.09*(1-t/450); else if (t > 600) V.shake = null; }
     if (lo > .15 && looseT && !(pull && pull.g)){ const j = now*.031 + s*2.4; tmp.x += Math.sin(j)*.035*lo; tmp.y += Math.sin(j*1.13 + 1)*.035*lo; tmp.z += Math.sin(j*.91 + 2)*.035*lo; }       // and it trembles
+    if (V.intro && V.intro.mix){
+      const e = V.intro.c[s], x = Math.max(0, Math.min(1, (V.intro.t - e.delay)/e.dur)), left = 1 - x*x*(3 - 2*x);
+      tmp.addScaledVector(e.from, left).addScaledVector(e.out, Math.sin(Math.PI*left)); c.quaternion.premultiply(introQ.identity().slerp(e.turn, left)); c.position.copy(tmp); return;
+    }
     if (V.intro){
       const e = V.intro.c[s], left = Math.pow(1 - Math.max(0, Math.min(1, (V.intro.t - e.delay)/e.dur)), 3);             // 1 = far away, 0 = in place
       tmp.add(introV.copy(e.from).multiplyScalar(left).applyQuaternion(introQ.setFromAxisAngle(AXDIR[2], left*1.1)).applyQuaternion(introQ.copy(root.quaternion).invert())); c.quaternion.premultiply(introQ.setFromAxisAngle(e.axis, e.spin*left)); c.position.copy(tmp); return;
@@ -515,6 +527,8 @@ function rubikScramble(n){
 // resolves to true when the new puzzle is on the screen (false: something else was chosen meanwhile)
 async function newLevel(restore, keepPieces){
   if (!keepPieces && !(await applyMotif(restore))) return false;
+  if (preGlass){ setGlassMode(preGlass); preGlass = null; }
+  const before = keepPieces && root.visible ? cubes.map(c => ({p:c.position.clone(), q:c.quaternion.clone()})) : null;
   const n = Math.min(3 + level*2, 20);   // minimum swaps needed grows each level
   layerTurn = null; busy = false; rubDrag = null;
   if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(Math.min(8 + level*2, 24)); }
@@ -536,7 +550,8 @@ async function newLevel(restore, keepPieces){
     cubes.forEach((c, i) => { const q = restore.rots && restore.rots[i]; if (q){ c.userData.rot.fromArray(q); c.userData.rotVis.fromArray(q); } });
     if (V.glass !== (glassMode !== 'off')) V.glass = glassMode !== 'off';
   }
-  startIntro(); place(); refresh();
+  if (before) startMix(before); else startIntro();
+  place(); refresh();
   return true;
 }
 const NEUTRAL = new THREE.Color(0.75,0.8,0.9), WHITE = new THREE.Color(1,1,1), ORANGE = new THREE.Color(1,0.62,0.2);
@@ -643,8 +658,8 @@ function checkWin(){
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   if (shownMotif && moves > 0 && history.length && !history.some(h => h.type === 'solve') && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved');
-  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${FACT[shownMotif]}</div>` : ''}<button id="next">Next puzzle ›</button>`;
-  $('next').onclick = () => { if (solved && !pending) newLevel(); };
+  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${FACT[shownMotif]}</div>` : ''}<button id="next">Shuffle</button>`;
+  $('next').onclick = () => { if (solved && !pending) newLevel(null, true); };       // the same picture, mixed again (another picture: menu)
   $('msg').style.opacity = 1;
   spin = 0.004; spinT0 = performance.now(); $('help').style.opacity = 0; refresh();
 }
