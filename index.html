@@ -227,7 +227,7 @@
 <div class="finger" id="f0"></div><div class="finger" id="f1"></div><div class="finger" id="f2"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) <br>2 fingers anywhere: pinch = zoom · twist = roll · then slide = turn, all at once<br>3 fingers: pull the cubes apart or push them together · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together / open</div>
+<div id="help">1 finger: rotate · tap two cubes: swap<br>2 fingers on cubes: slide = move what they span (cube, column, plane, all) <br>2 fingers anywhere: pinch = zoom · twist = roll · then slide = move, all at once<br>3 fingers: pull the cubes apart or push them together · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together / open</div>
 <div id="msg"></div>
 <div id="credit">Brain model: AgnieszkaStarostecka, <a href="https://commons.wikimedia.org/wiki/File:Brain_AS.stl" target="_blank" rel="noopener">Wikimedia Commons</a>, CC BY 4.0 (simplified)</div>
 <div id="bar">
@@ -1116,7 +1116,7 @@ function startTri(){
     if (gestureSnap && twoMode && twoMode !== 'pending'){          // the first two fingers have already moved something
       if (performance.now() - twoTap.t > 2000) commitTwo();
       else if (twoMode === 'layer' && layerDrag) layerDrag.slots.forEach((t, i) => SOFF[t].copy(layerDrag.starts[i]));      // the third finger was seen late
-      else { root.position.copy(gestureSnap.pos); root.quaternion.copy(gestureSnap.q); dist = gestureSnap.dist; V.spreadK = gestureSnap.spread; const [a, b] = [...pointers.values()]; if ((twoMode === 'zoom' || twoMode === 'roll') && view2.zoom) already = Math.min(3, Math.max(1, Math.hypot(a.x-b.x, a.y-b.y)/Math.max(30, pinchFirst))); }
+      else { root.position.copy(gestureSnap.pos); root.quaternion.copy(gestureSnap.q); dist = gestureSnap.dist; V.spreadK = gestureSnap.spread; const [a, b] = [...pointers.values()]; if (view2 && view2.zoom) already = Math.min(3, Math.max(1, Math.hypot(a.x-b.x, a.y-b.y)/Math.max(30, pinchFirst))); }
     }
     layerDrag = null; twoMode = null; gestureSnap = null; twoTap = null; downInfo = null; showGesture(null); grabSet = null; refresh();
     tri = {snap:viewSnapshot()};
@@ -1222,7 +1222,7 @@ function commitTwo(){                                               // a two-fin
   } else if (twoMode === 'zoom' || twoMode === 'spread' || twoMode === 'roll' || twoMode === 'pan'){
     const qDelta = root.quaternion.clone().multiply(g.q.clone().invert());
     if (Math.abs(V.spreadK-g.spread) > 0.01 || root.position.distanceTo(g.pos) > 0.02 || Math.abs(dist-g.dist) > 0.05 || qDelta.angleTo(new THREE.Quaternion()) > 0.02)
-    { pushAction({type:'view', spread:g.spread, pos:g.pos, dist:g.dist, qDelta}); tourEv(twoMode); if ((twoMode === 'zoom' || twoMode === 'roll') && view2) for (const k of ['zoom', 'roll']) if (view2[k] && k !== twoMode) tourEv(k); }
+    { pushAction({type:'view', spread:g.spread, pos:g.pos, dist:g.dist, qDelta}); tourEv(twoMode); if (view2) for (const k of ['zoom', 'roll']) if (view2[k] && k !== twoMode) tourEv(k); }
   }
 }
 function endPointer(e){
@@ -1281,7 +1281,7 @@ function twoFingerStep(){
       mid0 = {x:mx, y:my}; pinchDist0 = curD;                   // start from here: no jump
       if (twoMode !== 'layer' && grabSet){ grabSet = null; refresh(); }
       showGesture(twoMode, mx, my);
-      panMid = {x:mid0.x, y:mid0.y}; if (twoMode === 'zoom' || twoMode === 'roll') startView(a, b, curD, mx, my, ang);
+      panMid = {x:mid0.x, y:mid0.y}; view2 = null; if (twoMode !== 'layer' && twoMode !== 'spread') startView(curD, mx, my, ang);
     }
     showGesture(twoMode, mx, my);
     if (twoMode === 'layer'){
@@ -1294,44 +1294,31 @@ function twoFingerStep(){
       });
       return;
     }
-    if (twoMode === 'zoom' || twoMode === 'roll') return viewStep(a, b, curD, mx, my, ang, wrap);
-    // zoom / spread / pan: the whole cube follows the fingers
+    if (view2) return viewStep(curD, mx, my, ang, wrap);
+    // spread: the whole cube follows the fingers
     const wpp = 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;
     root.position.x += (mx - panMid.x)*wpp; root.position.y -= (my - panMid.y)*wpp;
     root.position.clampLength(0, 6);
     panMid = {x:mx, y:my};
-    if (twoMode === 'spread') V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadStart * curD / Math.max(10, pinchDist0)));
+    V.spreadK = Math.min(SPREAD_MAX, Math.max(ASSEMBLED, V.spreadStart * curD / Math.max(10, pinchDist0)));
     return;
 }
 
-// Looking at the cube with two fingers: pinch = zoom, twist = roll, slide together = turn, all at the same time.
-// The movement that came first works at once, the others join in as soon as they are clearly meant (so a plain zoom does not wobble).
+// Looking at the cube with two fingers: pinch = zoom, twist = roll, slide = move, all at the same time – the cube sticks to the fingers like a map.
+// Zoom and roll join in as soon as they are clearly meant (so a plain zoom does not wobble).
 let view2 = null;
-function startView(a, b, curD, mx, my, ang){
-  view2 = {zoom:twoMode === 'zoom', roll:twoMode === 'roll', turn:false, ang, mx, my, sum:{x:0, y:0}, f:[a, b].map(q => ({q, x:q.x, y:q.y, dx:0, dy:0}))};
-  pinchStart = dist; pinchDist0 = curD;
+function startView(curD, mx, my, ang){
+  view2 = {zoom:twoMode === 'zoom', roll:twoMode === 'roll', ang, mx, my}; pinchStart = dist; pinchDist0 = curD;
 }
-function viewStep(a, b, curD, mx, my, ang, wrap){
-  const v = view2, unit = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight, wpp = unit();          // world units per pixel
-  // turn: starts only with what both fingers do together – a thumb that rests while the other finger pinches turns nothing – and then follows their middle
-  for (const f of v.f){ f.dx += f.q.x - f.x; f.dy += f.q.y - f.y; f.x = f.q.x; f.y = f.q.y; }
-  const [F, G] = v.f, both = (p, q) => p*q <= 0 ? 0 : Math.abs(p) < Math.abs(q) ? p : q, cx = both(F.dx, G.dx), cy = both(F.dy, G.dy);
-  for (const f of v.f){ f.dx = (f.dx - cx)*.7; f.dy = (f.dy - cy)*.7; }                                                       // (the two are reported one after the other: keep the rest for a moment)
-  const tx = v.turn ? mx - v.mx : 0, ty = v.turn ? my - v.my : 0;
-  if (v.turn){
-    root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), tx*.007)).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), ty*.007));
-  } else { v.sum.x += cx; v.sum.y += cy; if (Math.hypot(v.sum.x, v.sum.y) > 11) v.turn = true; }
-  // roll around the viewing axis
-  const d = wrap(ang - v.ang);
-  if (v.roll){ root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -d)); v.ang = ang; }
+function viewStep(curD, mx, my, ang, wrap){
+  const v = view2, unit = () => 2*dist*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) / innerHeight;                     // world units per pixel
+  const at = (x, y, u) => new THREE.Vector3((x - innerWidth/2)*u, -(y - innerHeight/2 + viewUp)*u, 0);                      // the place under a point of the screen
+  const rel = root.position.clone().sub(at(v.mx, v.my, unit())), d = wrap(ang - v.ang);
+  if (v.roll){ const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1), -d); root.quaternion.premultiply(q); rel.applyQuaternion(q); v.ang = ang; }
   else if (Math.abs(d) > .14 && Math.abs(d)*curD/2 > 10){ v.roll = true; v.ang = ang; }
-  // zoom towards the fingers: what is under them stays under them
-  if (v.zoom){
-    dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD)); const w2 = unit();
-    root.position.x += (mx - v.mx - tx)*wpp + (mx - innerWidth/2)*(w2 - wpp); root.position.y -= (my - v.my - ty)*wpp + (my - innerHeight/2 + viewUp)*(w2 - wpp);
-    root.position.clampLength(0, 6);
-  } else if (Math.abs(curD - pinchDist0) > Math.max(14, pinchDist0*.1)){ v.zoom = true; pinchStart = dist; pinchDist0 = curD; }
-  v.mx = mx; v.my = my;
+  if (v.zoom) dist = clampDist(pinchStart * pinchDist0 / Math.max(10, curD));
+  else if ((onCubes || threeOK) && Math.abs(curD - pinchDist0) > Math.max(14, pinchDist0*.1)){ v.zoom = true; pinchStart = dist; pinchDist0 = curD; }
+  root.position.copy(rel.add(at(mx, my, unit()))).clampLength(0, 6); v.mx = mx; v.my = my;
 }
 
 // Quick two-finger tap on two separated parts: join them again if they belong together (touch each other in the grid)
@@ -1502,7 +1489,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoint
 const TOUR_TOUCH = [
   {ic:'👆', t:'Turn the cube', x:'Drag with one finger.', ev:'rotate', demo:'rotate'},
   {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
-  {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Go on and turn the cube at the same time.', ev:'zoom', demo:'zoom'},
+  {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Twist and move the cube at the same time.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
   {ic:'✥', t:'Pull cubes out', x:'Two fingers on a row of cubes: a fine frame shows what they hold – one cube, a row, a plane or everything. Then slide. Wrong part? Just lift the fingers.', ev:'layer', demo:'layer', not:'rubik'},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},

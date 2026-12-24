@@ -13,7 +13,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - On the first start an interactive tour shows every gesture with animated fingers and waits until you have tried it. Open ☰ → *How to play* to see it again (with a mouse the tour shows the mouse controls).
 - 1 finger: rotate · tap two cubes: swap them.
 - 2 fingers on cubes: a fine frame shows what they hold (one cube, a column, a plane, everything), slide = move it.
-- 2 fingers anywhere: pinch = zoom · twist = roll · slide together (after a pinch or twist) = turn, all at the same time.
+- 2 fingers anywhere: pinch = zoom · twist = roll · slide together (after a pinch or twist, or beside the cube) = move, all at the same time.
 - 3 fingers anywhere: pull the mini cubes apart or push them together (devices that report fewer than 3 touch points: 2 fingers beside the cube) · quick 2-finger tap on two separated parts: join them · double-tap beside: pack together, once more: open again.
 - Icons top left: ↩ undo (takes back any action), 💡 hint (shows wrong pieces and, with a piece selected, where it belongs), ▢ glass on/off, and the pattern picker. ☰ top right: share, how to play, install. The preview (top right) shows the finished picture; tap it to hide it, tap the grey area to show it again.
 - **Super Heavy mode** (☰ menu): every little cube can also be turned inside itself, and some start turned the wrong way. Tap a cube, then drag over it: it turns by quarter turns and clicks into place. A drag that starts on the selected cube turns it (start anywhere else to turn the whole view). The ⟳ button shows which cubes are still turned wrong. Solved = right place *and* right orientation.
