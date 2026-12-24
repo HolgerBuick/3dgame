@@ -65,7 +65,7 @@ export function scatter(count, r0, r1, inside, taken = [], tries = 60){
 export const waves = (n, amp, f0, f1) => { const w = Array.from({length:n}, () => [rnd(f0,f1)*(Math.random()<.5?-1:1), rnd(f0,f1), rnd(0,TAU), amp*rnd(.5,1)]); return (x, z) => w.reduce((s,[a,b,p,k]) => s + k*Math.sin(a*x+b*z+p), 0); };
 export function cloud(B, c, r, col = C(.96,.97,1)){ for (let i=0;i<6;i++) ball(B, V(c.x+rnd(-1.2,1.2)*r, c.y+rnd(-.2,.25)*r, c.z+rnd(-.7,.7)*r), [r*rnd(.5,.85), r*rnd(.35,.55), r*rnd(.5,.8)], col, 9, 6); }
 // nothing in a cell yet? a cloud or a few birds go there, always off centre
-function fillSky(B, col){ for (const c of B.empty()){ const p = c.add(V(rnd(-.22,.22),rnd(-.2,.2),rnd(-.22,.22))); if (Math.random() < .55) cloud(B, p, rnd(.12,.24), col); else for (let i=0;i<3;i++) bird(B, p.clone().add(V(rnd(-.25,.25),rnd(-.25,.25),rnd(-.25,.25))), rnd(.1,.22), rnd(0,TAU), pick([WHITE, C(.75,.2,.15), C(.2,.45,.8)])); } }
+export function fillSky(B, col){ for (const c of B.empty()){ const p = c.add(V(rnd(-.22,.22),rnd(-.2,.2),rnd(-.22,.22))); if (Math.random() < .55) cloud(B, p, rnd(.12,.24), col); else for (let i=0;i<3;i++) bird(B, p.clone().add(V(rnd(-.25,.25),rnd(-.25,.25),rnd(-.25,.25))), rnd(.1,.22), rnd(0,TAU), pick([WHITE, C(.75,.2,.15), C(.2,.45,.8)])); } }
 export function bird(B, c, s, a, col){ const q = rot(Y, a); ball(B, c, [s*.5,s*.13,s*.13], col, 7, 5, q);
   for (const k of [-1,1]){ const f = (x,y,z) => V(x,y,z).multiplyScalar(s).applyQuaternion(q).add(c); loft(B, [f(-.12,.03,0), f(.16,.03,0), f(.02,.36,k*.45), f(-.1,.36,k*.45)], [f(-.12,0,0), f(.16,0,0), f(.02,.33,k*.45), f(-.1,.33,k*.45)], col);
     loft(B, [f(.02,.36,k*.45), f(-.1,.36,k*.45), f(-.2,.26,k*.95)], [f(.02,.33,k*.45), f(-.1,.33,k*.45), f(-.2,.24,k*.95)], col); } }
@@ -383,7 +383,7 @@ function dino(B, kind, p, s, a, col){
   else { curveOf(B, f, [[-.85,.3,.08],[-.5,.36,0],[-.1,.5,0],[.25,.4,0],[.5,.26,0]], R([.01,.07,.2,.16,.07]), skin, seg, n); ball(B, f(.58,.24,0), [s*.11,s*.06,s*.06], light, 9, 6, q); eye(.58,.28,.05); for (const [x,b] of [[-.22,-.03],[.24,.03]]) for (const z of [-.12,.12]) leg(x, z, .32, .055, b);
     for (let i=0;i<9;i++){ const u = i/8, x = -.6+u*1.0, y = lerpList([.36,.5,.68,.66,.45],u), h = .07+.17*Math.sin(Math.PI*Math.min(1,.12+u*.8)), z = i%2 ? .03 : -.03; loft(B, [f(x-h*.55,y-.02,z),f(x,y+h,z*1.6),f(x+h*.55,y-.02,z)], [f(x-h*.55,y-.02,z+.02),f(x,y+h,z*1.6+.02),f(x+h*.55,y-.02,z+.02)], hsl(.05+u*.05,.8,.52)); } }
 }
-function palm(B, x, y, z, H){
+export function palm(B, x, y, z, H){
   const a = rnd(0,TAU), b = rnd(.12,.3)*H, pts = Array.from({length:7}, (_, i) => { const t = i/6; return V(x+Math.cos(a)*b*t*t, y+H*t, z+Math.sin(a)*b*t*t); }), top = pts[6]; tube(B, pts, t => H*.04*(1.2-t*.55), t => C(.5,.37,.23).multiplyScalar(Math.round(t*14)%2 ? 1 : .8), 7);
   const n = 8, g = hsl(rnd(.24,.34),.6,rnd(.3,.42)); for (let i=0;i<n;i++){ const e = i/n*TAU+rnd(-.2,.2), L = H*rnd(.36,.5), w = L*.13, P = (u, s, k) => V(top.x+Math.cos(e)*L*u-Math.sin(e)*w*s*Math.sin(Math.PI*(.12+u*.85)), top.y+L*(.42*u-.95*u*u)-Math.abs(s)*w*.4+k, top.z+Math.sin(e)*L*u+Math.cos(e)*w*s*Math.sin(Math.PI*(.12+u*.85))); for (let j=0;j<4;j++) for (const s of [-1,1]) loft(B, [P(j/4,0,0),P(j/4,s,0),P(j/4,s,.006),P(j/4,0,.008)], [P((j+1)/4,0,0),P((j+1)/4,s,0),P((j+1)/4,s,.006),P((j+1)/4,0,.008)], g.clone().offsetHSL(0,0,j%2*.03)); }
   for (let i=0;i<3;i++) ball(B, top.clone().add(V(Math.cos(i*2.1)*H*.05,-H*.03,Math.sin(i*2.1)*H*.05)), H*.035, C(.42,.27,.15), 7, 5);

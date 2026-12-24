@@ -22,15 +22,20 @@
   .ibtn.on{background:#7f9cff38;border-color:#9fb6ffaa;color:#fff}
   #tools{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:clamp(4px,1.6vw,11px);z-index:3}
   #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;pointer-events:none}
-  #motifpanel{position:fixed;box-sizing:border-box;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(90vw,340px);max-height:62vh;overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
+  #motifpanel{position:fixed;box-sizing:border-box;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(94vw,440px);max-height:min(74vh,calc(100vh - 90px));overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
   #motifpanel.show{display:block}
   #motifpanel .head{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 10px;font-size:15px;font-weight:600;text-align:left;color:#dbe6ff}
   #motifpanel .head:active,#motifpanel .item:active{background:#ffffff22}
   #motifpanel .chev{display:inline-block;width:14px;transition:transform .15s;color:#9fb6ff}
   #motifpanel .grp.open .chev{transform:rotate(90deg)}
   #motifpanel .cnt{margin-left:auto;font-weight:400;font-size:12px;opacity:.55}
-  #motifpanel .items{display:none;margin:0 0 4px 12px;border-left:1px solid #ffffff25}
-  #motifpanel .grp.open .items{display:block}
+  #motifpanel .items{display:none;margin:0 2px 8px;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px}
+  #motifpanel .grp.open .items{display:grid}
+  #motifpanel .tile{position:relative;display:flex;flex-direction:column;align-items:stretch;padding:0 0 6px;background:#161d33;border:1px solid #ffffff1c;border-radius:10px;overflow:hidden;color:#cdd8f2;font-size:12px;line-height:1.2;text-align:center}
+  #motifpanel .tile i{display:block;aspect-ratio:1;background:url(icons/motifs.webp) 0 0/800% auto;margin-bottom:3px}
+  #motifpanel .tile span{padding:0 4px;margin:auto 0} #motifpanel .tile:active{background:#2a3860}
+  #motifpanel .tile.cur{border-color:#ffb866;color:#ffb866}
+  #motifpanel .tile.done::after{content:'✓';position:absolute;right:5px;top:5px;width:19px;height:19px;border-radius:50%;background:#2f9e6b;color:#fff;font-size:12px;font-weight:700;line-height:19px}
   #motifpanel .item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:10px;min-height:42px;padding:6px 12px;font-size:15px;text-align:left;color:inherit}
   #motifpanel .item.cur{color:#ffb866;background:#ffffff12}
   #menu{position:fixed;z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
@@ -163,6 +168,8 @@
         <option value="christmas">🎄 Christmas village</option>
         <option value="fair">🎡 Fun fair</option>
         <option value="music">🎹 Music</option>
+        <option value="egypt">🐫 Ancient Egypt</option>
+        <option value="farm">🚜 Farm</option>
         <option value="castle">🏰 Castle</option>
         <option value="voxel">🟩 Voxel terrain</option>
       </optgroup>
@@ -543,6 +550,7 @@ function checkWin(){
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   V.spreadK = ASSEMBLED;
+  if (shownMotif && moves > 0 && history.length && !history.some(h => h.type === 'solve') && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved');
   $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}<button id="next">Next puzzle ›</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };
@@ -623,6 +631,7 @@ const setSuper = (on, quiet) => setMode(on ? 'heavy' : 'normal', quiet);
 $('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
 $('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
 // motif picker: folders that unfold, like a file explorer
+const doneMotifs = new Set(); try { for (const m of JSON.parse(localStorage.getItem('cubeswap-done') || '[]')) doneMotifs.add(m); } catch {}      // solved by the player (not with the Solve button)
 const panel = $('motifpanel'), openCats = new Set();
 function buildMotifPanel(){
   panel.innerHTML = '';
@@ -630,20 +639,24 @@ function buildMotifPanel(){
   for (const g of $('motif').querySelectorAll('optgroup')){
     const opts = [...g.querySelectorAll('option')], single = opts.length === 1;
     if (single){ const o = opts[0], b = document.createElement('button'); b.className = 'item' + (o.value === cur ? ' cur' : ''); b.textContent = o.textContent; b.onclick = () => pickMotif(o.value); b.style.fontWeight = '600'; panel.appendChild(b); continue; }
-    const d = document.createElement('div'); d.className = 'grp' + (openCats.has(g.label) || opts.some(o => o.value === cur) && !openCats.has('~'+g.label) ? ' open' : '');
+    const d = document.createElement('div'); d.className = 'grp' + (openCats.has(g.label) || opts.some(o => o.value === cur) && !openCats.has('~'+g.label) || cur === 'mix' && !openCats.size && g.label === 'Nature' ? ' open' : '');
     d.innerHTML = '<button class="head"><span class="chev">▸</span><span></span><span class="cnt"></span></button><div class="items"></div>';
-    d.querySelector('.head span:nth-child(2)').textContent = g.label; d.querySelector('.cnt').textContent = opts.length;
+    d.querySelector('.head span:nth-child(2)').textContent = g.label; { const k = opts.filter(o => doneMotifs.has(o.value)).length; d.querySelector('.cnt').textContent = k ? k + ' of ' + opts.length + ' solved' : opts.length; }
     d.querySelector('.head').onclick = () => { const open = d.classList.toggle('open'); openCats.delete(g.label); openCats.delete('~'+g.label); openCats.add(open ? g.label : '~'+g.label); };
-    for (const o of opts){ const b = document.createElement('button'); b.className = 'item' + (o.value === cur ? ' cur' : ''); b.textContent = o.textContent; b.onclick = () => pickMotif(o.value); d.querySelector('.items').appendChild(b); }
+    for (const o of opts){
+      const b = document.createElement('button'), n = MOTIFS.indexOf(o.value)-1, rows = Math.ceil((MOTIFS.length-1)/8), name = o.textContent.replace(/^\S+ /, '');      // the pictures lie in the order of MOTIFS, 8 in a row (tools/thumbs.js, tools/sprite.py)
+      b.className = 'tile' + (o.value === cur ? ' cur' : '') + (doneMotifs.has(o.value) ? ' done' : ''); b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = name; if (doneMotifs.has(o.value)) b.setAttribute('aria-label', name + ', solved');
+      b.firstChild.style.backgroundPosition = (n%8)/7*100 + '% ' + Math.floor(n/8)/(rows-1)*100 + '%'; b.onclick = () => pickMotif(o.value); d.querySelector('.items').appendChild(b);
+    }
     panel.appendChild(d);
   }
 }
 function pickMotif(v){ panel.classList.remove('show'); const s = $('motif'); s.value = v; s.dispatchEvent(new Event('change')); }
 $('motifwrap').addEventListener('click', e => {
   e.stopPropagation(); if (panel.classList.toggle('show')){
-    buildMotifPanel(); const r = $('motifwrap').getBoundingClientRect(), w = Math.min(innerWidth*0.9, 340);
+    buildMotifPanel(); const r = $('motifwrap').getBoundingClientRect(), w = Math.min(innerWidth*0.94, 440);
     panel.style.bottom = (innerHeight - r.top + 10) + 'px'; panel.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width/2 - w/2)) + 'px';
-    const cur = panel.querySelector('.item.cur'); if (cur) cur.scrollIntoView({block:'nearest'});
+    const cur = panel.querySelector('.cur'); if (cur) cur.scrollIntoView({block:'nearest'});
   }
 });
 addEventListener('pointerdown', e => { if (panel.classList.contains('show') && !panel.contains(e.target) && !$('motifwrap').contains(e.target)) panel.classList.remove('show'); });
@@ -665,8 +678,8 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -799,7 +812,7 @@ async function applyMotif(restore){
   return true;
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -1275,7 +1288,7 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){

@@ -6,7 +6,7 @@ import { rod } from './mathmotifs.js';
 import { X, Y, Z, V, C, hsl, WHITE, BLACK, pick, rot, to, TAU, box, ball, cone, cyl, loft, terrain, tube, scatter, waves, cloud, bird, pineTree, leafTree } from './scenes.js';
 
 // Local coordinate system: everything is given relative to the thing itself (place p, size s, direction q)
-function frame(B, p, s, q = QI){
+export function frame(B, p, s, q = QI){
   const f = (x, y, z) => V(x,y,z).multiplyScalar(s).applyQuaternion(q).add(p), Q = r => r ? q.clone().multiply(r) : q;
   return {f, q, s,
     ball:(x,y,z,r,c,w = 12,h = 8,r2) => { const R = (Array.isArray(r) ? r : [r,r,r]).map(v => v*s), m = Math.max(...R); if (m < .02){ w = Math.min(w,5); h = Math.min(h,4); } else if (m < .05){ w = Math.min(w,8); h = Math.min(h,6); } else if (m < .1){ w = Math.min(w,14); h = Math.min(h,9); } B.add(sphereTpl(w,h), f(x,y,z), Q(r2), R, c); },
@@ -19,10 +19,10 @@ function frame(B, p, s, q = QI){
 }
 const yaw = (a, tilt = 0, roll = 0) => rot(Y,a).multiply(rot(Z,tilt)).multiply(rot(X,roll));
 const spin = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0,TAU),rnd(0,TAU),rnd(0,TAU)));
-const glow = (B, fn) => { B.raw = true; fn(); B.raw = false; };          // lights: no shadow on them
+export const glow = (B, fn) => { B.raw = true; fn(); B.raw = false; };          // lights: no shadow on them
 const smooth = (pts, n, closed) => { const c = new THREE.CatmullRomCurve3(pts, closed); return Array.from({length:n+1}, (_, i) => c.getPoint(i/n)); };
 // a long leaf that rises and bends down: from o in direction a (angle), length L, width w
-function blade(B, o, a, L, w, rise, fall, col, n = 5){
+export function blade(B, o, a, L, w, rise, fall, col, n = 5){
   const c = Math.cos(a), s = Math.sin(a), P = (u, k, d) => V(o.x+c*L*u-s*w*k*Math.sin(Math.PI*(.1+u*.88)), o.y+L*(rise*u-fall*u*u)-d+Math.abs(k)*w*.25, o.z+s*L*u+c*w*k*Math.sin(Math.PI*(.1+u*.88)));
   for (let j=0;j<n;j++) for (const k of [-1,1]) loft(B, [P(j/n,0,0),P(j/n,k,0),P(j/n,k,.008),P(j/n,0,.012)], [P((j+1)/n,0,0),P((j+1)/n,k,0),P((j+1)/n,k,.008),P((j+1)/n,0,.012)], k > 0 ? col : col.clone().offsetHSL(0,0,.03));
 }
