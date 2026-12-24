@@ -502,19 +502,30 @@ let grabSet = null;                            // cubes the two fingers hold (sh
 // A glowing frame around the part that two fingers (or the mouse) hold: it shows what will move BEFORE it moves.
 // The edges in front are bright, those behind the pieces shine through faintly, so the part is seen in space.
 const MARK = 0x4fd6ff, mark = (() => {
-  const g = new THREE.Group(), bar = new THREE.BoxGeometry(1,1,1), bars = [], mk = (o, depthTest) => new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:o, depthTest, depthWrite:false});
-  const front = mk(1, true), behind = mk(.38, false), skin = new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:.13, depthWrite:false, side:THREE.DoubleSide}), body = new THREE.Mesh(bar, skin);
-  for (let a=0;a<3;a++) for (const u of [-1,1]) for (const v of [-1,1]) for (const m of [behind, front]){ const b = new THREE.Mesh(bar, m); b.userData = {a, u, v}; b.renderOrder = m === front ? 31 : 30; bars.push(b); g.add(b); }
+  const g = new THREE.Group(), bar = new THREE.BoxGeometry(1,1,1), mk = (o, depthTest) => new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:o, depthTest, depthWrite:false});
+  const add = (m, n, order) => { const x = new THREE.InstancedMesh(bar, m, n); x.frustumCulled = false; x.renderOrder = order; g.add(x); return x; };
+  const skin = new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:.13, depthWrite:false, side:THREE.DoubleSide}), body = new THREE.Mesh(bar, skin);
   body.renderOrder = 29; g.add(body); g.visible = false; root.add(g);
-  return {g, bars, body, lo:new THREE.Vector3(), hi:new THREE.Vector3(), size:new THREE.Vector3()};
+  return {g, body, lines:[add(mk(.38, false), 144, 30), add(mk(1, true), 144, 31)], cells:add(new THREE.MeshBasicMaterial({color:MARK, transparent:true, opacity:.1, depthWrite:false}), 27, 29), count:0, size:new THREE.Vector3(), m:new THREE.Matrix4(), p:new THREE.Vector3(), s:new THREE.Vector3(), q:new THREE.Quaternion()};
 })();
+// The frame follows the real outline of the part: an edge is drawn where one or three of the four cubes around it belong to the part (or two diagonal ones).
 function placeMark(){
-  mark.g.visible = grabSet !== null; if (!grabSet) return;
-  mark.lo.setScalar(1e9); mark.hi.setScalar(-1e9);
-  for (const c of cubes) if (grabSet.has(c.userData.slot)){ mark.lo.min(c.position); mark.hi.max(c.position); }
-  const pad = SIZE/2 + .035, t = .055, S = mark.size.copy(mark.hi).sub(mark.lo).addScalar(2*pad);
-  mark.g.position.copy(mark.lo).add(mark.hi).multiplyScalar(.5); mark.body.scale.copy(S);
-  for (const b of mark.bars){ const {a, u, v} = b.userData, j = (a+1)%3, k = (a+2)%3; b.scale.setScalar(t).setComponent(a, S.getComponent(a) + t); b.position.setComponent(a, 0).setComponent(j, u*S.getComponent(j)/2).setComponent(k, v*S.getComponent(k)/2); }
+  mark.g.visible = grabSet !== null && grabSet.size > 0; if (!mark.g.visible) return;
+  const first = cubes.find(c => grabSet.has(c.userData.slot)), pitch = SP*V.k, pad = SIZE/2 + .035, th = .055, at = (a, i) => first.position.getComponent(a) + (i - slotCoord(first.userData.slot, a))*pitch;
+  const has = (a, i, j, u, k, v) => { if (i < 0 || i > 2 || u < 0 || u > 2 || v < 0 || v > 2) return false; const c = [0,0,0]; c[a] = i; c[j] = u; c[k] = v; return grabSet.has(c[0]*9 + c[1]*3 + c[2]); };
+  // which way the outline runs at the line (u,v) beside cube i along axis a; null = no edge there
+  const edge = (a, i, u, v) => { const j = (a+1)%3, k = (a+2)%3, q = [has(a,i,j,u-1,k,v-1), has(a,i,j,u,k,v-1), has(a,i,j,u-1,k,v), has(a,i,j,u,k,v)], n = q.filter(Boolean).length; return n === 1 || n === 3 || n === 2 && q[0] === q[3] ? q : null; };
+  const line = (a, i, below, above) => below && above ? (at(a,i-1) + at(a,i))/2 : above ? at(a,i) - pad : at(a,i-1) + pad;      // between two cubes of the part, or close to the only one
+  let n = 0;
+  for (let a=0;a<3;a++){ const j = (a+1)%3, k = (a+2)%3; for (let i=0;i<3;i++) for (let u=0;u<4;u++) for (let v=0;v<4;v++){
+    const q = edge(a,i,u,v); if (!q) continue; const lo = edge(a,i-1,u,v) ? at(a,i) - pitch/2 : at(a,i) - pad - th/2, hi = edge(a,i+1,u,v) ? at(a,i) + pitch/2 : at(a,i) + pad + th/2;
+    mark.p.setComponent(a, (lo+hi)/2).setComponent(j, line(j, u, q[0]||q[2], q[1]||q[3])).setComponent(k, line(k, v, q[0]||q[1], q[2]||q[3]));
+    mark.s.setScalar(th).setComponent(a, hi-lo); mark.m.compose(mark.p, mark.q, mark.s); for (const L of mark.lines) L.setMatrixAt(n, mark.m); n++; } }
+  for (const L of mark.lines){ L.count = n; L.instanceMatrix.needsUpdate = true; } mark.count = n;
+  const R = [0,1,2].map(a => { const c = [...grabSet].map(t => slotCoord(t, a)); return [Math.min(...c), Math.max(...c)]; }), solid = R.reduce((m, [x,y]) => m*(y-x+1), 1) === grabSet.size;
+  R.forEach(([x,y], a) => { mark.p.setComponent(a, (at(a,x)+at(a,y))/2); mark.size.setComponent(a, at(a,y)-at(a,x) + 2*pad); });
+  mark.body.visible = solid; mark.body.position.copy(mark.p); mark.body.scale.copy(mark.size); mark.cells.visible = !solid;
+  if (!solid){ let c = 0; for (const t of grabSet){ mark.p.set(at(0,slotCoord(t,0)), at(1,slotCoord(t,1)), at(2,slotCoord(t,2))); mark.s.setScalar(SIZE + .04); mark.cells.setMatrixAt(c++, mark.m.compose(mark.p, mark.q, mark.s)); } mark.cells.count = c; mark.cells.instanceMatrix.needsUpdate = true; }
 }
 function refresh(){
   cubes.forEach(c=>{
@@ -1320,7 +1331,7 @@ function grabGroup(a, b){
   let group = [];
   for (let s=0; s<27; s++){
     if (differ.length < 3 && [0,1,2].some(ax => !differ.includes(ax) && slotCoord(s,ax) !== slotCoord(sa,ax))) continue;   // keep the axes the fingers share
-    if (differ.length < 3 && slotDisp(s).distanceTo(d) > 0.05) continue;                                                    // separated cubes stay put
+    if (slotDisp(s).distanceTo(d) > 0.05) continue;                                                    // separated cubes stay put
     group.push(s);
   }
   return {both:true, layer:{ slots:group, starts:group.map(s => SOFF[s].clone()) }, sa, sb};
@@ -1643,7 +1654,7 @@ function touch(){ dirty = 3; }
 const seen = new Float64Array(10 + 27*13);
 function sceneChanged(){
   let i = 0, ch = false; const put = v => { if (Math.abs(seen[i] - v) > 1e-6){ seen[i] = v; ch = true; } i++; };
-  const q = root.quaternion, o = root.position; put(q.x); put(q.y); put(q.z); put(q.w); put(o.x); put(o.y); put(o.z); put(dist); put(mark.g.visible ? 1 + mark.size.x + mark.size.y*3 + mark.size.z*7 : 0); put(previewOn && !solved ? 1 : 0); put(previewOn ? Math.round(pFit*2000) : 0);
+  const q = root.quaternion, o = root.position; put(q.x); put(q.y); put(q.z); put(q.w); put(o.x); put(o.y); put(o.z); put(dist); put(mark.g.visible ? 1 + mark.size.x + mark.size.y*3 + mark.size.z*7 + mark.count*11 : 0); put(previewOn && !solved ? 1 : 0); put(previewOn ? Math.round(pFit*2000) : 0);
   for (const c of cubes){ const u = c.userData, p = c.position, r = c.quaternion, e = u.edges.material; put(p.x); put(p.y); put(p.z); put(r.x); put(r.y); put(r.z); put(r.w); put(c.scale.x);
     put(u.mat.visible ? u.mat.opacity : -1); put(u.mat.color.r + u.mat.color.b*7); put(u.mat.emissive.r); put(u.edges.visible ? e.opacity : -1); put(e.color.r + e.color.b*7); }
   return ch;
