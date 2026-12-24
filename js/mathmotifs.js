@@ -42,32 +42,6 @@ export function generateHilbert(){
   return [B.cut(), beadMat];
 }
 
-// Torus knot (p,q) as a thick rainbow tube
-export function generateKnot(){
-  const B = meshBuilder(), cyl = cylTpl(12, false), ball = sphereTpl(12, 8);
-  const [p, q] = [[2,3],[2,5],[3,4],[3,5]][Math.random()*4|0], SEG = 260, h0 = Math.random(), K = CR*.86/3;
-  const pt = t => { const R = 2 + Math.cos(q*t); return new THREE.Vector3(R*Math.cos(p*t), -2.3*Math.sin(q*t), R*Math.sin(p*t)).multiplyScalar(K); };
-  const pts = Array.from({length:SEG+1}, (_,i) => pt(i/SEG*2*Math.PI));
-  const r = CR*.13;
-  pts.forEach((c, i) => {
-    const col = rainbow(h0 + i/SEG);
-    B.add(ball, c, QI, [r*1.02, r*1.02, r*1.02], col);
-    if (i) rod(B, cyl, pts[i-1], c, r, col);
-  });
-  // a thin thread winds around the thick one, in the opposite colour, with pearls of very different size
-  const W = 24 + (Math.random()*14|0), M = 620, thin = cylTpl(6, false), th = r*.2, pearl = sphereTpl(10, 7); let last = null;
-  for (let i=0;i<=M;i++){
-    const t = i/M*2*Math.PI, c = pt(t), d = pt(t+.01).sub(c).normalize(), e1 = new THREE.Vector3(0,1,0).cross(d).normalize(), e2 = d.clone().cross(e1), a = t*W;
-    const x = c.addScaledVector(e1, Math.cos(a)*r*1.5).addScaledVector(e2, Math.sin(a)*r*1.5), col = rainbow(h0 + .5 + i/M);
-    if (last) rod(B, thin, last, x, th, col); last = x;
-    if (i % 9 === 0){ const pr = r*(.24+.5*Math.pow(Math.random(),3)); B.add(pearl, x, QI, [pr,pr,pr], i % 27 ? new THREE.Color(.96,.94,.9) : new THREE.Color(.95,.75,.3)); }
-  }
-  for (const c of B.empty()) for (let k=0;k<4;k++){ const pr = r*(.3+.8*Math.random()*Math.random()), o = () => (Math.random()-.5)*.7; B.add(pearl, new THREE.Vector3(c.x+o(), c.y+o(), c.z+o()), QI, [pr,pr,pr], rainbow(Math.random())); }
-  return [B.cut(), beadMat];
-}
-
-
-
 // The classic 3x3x3 cube: black cubies with the six sticker colours (every cell holds exactly one cubie)
 export function generateRubik(){
   const B = meshBuilder(), box = boxTpl(), s = 2*CR/3, body = s*.94, st = s*.8, th = s*.03;

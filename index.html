@@ -75,7 +75,9 @@
   #next{display:block;margin:16px auto 0;padding:11px 24px;border-radius:22px;border:1px solid #9fb6ff88;background:#24345ee6;color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;text-shadow:none;visibility:hidden}
   body.solved #next{visibility:visible;pointer-events:auto} #next:active{background:#3a5190}
   body.solved #pvbox{visibility:hidden}
-  @media (orientation:portrait){ #next{position:fixed;left:50%;transform:translateX(-50%);margin:0;bottom:calc(env(safe-area-inset-bottom) + 88px)} }
+  #fact{margin:12px auto 0;max-width:330px;padding:0 14px;box-sizing:border-box;font-size:13.5px;line-height:1.4;font-weight:400;color:#c3cde6;text-wrap:balance} #fact b{display:block;color:#e8ecf5;font-weight:600;margin-bottom:2px}
+  @media (orientation:portrait){ #fact{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 144px)} #next{position:fixed;left:50%;transform:translateX(-50%);margin:0;bottom:calc(env(safe-area-inset-bottom) + 88px)} }
+  @media (orientation:portrait) and (max-height:720px){ #msg{top:calc(env(safe-area-inset-top) + 10px)} #msg .okring{width:40px;height:40px;margin-bottom:6px} #msg .halo{top:20px} #msg .t{font-size:16px} #fact{position:static;margin:6px auto 0;font-size:12.5px;line-height:1.35} #fact b{display:none} }
   @media (orientation:landscape) and (max-height:560px){ #msg{right:66%;top:50%;transform:translateY(-54%)} }
   #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
   #keys{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;box-sizing:border-box;width:min(94vw,470px);max-height:88vh;overflow:auto;background:#10172bf7;border:1px solid #ffffff40;border-radius:16px;padding:16px 20px;font-size:14px;box-shadow:0 8px 34px #000a}
@@ -173,15 +175,24 @@
         <option value="castle">🏰 Castle</option>
         <option value="voxel">🟩 Voxel terrain</option>
       </optgroup>
-      <optgroup label="Math">
+      <optgroup label="Math: curves &amp; surfaces">
         <option value="gyroid">🌀 Minimal surface</option>
-        <option value="attractor">🦋 Strange attractor</option>
+        <option value="klein">♾️ Klein bottle</option>
         <option value="hopf">🪢 Linked rings</option>
-        <option value="fractaltree">🌳 Fractal tree</option>
+        <option value="knot">➰ Knots</option>
         <option value="platonic">⭐ Kepler's solids</option>
-        <option value="hilbert">🐍 Hilbert snake</option>
-        <option value="knot">➰ Knot</option>
         <option value="pipes">🚰 Pipes</option>
+      </optgroup>
+      <optgroup label="Math: fractals &amp; chaos">
+        <option value="romanesco">🥦 Romanesco</option>
+        <option value="fractaltree">🌳 Fractal tree</option>
+        <option value="attractor">🦋 Strange attractor</option>
+        <option value="hilbert">🐍 Hilbert snake</option>
+      </optgroup>
+      <optgroup label="Math in nature">
+        <option value="foam">🫧 Voronoi foam</option>
+        <option value="shells">🐚 Seashells</option>
+        <option value="orbitals">🔴 Atomic orbitals</option>
         <option value="lattice">⚛️ Molecules</option>
       </optgroup>
       <optgroup label="Medical (real scans)">
@@ -580,6 +591,21 @@ function clearSolved(){                          // the player turns the puzzle 
   moves = 0; $('moves').textContent = 0;
   if (preGlass) setGlassMode(preGlass); preGlass = null;
 }
+// one sentence about what the picture shows, for the motifs that have some mathematics behind them
+const FACT = {
+  gyroid:'A skin that pulls equally in all directions, like soap film. It parts space into two mazes that never meet.',
+  klein:'A bottle without inside or outside: its neck runs through its own wall. The bands around it have only one side.',
+  hopf:'Every ring of the big bundle is linked with every other one exactly once, and no two touch.',
+  knot:'Each closed loop is a true knot: it cannot be untied without cutting the rope.',
+  platonic:'Only five solids are perfectly regular and bulge outward everywhere. Kepler nested them to explain the paths of the planets.',
+  romanesco:'Every bud is a small copy of the whole head, turned on by the golden angle of 137.5°.',
+  fractaltree:'One rule, used again and again: every branch splits into smaller copies of itself.',
+  attractor:'The path of a single point in a chaotic system. It never repeats and never leaves this shape.',
+  hilbert:'One line without crossings that visits every place in the cube.',
+  foam:'Each bubble holds the space closest to its own centre. Bones and giraffe skin look much the same.',
+  shells:'One formula with a few numbers changed makes them all: a mouth that grows while it turns.',
+  orbitals:'Where electrons are likely to be in an atom. The two colours show the sign of the wave.'
+};
 function checkWin(){
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
@@ -587,7 +613,7 @@ function checkWin(){
   V.spreadK = ASSEMBLED;
   if (shownMotif && moves > 0 && history.length && !history.some(h => h.type === 'solve') && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved');
-  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}<button id="next">Next puzzle ›</button>`;
+  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${FACT[shownMotif]}</div>` : ''}<button id="next">Next puzzle ›</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };
   $('msg').style.opacity = 1;
   spin = 0.004; spinT0 = performance.now(); $('help').style.opacity = 0; refresh();
@@ -717,8 +743,8 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','gyroid','attractor','hopf','fractaltree','platonic','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knot', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain'];
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -851,7 +877,7 @@ async function applyMotif(restore){
   return true;
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', foam:'🫧', romanesco:'🥦', shells:'🐚', klein:'♾️', orbitals:'🔴', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -1363,7 +1389,7 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){

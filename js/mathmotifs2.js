@@ -4,13 +4,13 @@ import { CR, CP } from './consts.js';
 import { meshBuilder, sphereTpl, rnd, QI, beadMat, legoMat, pebbleMat } from './motifs.js';
 import { V, C, hsl, WHITE, pick, rot, to, TAU, ball, tube, loft, scatter, X, Y, Z } from './scenes.js';
 
-const spin = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0,TAU),rnd(0,TAU),rnd(0,TAU)));
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+export const spin = () => new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd(0,TAU),rnd(0,TAU),rnd(0,TAU)));
+export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 // The solid where f(x,y,z) > 0, on a grid of n boxes per small cube (marching tetrahedra). It is closed with a flat wall at every cut,
 // so nothing has to be cut later on. col(x,y,z,wall) gives the colour, wall = 1 on the cut faces.
 const TETS = [[1,2,4],[1,4,2],[2,1,4],[2,4,1],[4,1,2],[4,2,1]].map(([a,b]) => [0, a, a|b, 7]);
-function isoSolid(B, f, col, n){
+export function isoSolid(B, f, col, n){
   const N = n*3, M = N+1, h = 2*CR/N, F = new Float32Array(M*M*M), id = (i,j,k) => (i*M+j)*M+k, at = i => -CR+i*h, e = h*.3;
   for (let i=0;i<M;i++) for (let j=0;j<M;j++) for (let k=0;k<M;k++) F[id(i,j,k)] = f(at(i),at(j),at(k)) || 1e-6;
   for (let cell=0;cell<27;cell++){
@@ -39,7 +39,7 @@ function isoSolid(B, f, col, n){
   }
 }
 // A long smooth thread: one ring of corners per point, no joints. Far fewer triangles than tube(), and every piece can still be cut.
-function sweep(B, pts, r, col, seg = 8, closed = false){
+export function sweep(B, pts, r, col, seg = 8, closed = false){
   const n = pts.length-1, T = pts.map((p, i) => { const a = pts[i ? i-1 : closed ? n-1 : 0], b = pts[i < n ? i+1 : closed ? 1 : n]; return b.clone().sub(a).normalize(); }), rings = [], u = V(0,0,0), idx = [];
   u.crossVectors(T[0], Math.abs(T[0].y) < .8 ? Y : X).normalize(); const u0 = u.clone(); for (let j=0;j<seg;j++){ const k = (j+1)%seg; idx.push(j,k,seg+k, j,seg+k,seg+j); }
   for (let i=0;i<=n;i++){ u.addScaledVector(T[i], -u.dot(T[i])).normalize(); const e = closed && i === n ? u0 : u, w = T[i].clone().cross(e), R = r(i/n), pos = [], nor = []; for (let j=0;j<seg;j++){ const a = j/seg*TAU, c = Math.cos(a), d = Math.sin(a); nor.push(e.x*c+w.x*d, e.y*c+w.y*d, e.z*c+w.z*d); pos.push(pts[i].x+nor[j*3]*R, pts[i].y+nor[j*3+1]*R, pts[i].z+nor[j*3+2]*R); } rings.push({pos, nor, c:col(i/n)}); }
@@ -47,7 +47,7 @@ function sweep(B, pts, r, col, seg = 8, closed = false){
   if (!closed) for (const i of [0,n]) ball(B, pts[i], r(i/n), rings[i].c, seg, 6);
 }
 // what is still missing in an almost empty cube: a small cluster of pearls of very different size
-function pearls(B, hue){ for (const c of B.empty()) for (let k=0;k<6;k++){ const r = .16*Math.pow(rnd(.3,1),2.2)+.02; ball(B, V(c.x+rnd(-.33,.33),c.y+rnd(-.33,.33),c.z+rnd(-.33,.33)), r, hsl(hue(c)+rnd(-.05,.05),.75,rnd(.5,.65)), 14, 10); } }
+export function pearls(B, hue){ for (const c of B.empty()) for (let k=0;k<6;k++){ const r = .16*Math.pow(rnd(.3,1),2.2)+.02; ball(B, V(c.x+rnd(-.33,.33),c.y+rnd(-.33,.33),c.z+rnd(-.33,.33)), r, hsl(hue(c)+rnd(-.05,.05),.75,rnd(.5,.65)), 14, 10); } }
 
 // ---------- Minimal surface: one skin that divides space into two mazes, one side warm, the other cool ----------
 export function generateGyroid(){
