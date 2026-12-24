@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install numpy fast-simplification
-      - run: curl -fL --retry 5 --retry-delay 20 -A "3dgame-model-reducer (GitHub Actions)" -o /tmp/in.stl "${{ inputs.url }}"
+      - run: curl -fL --retry 5 --retry-delay 20 -A "cube-swap-model-reducer (GitHub Actions)" -o /tmp/in.stl "${{ inputs.url }}"
       - run: python3 tools/reduce_model.py /tmp/in.stl "models/${{ inputs.name }}.bin" "${{ inputs.triangles }}"
       - run: |
           git config user.name "github-actions"

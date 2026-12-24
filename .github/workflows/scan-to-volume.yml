@@ -38,7 +38,7 @@ jobs:
       - run: pip install numpy scipy nibabel
       - run: |
           case "${{ inputs.url }}" in *.nii.gz) ext=nii.gz ;; *) ext=nii ;; esac
-          curl -fL --retry 5 --retry-delay 20 -A "3dgame-scan-converter (GitHub Actions)" -o "/tmp/scan.$ext" "${{ inputs.url }}"
+          curl -fL --retry 5 --retry-delay 20 -A "cube-swap-scan-converter (GitHub Actions)" -o "/tmp/scan.$ext" "${{ inputs.url }}"
           echo "SCAN=/tmp/scan.$ext" >> "$GITHUB_ENV"
       - run: |
           extra=""

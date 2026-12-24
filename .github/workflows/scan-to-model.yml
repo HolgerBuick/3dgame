@@ -32,7 +32,7 @@ jobs:
           case "${{ inputs.url }}" in
             *.zip) ext=zip ;; *.nii.gz) ext=nii.gz ;; *) ext=nii ;;
           esac
-          curl -fL --retry 5 --retry-delay 20 -A "3dgame-scan-converter (GitHub Actions)" -o "/tmp/scan.$ext" "${{ inputs.url }}"
+          curl -fL --retry 5 --retry-delay 20 -A "cube-swap-scan-converter (GitHub Actions)" -o "/tmp/scan.$ext" "${{ inputs.url }}"
           echo "SCAN=/tmp/scan.$ext" >> "$GITHUB_ENV"
       - run: python3 tools/volume_to_stl.py "$SCAN" /tmp/scan.stl "${{ inputs.threshold }}"
       - run: python3 tools/reduce_model.py /tmp/scan.stl "models/${{ inputs.name }}.bin" "${{ inputs.triangles }}"

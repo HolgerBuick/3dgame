@@ -2,7 +2,7 @@
 
 A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `vendor/`), for phone, tablet and desktop.
 
-**Play:** https://holgerbuick.github.io/3dgame/
+**Play:** https://holgerbuick.github.io/cube-swap/
 
 ## Install ("download") and share
 - **Android / Chrome / Edge:** tap **⬇ Install** at the top (or browser menu → *Install app*). The game then has its own icon and works offline.
