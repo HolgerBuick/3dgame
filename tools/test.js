@@ -67,8 +67,22 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   await al.click('#albumclose'); await al.waitForTimeout(2500); await al.reload(); await ready(al); await al.waitForTimeout(500);
   check('a reload does not count it twice', await al.evaluate(() => JSON.parse(localStorage.getItem('cubeswap-album')).town.n) === 1);
   // every motif has its sentence
-  const facts = await p.evaluate(async () => { const {FACTS} = await import('./js/facts.js'); return [...document.querySelectorAll('#motif option')].map(o => o.value).filter(m => m !== 'mix' && !(FACTS[m] && FACTS[m].length === 2)); });
+  const facts = await p.evaluate(async () => { const {FACTS} = await import('./js/facts.js'); return [...document.querySelectorAll('#motif option')].map(o => o.value).filter(m => m !== 'mix' && m !== 'photo' && !(FACTS[m] && FACTS[m].length === 2)); });
   check('a text for every motif', !facts.length, facts.join());
+  // a puzzle from an own photo: 27 different pieces, stays after a reload
+  const ph = await open('?p=town.1.0.5.9');
+  const shot = await ph.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 400, 300); bg.addColorStop(0, '#1d4ed8'); bg.addColorStop(1, '#fde68a'); g.fillStyle = bg; g.fillRect(0, 0, 400, 300);
+    g.fillStyle = '#dc2626'; g.beginPath(); g.arc(200, 150, 90, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 90px sans-serif'; g.fillText('AB', 140, 185); return c.toDataURL('image/png'); });
+  await ph.setInputFiles('#photofile', {name:'a.png', mimeType:'image/png', buffer:Buffer.from(shot.split(',')[1], 'base64')});
+  await ph.waitForFunction(() => !__game.pending && __game.puzzle.m === 'photo', null, {timeout:60000});
+  check('photo puzzle with 27 pieces', await ph.evaluate(() => __game.cubes.filter(c => c.userData.piece).length) === 27);
+  await ph.waitForTimeout(3500); await ph.screenshot({path:require('os').tmpdir() + '/cube-swap-photo.png'});
+  await ph.reload(); await ready(ph);
+  check('photo puzzle after a reload', await ph.evaluate(() => __game.puzzle.m) === 'photo');
+  await ph.click('#solvebtn'); await ph.waitForTimeout(6000);
+  check('the solved photo faces the player', await ph.evaluate(() => Math.abs(__game.root.quaternion.w) > .999));
+  await ph.screenshot({path:require('os').tmpdir() + '/cube-swap-photo-solved.png'});
   // the undo stack survives a reload
   const u = await open('?p=town.2.0.5.9');
   await u.evaluate(async () => { __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); });

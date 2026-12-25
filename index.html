@@ -140,6 +140,7 @@
   <button id="newpuz"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>New puzzle</button>
   <button id="daily"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span id="dailytxt">Puzzle of the day</span></button>
   <button id="albumbtn"><svg viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/></svg>Album</button>
+  <button id="photo"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Puzzle from my photo</button>
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
@@ -162,6 +163,9 @@
     <select id="motif" aria-label="Pattern">
       <optgroup label="Random">
         <option value="mix">🎲 Mix</option>
+      </optgroup>
+      <optgroup label="Your own">
+        <option value="photo">📷 My photo</option>
       </optgroup>
       <optgroup label="Stones & crystals">
         <option value="pebbles">🪨 Pebbles</option>
@@ -251,6 +255,7 @@
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div>
 <div id="motifpanel"></div>
+<input id="photofile" type="file" accept="image/*" hidden>
 <div id="album" role="dialog" aria-label="Album" hidden><header><h3>Album</h3><span id="albumcount"></span><button id="albumclose">✕ Close</button></header><div id="albumbody"></div><div id="card" hidden><div id="cardbox"></div></div></div>
 <div id="toast"></div>
 <div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold on the middle cube of a side or an edge, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
@@ -277,6 +282,7 @@ import { makeLive } from './js/live.js';
 import { buildScan } from './js/scanmesh.js';
 import { buildRelief } from './js/relief.js';
 import * as P from './js/puzzle.js';
+import { photoMat, hasPhoto, storePhoto, photoPieces } from './js/photo.js';
 import { FACTS } from './js/facts.js';
 import { ACHIEVEMENTS, stickers, earned, addSticker } from './js/album.js';
 import { t, lang, setLang, translatePage, missing } from './js/i18n.js';
@@ -594,7 +600,7 @@ async function newLevel(restore, keepPieces){
   puzzle = {m:shownMotif, seed:genSeed, mix, level, mode:curMode(), daily:restore && restore.daily || null};
   par = restore && restore.par || P.swapsNeeded(state); elapsed = restore && restore.state && restore.elapsed || 0;
   rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
-  moves = 0; history = []; selected = null; solved = false;
+  moves = 0; history = []; selected = null; solved = false; faceFront = false;
   $('lvl').textContent = level; $('lvtxt').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
   SOFF.forEach(o => o.set(0,0,0)); V.packing = false;
@@ -604,7 +610,7 @@ async function newLevel(restore, keepPieces){
     cubes.forEach((c, i) => { const q = restore.rots && restore.rots[i]; if (q){ c.userData.rot.fromArray(q); c.userData.rotVis.fromArray(q); } });
     try { if (restore.history) history = thaw(restore.history); if (restore.soff) thaw(restore.soff).forEach((o, k) => SOFF[k].copy(o)); } catch { history = []; }
   }
-  if (before) startMix(before); else startIntro();
+  if (before) startMix(before); else { if (shownMotif === 'photo') root.quaternion.setFromEuler(new THREE.Euler(0.12, -0.2, 0)); startIntro(); }
   place(); refresh();
   return true;
 }
@@ -686,6 +692,7 @@ function swapSlots(a, b, record=true){
 
 let preGlass = null;
 function clearSolved(){                          // the player turns the puzzle again after solving it
+  faceFront = false;
   if (!solved) return;
   solved = false; document.body.classList.remove('solved'); $('msg').style.opacity = 0; spin = 0;
   moves = 0; $('moves').textContent = 0;
@@ -698,7 +705,7 @@ function checkWin(again){                         // again: the saved game was s
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   const own = puzzle && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player, not with the Solve button
   const earlier = [...doneMotifs];                                 // what the album held before this one
-  if (own && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
+  if (own && ALL_MOTIFS.includes(shownMotif) && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved'); play('solved'); if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch {}
   let result = '', album = null, streak = 0;
   if (own){
@@ -708,14 +715,14 @@ function checkWin(again){                         // again: the saved game was s
     const news = [r.moves && t('fewest moves'), r.time && t('fastest time')].filter(Boolean);
     if (news.length) result += `<small class="best">${t('New record: {what}', {what:news.join(t(' and '))})}</small>`;
     if (puzzle.daily){ const k = streak = P.solveDaily(puzzle.daily); result += `<small class="best">${t(k === 1 ? 'Puzzle of the day solved · 1 day in a row' : 'Puzzle of the day solved · {n} days in a row', {n:k})}</small>`; }
-    if (!again) album = addSticker(earlier, ALL_MOTIFS, {motif:shownMotif, stars:puzzle.mode === 'normal' ? P.stars(moves, par) : 0, level:puzzle.level, mode:puzzle.mode, streak});
+    if (!again && ALL_MOTIFS.includes(shownMotif)) album = addSticker(earlier, ALL_MOTIFS, {motif:shownMotif, stars:puzzle.mode === 'normal' ? P.stars(moves, par) : 0, level:puzzle.level, mode:puzzle.mode, streak});
     if (album && album.fresh) result += `<small class="new">${t('New in your album')}</small>`;
     for (const x of album ? album.achievements : []) result += `<small class="new">${x.icon} ${x[lang]}</small>`;
   }
   $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">${t('Solved')}</div>${result}${fact(shownMotif) ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${fact(shownMotif)}</div>` : ''}<button id="next">${t('Next puzzle ›')}</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };       // a new picture of the chosen motif
   $('msg').style.opacity = 1;
-  spin = 0.004; spinT0 = performance.now(); refresh();
+  spin = 0.004; spinT0 = performance.now(); if (shownMotif === 'photo'){ spin = 0; faceFront = true; } refresh();
 }
 
 function select(slot){
@@ -797,7 +804,7 @@ $('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
 const doneMotifs = new Set(); try { for (const m of JSON.parse(localStorage.getItem('cubeswap-done') || '[]')) doneMotifs.add(m); } catch {}      // solved by the player (not with the Solve button)
 const panel = $('motifpanel'), openCats = new Set();
 // the pictures lie in icons/motifs.webp in the order of MOTIFS, 8 in a row (tools/thumbs.js, tools/sprite.py)
-function spriteAt(m){ const n = MOTIFS.indexOf(m)-1, rows = Math.ceil((MOTIFS.length-1)/8); return (n%8)/7*100 + '% ' + Math.floor(n/8)/(rows-1)*100 + '%'; }
+function spriteAt(m){ const n = ALL_MOTIFS.indexOf(m), rows = Math.ceil(ALL_MOTIFS.length/8); return (n%8)/7*100 + '% ' + Math.floor(n/8)/(rows-1)*100 + '%'; }
 function buildMotifPanel(){
   panel.innerHTML = '';
   const cur = motifPref;
@@ -825,7 +832,7 @@ $('motifwrap').addEventListener('click', e => {
   }
 });
 addEventListener('pointerdown', e => { if (panel.classList.contains('show') && !panel.contains(e.target) && !$('motifwrap').contains(e.target)) panel.classList.remove('show'); });
-$('motif').onchange = e => { motifPref = e.target.value; e.target.blur(); newLevel(); };
+$('motif').onchange = e => { if (e.target.value === 'photo' && !hasPhoto()){ e.target.value = motifPref; return $('photofile').click(); } motifPref = e.target.value; e.target.blur(); newLevel(); };
 const MAXLEVEL = 10;
 let pendingLevel = null;                          // the stepper only changes the number; the puzzle is rebuilt once when the menu closes
 function setLevel(n){
@@ -843,10 +850,11 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
-const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','marbles','ski','japan','cell','sea','orrery','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain','mountains','canyons','dragon'];
-const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', marbles:'Marble run', ski:'Ski mountain', japan:'Japanese garden', cell:'Living cell', sea:'Living sea', orrery:'Moving planets', mountains:'Famous mountains', canyons:'Canyons & craters', dragon:'Stanford dragon', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','marbles','ski','japan','cell','sea','orrery','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain','mountains','canyons','dragon','photo'];      // 'photo' stays last: it has no picture in icons/motifs.webp
+MATERIALS.photoMat = photoMat;
+const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', marbles:'Marble run', ski:'Ski mountain', japan:'Japanese garden', cell:'Living cell', sea:'Living sea', orrery:'Moving planets', mountains:'Famous mountains', canyons:'Canyons & craters', dragon:'Stanford dragon', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs', photo:'My photo'};
 for (const k in MOTIF_NAME) MOTIF_NAME[k] = t(MOTIF_NAME[k]);
-const ALL_MOTIFS = MOTIFS.filter(m => m !== 'mix');
+const ALL_MOTIFS = MOTIFS.filter(m => m !== 'mix' && m !== 'photo');          // the built-in pictures
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -937,7 +945,8 @@ async function inBackground(job, report, here){
   if (worker) try { const id = ++jobId; return await new Promise((done, fail) => { jobs.set(id, {done, fail, report}); worker.postMessage({...job, id}); }); } catch (err){ if (workerOK) throw err; }
   await new Promise(r => setTimeout(r, 250)); return here();
 }
-const makeMotif = (m, seed) => SCANS[m] ? loadScan(m).then(geoms => ({geoms, mat:null}))
+const makeMotif = (m, seed) => m === 'photo' ? photoPieces().then(geoms => ({geoms, mat:'photoMat'}))
+  : SCANS[m] ? loadScan(m).then(geoms => ({geoms, mat:null}))
   : inBackground({motif:m, seed}, f => showProgress(m, f, t('Cutting into 27 cubes')), () => generate(m, seed));
 
 /* ---------- "still working" message ---------- */
@@ -960,7 +969,7 @@ function paintProgress(f, text){
 /* ---------- choose and prepare the motif ---------- */
 let nextUp = null;                                                  // the puzzle after this one, prepared while you play
 const newSeed = () => (Math.random()*4294967295|0) || 1;
-function chooseMotif(){ if (motifPref !== 'mix') return motifPref; const all = MOTIFS.filter(x => x !== 'mix' && x !== shownMotif && !(saveData() && SCANS[x] && SCANS[x].vol)); return all[Math.random()*all.length|0]; }
+function chooseMotif(){ if (motifPref !== 'mix') return motifPref; const all = ALL_MOTIFS.filter(x => x !== shownMotif && !(saveData() && SCANS[x] && SCANS[x].vol)); return all[Math.random()*all.length|0]; }
 function prepareNext(){
   if (pending || nextUp || !workerOK || document.hidden || navigator.deviceMemory <= 2 || (navigator.connection && navigator.connection.saveData)) return;
   const m = chooseMotif(), seed = newSeed(), mine = nextUp = {pref:motifPref, m, seed};
@@ -990,7 +999,7 @@ async function applyMotif(restore){
   return true;
 }
 let shownMotif = null;
-const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', marbles:'🔵', ski:'⛷️', japan:'🌸', cell:'🦠', sea:'🐠', orrery:'☀️', mountains:'🏔️', canyons:'🏜️', dragon:'🐉', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', foam:'🫧', romanesco:'🥦', shells:'🐚', klein:'♾️', orbitals:'🔴', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
+const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', marbles:'🔵', ski:'⛷️', japan:'🌸', cell:'🦠', sea:'🐠', orrery:'☀️', mountains:'🏔️', canyons:'🏜️', dragon:'🐉', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', foam:'🫧', romanesco:'🥦', shells:'🐚', klein:'♾️', orbitals:'🔴', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋', photo:'📷'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
   const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? t('Mix: {name}', {name:MOTIF_NAME[shownMotif]}) : t('Mix'));
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
@@ -1100,6 +1109,7 @@ function loadScan(key){
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
 const pointers = new Map();
+let faceFront = false;                          // a solved photo turns to the front by itself
 let twoTap = null, angle0 = 0, mid0 = {x:0,y:0}, gestureSnap = null, twoMode = null, lastEmptyTap = {t:0,x:0,y:0}, downInfo = null, pinchStart = 0, pinchDist0 = 0, spin = 0, vel = {x:0,y:0}, lastMoveT = 0;
 const GEST_LABEL = {zoom:'🔍 zoom', roll:'⟳ roll', pan:'✥ move all'};
 function showGesture(mode, x, y){
@@ -1224,6 +1234,7 @@ function keyStep(fk){                                               // called fo
 }
 
 canvas.addEventListener('pointerdown', e=>{
+  faceFront = false;
   if (pending) return;
   if (startPull(e)){ canvas.setPointerCapture(e.pointerId); return; }
   if (pull && pull.hold && (!pull.g || performance.now() - pull.g.t < 1000)) dropHold();
@@ -1509,7 +1520,7 @@ async function saveOffline(quiet){
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const history_ = window.history;
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href, new URL('js/i18n.js', pageUrl).href, new URL('js/facts.js', pageUrl).href, new URL('js/album.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href, new URL('js/i18n.js', pageUrl).href, new URL('js/facts.js', pageUrl).href, new URL('js/album.js', pageUrl).href, new URL('js/photo.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1591,7 +1602,7 @@ function prepareShare(){
 }
 $('share').onclick = async () => {
   const mine = solved && moves > 0 && !history.some(h => h.type === 'solve');
-  const url = pageUrl + (puzzle && !pending ? '?p=' + P.linkCode(puzzle) + (mine ? '&beat=' + moves : '') : '');     // the link opens this very puzzle
+  const url = pageUrl + (puzzle && puzzle.m !== 'photo' && !pending ? '?p=' + P.linkCode(puzzle) + (mine ? '&beat=' + moves : '') : '');     // the link opens this very puzzle
   const text = mine ? t('I solved this Cube Swap puzzle in {n} moves ({time}). Can you beat that?', {n:moves, time:P.clock(elapsed)}) : t('Cube Swap: can you solve this puzzle?');
   const data = {title:'Cube Swap', text: text + ' ' + url, url};
   if (!shareFile && sharePrep) await Promise.race([sharePrep, new Promise(r => setTimeout(r, 700))]);   // very quick tap: give the picture a moment, never longer
@@ -1605,7 +1616,7 @@ $('share').onclick = async () => {
 };
 
 /* ---------- a particular puzzle: from a link, or the puzzle of the day ---------- */
-const DAILY_MOTIFS = MOTIFS.filter(m => m !== 'mix' && !(SCANS[m] && SCANS[m].vol));       // no big download just to take part
+const DAILY_MOTIFS = ALL_MOTIFS.filter(m => !(SCANS[m] && SCANS[m].vol));       // no big download just to take part
 function playPuzzle(p){
   setMode(p.mode, true); level = p.level; pendingLevel = null;
   return newLevel({shown:p.m, seed:p.seed, mix:p.mix, daily:p.daily});
@@ -1621,6 +1632,16 @@ for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, u
 
 $('lang').onclick = () => { saveGame(); setLang(lang === 'de' ? 'en' : 'de'); location.reload(); };
 
+/* ---------- a puzzle from the player's own picture ---------- */
+$('photo').onclick = () => $('photofile').click();
+$('photofile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  if (moves > 0 && !solved && !confirm(t('Start a new puzzle?'))) return;
+  try { await storePhoto(file); } catch { return toast(t('This picture could not be read')); }
+  endTour(); nextUp = null; motifPref = 'photo';
+  if (await newLevel()) toast(t('Look straight at the front to see the whole photo'));
+};
+
 /* ---------- the album ---------- */
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 function openAlbum(){
@@ -1631,7 +1652,7 @@ function openAlbum(){
   for (const x of ACHIEVEMENTS) badges.appendChild(el('span', got.has(x.id) ? 'got' : '', x.icon + ' ' + x[lang]));
   body.appendChild(badges);
   for (const g of $('motif').querySelectorAll('optgroup')){
-    const list = [...g.querySelectorAll('option')].map(o => o.value).filter(m => m !== 'mix'); if (!list.length) continue;
+    const list = [...g.querySelectorAll('option')].map(o => o.value).filter(m => ALL_MOTIFS.includes(m)); if (!list.length) continue;
     body.appendChild(el('h4', '', g.label));
     const grid = el('div', 'grid');
     for (const m of list){
@@ -1891,7 +1912,8 @@ function frame(){
   tourFrame(nowT);
   makeRoom(fk);
   if (pointers.size === 0){
-    if (spin){ root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin*fk)); if (nowT - spinT0 > 60000 && (spin *= Math.pow(.98, fk)) < 1e-4) spin = 0; }     // the finished picture turns for a minute, then rests
+    if (faceFront){ vel.x = vel.y = 0; const ahead = new THREE.Quaternion(); root.quaternion.slerp(ahead, 1 - Math.pow(.93, fk)); if (root.quaternion.angleTo(ahead) < .004){ root.quaternion.identity(); faceFront = false; } }
+    else if (spin){ root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), spin*fk)); if (nowT - spinT0 > 60000 && (spin *= Math.pow(.98, fk)) < 1e-4) spin = 0; }     // the finished picture turns for a minute, then rests
     else if (Math.abs(vel.x)+Math.abs(vel.y) > 1e-4){      // inertia after a flick
       root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), vel.x*fk))
                      .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), vel.y*fk));
@@ -1948,7 +1970,7 @@ if (savedGame){
   previewOn = savedGame.preview !== false; $('pvbox').classList.toggle('off', !previewOn);
 }
 root.visible = false; place(); refresh();                          // nothing to see until the first picture is ready
-const query = new URLSearchParams(location.search), linked = P.readCode(query.get('p'), MOTIFS), beat = parseInt(query.get('beat'), 10);
+const query = new URLSearchParams(location.search), linked = P.readCode(query.get('p'), ALL_MOTIFS), beat = parseInt(query.get('beat'), 10);
 if (query.has('p')) history_.replaceState(null, '', pageUrl);        // a reload goes on with the saved game
 const inSave = savedGame && savedGame.state && savedGame.moves > 0 && !savedGame.state.every((c, i) => c === i);
 if (linked && (!inSave || confirm(t('Open the shared puzzle? The one you were playing is replaced.')))){
