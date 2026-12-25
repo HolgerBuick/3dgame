@@ -79,6 +79,7 @@
   @media (orientation:portrait){ #fact{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 144px + var(--lift, 0px))} #next{position:fixed;left:50%;transform:translateX(-50%);margin:0;bottom:calc(env(safe-area-inset-bottom) + 88px + var(--lift, 0px))} }
   @media (orientation:portrait) and (max-height:720px){ #msg{top:calc(env(safe-area-inset-top) + 10px)} #msg .okring{width:40px;height:40px;margin-bottom:6px} #msg .halo{top:20px} #msg .t{font-size:16px} #fact{position:static;margin:6px auto 0;font-size:12.5px;line-height:1.35} #fact b{display:none} }
   @media (orientation:landscape) and (max-height:560px){ #msg{right:66%;top:50%;transform:translateY(-54%)} }
+  #msg .stars{color:#ffd34d;letter-spacing:.05em} #msg .stars i{font-style:normal;color:#ffffff30} #msg small.best{color:#7ee0a8;margin-top:4px}
   #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
   #keys{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;box-sizing:border-box;width:min(94vw,470px);max-height:88vh;overflow:auto;background:#10172bf7;border:1px solid #ffffff40;border-radius:16px;padding:16px 20px;font-size:14px;box-shadow:0 8px 34px #000a}
   #keys[hidden]{display:none} #keys h3{margin:0 0 8px;font-size:17px} #keys table{width:100%;border-collapse:collapse} #keys td{padding:5px 0;border-top:1px solid #ffffff14;vertical-align:top} #keys td+td{text-align:right;padding-left:14px;color:#a9c8ff}
@@ -124,6 +125,7 @@
 <div id="menu">
   <div id="lvlrow"><svg viewBox="0 0 24 24"><path d="M4 20V14M10 20V9M16 20V5M22 20H2"/></svg><span>Level</span><button id="lvdn" aria-label="Easier">−</button><b id="lvtxt">1</b><button id="lvup" aria-label="Harder">+</button></div>
   <button id="newpuz"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>New puzzle</button>
+  <button id="daily"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span id="dailytxt">Puzzle of the day</span></button>
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
@@ -257,6 +259,7 @@ import { GENERATORS, MATERIALS, generate } from './js/generate.js';
 import { makeLive } from './js/live.js';
 import { buildScan } from './js/scanmesh.js';
 import { buildRelief } from './js/relief.js';
+import * as P from './js/puzzle.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
@@ -547,12 +550,15 @@ function rubikScramble(n){
   if (isSolved()) rubikScramble(n + 1);
 }
 // resolves to true when the new puzzle is on the screen (false: something else was chosen meanwhile)
+let puzzle = null, elapsed = 0, par = 0;                             // what is on the screen (js/puzzle.js), the time spent on it, swaps needed
 async function newLevel(restore, keepPieces){
   if (!keepPieces && !(await applyMotif(restore))) return false;
+  const mix = restore && restore.mix || newSeed();
   if (preGlass){ setGlassMode(preGlass); preGlass = null; }
   const before = keepPieces && root.visible ? cubes.map(c => ({p:c.position.clone(), q:c.quaternion.clone()})) : null;
   const n = 3 + level*2;                  // swaps needed: 5 at level 1, 23 at level 10
   layerTurn = null; busy = false; rubDrag = null;
+  P.withSeed(mix, () => {
   if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(8 + level*2); }
   else {
   // Super Heavy: some pieces start turned the wrong way (more of them in higher levels)
@@ -561,6 +567,9 @@ async function newLevel(restore, keepPieces){
   if (superMode && !cubes.some(wrongRot)){ const c = cubes.find(c => c.userData.piece); if (c){ c.userData.rot.copy(ROT24[1 + (Math.random()*23|0)]); c.userData.rotVis.copy(c.userData.rot); } }
   seedShuffle(n);
   }
+  });
+  puzzle = {m:shownMotif, seed:genSeed, mix, level, mode:curMode(), daily:restore && restore.daily || null};
+  par = restore && restore.par || P.swapsNeeded(state); elapsed = restore && restore.state && restore.elapsed || 0;
   rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
   moves = 0; history = []; selected = null; solved = false;
   $('lvl').textContent = level; $('lvtxt').textContent = level; $('moves').textContent = 0;
@@ -681,9 +690,19 @@ function checkWin(){
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
-  if (shownMotif && moves > 0 && history.length && !history.some(h => h.type === 'solve') && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
+  const own = puzzle && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player, not with the Solve button
+  if (own && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved');
-  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${history.length && history[history.length-1].type === 'solve' ? '' : `<small>${moves} ${moves === 1 ? 'move' : 'moves'}</small>`}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${FACT[shownMotif]}</div>` : ''}<button id="next">Next puzzle ›</button>`;
+  let result = '';
+  if (own){
+    const r = P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [`${moves} ${moves === 1 ? 'move' : 'moves'}`, P.clock(elapsed)];
+    if (puzzle.mode === 'normal'){ const n = P.stars(moves, par); parts.unshift(`<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(3-n)}</i></span>`); }
+    result = `<small>${parts.join(' · ')}</small>`;
+    const news = [r.moves && 'fewest moves', r.time && 'fastest time'].filter(Boolean);
+    if (news.length) result += `<small class="best">New record: ${news.join(' and ')}</small>`;
+    if (puzzle.daily){ const k = P.solveDaily(puzzle.daily); result += `<small class="best">Puzzle of the day solved · ${k} ${k === 1 ? 'day' : 'days'} in a row</small>`; }
+  }
+  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${result}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${FACT[shownMotif]}</div>` : ''}<button id="next">Next puzzle ›</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };       // a new picture of the chosen motif
   $('msg').style.opacity = 1;
   spin = 0.004; spinT0 = performance.now(); $('help').style.opacity = 0; refresh();
@@ -1451,8 +1470,9 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 // ---- automatic update: compare the page we are running with the one on the server ----
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+const history_ = window.history;
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1469,7 +1489,7 @@ function saveGame(){
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
     localStorage.setItem('cubeswap-save', JSON.stringify(
-      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, state, moves, rots: cubes.map(c => c.userData.rot.toArray())}));
+      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), state, moves, rots: cubes.map(c => c.userData.rot.toArray())}));
   } catch {}
 }
 setInterval(saveGame, 2000);
@@ -1528,8 +1548,9 @@ function prepareShare(){
   } catch { done(); }
 }
 $('share').onclick = async () => {
-  const url = location.href.split('#')[0].split('?')[0];
-  const text = solved ? `I solved level ${level} of Cube Swap in ${moves} moves! Can you do it?` : 'Cube Swap – a 3D puzzle in the browser. Swap the mini cubes until the picture is whole again!';
+  const mine = solved && moves > 0 && !history.some(h => h.type === 'solve');
+  const url = pageUrl + (puzzle && !pending ? '?p=' + P.linkCode(puzzle) + (mine ? '&beat=' + moves : '') : '');     // the link opens this very puzzle
+  const text = mine ? `I solved this Cube Swap puzzle in ${moves} moves (${P.clock(elapsed)}). Can you beat that?` : 'Cube Swap: can you solve this puzzle?';
   const data = {title:'Cube Swap', text: text + ' ' + url, url};
   if (!shareFile && sharePrep) await Promise.race([sharePrep, new Promise(r => setTimeout(r, 700))]);   // very quick tap: give the picture a moment, never longer
   if (shareFile) try { if (navigator.canShare && navigator.canShare({files:[shareFile]})) data.files = [shareFile]; } catch {}
@@ -1539,6 +1560,17 @@ $('share').onclick = async () => {
     try { await navigator.clipboard.writeText(url); toast('Link copied – paste it anywhere to share'); }
     catch { prompt('Copy this link to share the game:', url); }
   }
+};
+
+/* ---------- a particular puzzle: from a link, or the puzzle of the day ---------- */
+const DAILY_MOTIFS = MOTIFS.filter(m => m !== 'mix' && !(SCANS[m] && SCANS[m].vol));       // no big download just to take part
+function playPuzzle(p){
+  setMode(p.mode, true); level = p.level; pendingLevel = null;
+  return newLevel({shown:p.m, seed:p.seed, mix:p.mix, daily:p.daily});
+}
+$('daily').onclick = () => {
+  if (pending || moves > 0 && !solved && !confirm('Start the puzzle of the day?')) return;
+  endTour(); playPuzzle(P.dailyPuzzle(DAILY_MOTIFS));
 };
 
 /* ---------- interactive tour: fingers show each gesture, the step is done when the player does it ---------- */
@@ -1615,6 +1647,7 @@ $('menubtn').onclick = e => {
     const r = $('menubtn').getBoundingClientRect(), m = $('menu').style;
     m.bottom = (innerHeight - r.top + 10) + 'px'; m.top = 'auto'; m.left = 'auto'; m.right = Math.max(8, innerWidth - r.right) + 'px';
     prepareShare();
+    const k = P.dailyStreak(); $('dailytxt').textContent = 'Puzzle of the day' + (P.dailyDone() ? ' ✓' : '') + (k > 1 ? ` · ${k} days` : '');
   }
 };
 const closeMenu = () => { $('menu').classList.remove('show'); setTimeout(applyPendingLevel, 0); };
@@ -1769,6 +1802,7 @@ document.addEventListener('visibilitychange', touch); canvas.addEventListener('w
 function frame(){
   const nowT = performance.now(), fk = Math.min(4, (nowT - lastFrameT)/16.67); lastFrameT = nowT;
   keyStep(fk);
+  if (moves > 0 && !solved && !pending && !document.hidden) elapsed += Math.min(250, fk*16.67);      // the clock runs from the first move
   layout(false, fk);
   if (pointers.size === 2 && twoMode) twoFingerStep();
   tourFrame(nowT);
@@ -1831,12 +1865,17 @@ if (savedGame){
   previewOn = savedGame.preview !== false; $('pvbox').classList.toggle('off', !previewOn);
 }
 root.visible = false; place(); refresh();                          // nothing to see until the first picture is ready
-newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(); });
+const query = new URLSearchParams(location.search), linked = P.readCode(query.get('p'), MOTIFS), beat = parseInt(query.get('beat'), 10);
+if (query.has('p')) history_.replaceState(null, '', pageUrl);        // a reload goes on with the saved game
+const inSave = savedGame && savedGame.state && savedGame.moves > 0 && !savedGame.state.every((c, i) => c === i);
+if (linked && (!inSave || confirm('Open the shared puzzle? The one you were playing is replaced.'))){
+  playPuzzle(linked).then(ok => { if (ok && beat > 0) toast(`To beat: ${beat} ${beat === 1 ? 'move' : 'moves'}`); });
+} else newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(); });
 frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get layerDrag(){return layerDrag}, V, SOFF, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get puzzle(){return puzzle}, playPuzzle, get moves(){return moves}, get solved(){return solved}, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>

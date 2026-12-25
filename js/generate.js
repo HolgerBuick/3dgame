@@ -14,7 +14,7 @@ export const GENERATORS = {planet:M.generatePlanet, lego:S.generateLegoScene, pl
   octopus:S.generateOctopus, ship:S.generateShip, train:S.generateTrain, clockwork:S.generateClockwork, volcano:S.generateVolcano};
 export const MATERIALS = {brainMat:M.brainMat, pebbleMat:M.pebbleMat, beadMat:M.beadMat, gemMat:M.gemMat, planetMat:M.planetMat, legoMat:M.legoMat, plantMat:M.plantMat};
 
-function seededRandom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export function seededRandom(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 // same seed = the very same picture again (for saved games). Returns the 27 geometries and the NAME of the material.
 export function generate(motif, seed){
