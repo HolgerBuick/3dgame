@@ -46,7 +46,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   for (const mode of ['rubik', 'heavy', 'normal']){ await p.evaluate(m => __game.setMode(m), mode); await p.waitForTimeout(300); await ready(p); check('mode ' + mode, await p.evaluate(() => __game.puzzle.mode) === mode); }
   // German: every text of the page has a translation
   const de = await open('?p=gyroid.1.0.5.9', {locale:'de-DE'});
-  await de.click('#menubtn'); await de.click('#tourbtn');
+  await de.click('#menubtn'); await de.click('[data-sect=modes]'); await de.click('[data-sect=settings]'); await de.click('#tourbtn');
   for (let i=0;i<12 && await de.isVisible('#tourskip');i++){ await de.click('#tourskip'); await de.waitForTimeout(100); }
   await de.click('#tourend'); await de.click('#motifwrap'); await de.click('#motifwrap'); await de.click('#solvebtn'); await de.waitForTimeout(1500);
   const words = await de.evaluate(() => [...__game.missing]);
@@ -107,6 +107,20 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
     for (let n=0;n<2;n++){ __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); } });
   const counted = await once.evaluate(() => [JSON.parse(localStorage.getItem('cubeswap-album')).town.n, JSON.parse(localStorage.getItem('cubeswap-best'))['normal-1'].moves]);
   check('swapping back and forth records nothing', counted[0] === 1 && counted[1] === 5, counted.join());
+  // duel: a good swap scores and keeps the turn, a bad one passes it on
+  const du = await open('?p=town.2.0.5.9', {locale:'de-DE'});
+  await du.click('#menubtn'); await du.click('[data-sect=modes]'); await du.click('#duel'); await du.waitForTimeout(1500); await ready(du);
+  const swap = good => du.evaluate(async good => { const s = __game.state, i = s.findIndex((c, k) => c !== k), j = good ? s.indexOf(i) : s.findIndex((c, k) => k !== i && c !== k && c !== i && s[i] !== k); __game.swapSlots(i, j); await new Promise(r => setTimeout(r, 700)); return document.getElementById('duelbar').innerText + '|' + document.querySelector('#duelbar .turn')?.textContent; }, good);
+  let bar = await swap(false); check('a miss passes the turn', /\|Spieler 2/.test(bar), JSON.stringify(bar));
+  bar = await swap(true); check('a hit scores and keeps the turn', /\|Spieler 2: [12]/.test(bar), JSON.stringify(bar));
+  await du.evaluate(async () => { for (;;){ const s = __game.state, i = s.findIndex((c, k) => c !== k); if (i < 0 || __game.solved) break; __game.swapSlots(i, s.indexOf(i)); await new Promise(r => setTimeout(r, 600)); } });
+  check('the duel names a winner and leaves the records alone', /gewinnt|Unentschieden/.test(await du.textContent('#msg')) && await du.evaluate(() => !localStorage.getItem('cubeswap-best')));
+  await du.screenshot({path:require('os').tmpdir() + '/cube-swap-duel.png'});
+  const end = await du.textContent('#duelbar'); await du.evaluate(async () => { __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); });
+  check('no more points once the duel is decided', end === await du.textContent('#duelbar') && await du.evaluate(() => __game.solved));
+  await du.click('#menubtn'); await du.click('[data-sect=modes]'); await du.click('#relax'); await du.waitForTimeout(3500);
+  await du.click('#menubtn'); await du.screenshot({path:require('os').tmpdir() + '/cube-swap-menu.png'});
+  check('duel and relax texts translated', !(await du.evaluate(() => [...__game.missing])).length, JSON.stringify(await du.evaluate(() => [...__game.missing])));
   // the undo stack survives a reload
   const u = await open('?p=town.2.0.5.9');
   await u.evaluate(async () => { __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); });
@@ -118,7 +132,7 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   const stored = () => o.evaluate(async () => (await (await caches.open('cube-swap-scans-1')).keys()).length);
   await o.waitForTimeout(11000);
   check('the browser does not fetch all scans by itself', await stored() < 3, String(await stored()));
-  await o.click('#menubtn'); await o.click('#offline');
+  await o.click('#menubtn'); await o.click('[data-sect=settings]'); await o.click('#offline');
   for (let i=0;i<120 && await stored() < 18;i++) await o.waitForTimeout(500);
   check('all scans saved on request', await stored() === 18, String(await stored()));
   await o.context().setOffline(true); await o.reload(); await ready(o);

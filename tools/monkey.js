@@ -25,7 +25,7 @@ const R = n => { seed = seed*48271 % 2147483647; return seed % n; };
     tap:async () => { await p.mouse.click(...xy()); }, drag:() => drag('left'), hold:() => drag('left', true), right:() => drag('right'),
     wheel:() => p.mouse.wheel(0, R(600) - 300), undo:() => click('#undo'), hint:() => click('#hint'), glass:() => click('#glassmode'), rot:() => click('#rothint'),
     solve:async () => { if (!R(3)) await click('#solvebtn'); }, slice:() => click('#slicebtn'), pack:() => press('Space'), nudge:() => press(['Shift+ArrowLeft','Shift+ArrowUp','Shift+ArrowRight'][R(3)]), next:() => click('#next'),
-    menu:async () => { await click('#menubtn'); await click(['#newpuz','#lvup','#lvdn','#heavy','#rubik','#daily','#seethru','#slicereset','#sound','#tourbtn'][R(10)]); if (await p.isVisible('#menu.show')) await click('#menubtn'); },
+    menu:async () => { await click('#menubtn'); if (R(2)) await click(R(2) ? '[data-sect=modes]' : '[data-sect=settings]'); await click(['#newpuz','#lvup','#lvdn','#heavy','#rubik','#daily','#seethru','#slicereset','#sound','#tourbtn','#duel','#relax','#lang'][R(13)]); if (await p.isVisible('#menu.show')) await click('#menubtn'); },
     tour:() => click(R(2) ? '#tourskip' : '#tourend'), album:async () => { await click('#menubtn'); await click('#albumbtn'); await click('#album .card'); await press('Escape'); await press('Escape'); },
     motif:async () => { if (!R(3)) await p.evaluate(m => { const s = document.getElementById('motif'); s.value = m; s.dispatchEvent(new Event('change')); }, MOTIFS[R(MOTIFS.length)]); },
     resize:() => p.setViewportSize(R(2) ? {width:390, height:664} : {width:844, height:390}),
@@ -34,7 +34,7 @@ const R = n => { seed = seed*48271 % 2147483647; return seed % n; };
   const names = Object.keys(actions);
   for (let i=0;i<STEPS && !bad.length;i++){
     const a = names[R(names.length)]; log.push(a);
-    await actions[a](); await p.waitForTimeout(60 + R(200)); await ready();
+    await actions[a](); await p.waitForTimeout(60 + R(200)); await ready();      // (a change of language reloads the page)
     const wrong = await p.evaluate(() => { const g = __game;
       if (new Set(g.state).size !== 27) return 'a cube is lost';
       if (g.moves < 0) return 'negative moves';

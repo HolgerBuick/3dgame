@@ -28,6 +28,8 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - **Share** sends a link to the very same puzzle (`?p=motif.level.mode.seed.mix`, js/puzzle.js). ☰ → *Puzzle of the day* is the same for everybody on one date.
 - ☰ → *Album*: every motif solved, its best stars and a sentence about it (js/album.js, js/facts.js), plus achievements. A new motif needs a sentence there.
 - ☰ → *Puzzle from my photo* (js/photo.js): the picture is split by brightness into three planes. It stays on the device; such a puzzle cannot be shared by link.
+- ☰ → *Ways to play* and *Settings* are folders in the menu.
+- ☰ → *Duel for two*: take turns on one device; a swap that brings cubes home scores them and the player goes again. *Relax*: calm generated music, no clock or stars.
 - After solving: stars (normal mode: 3 = no swap more than needed), time, new records and the days in a row for the daily puzzle.
 - English and German (js/i18n.js): follows the device, switch in ☰. A new text needs an entry there; `node tools/test.js` reports missing ones.
 

@@ -24,6 +24,8 @@
   #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;pointer-events:none}
   #motifpanel{position:fixed;box-sizing:border-box;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(94vw,440px);max-height:min(74vh,calc(100vh - 90px));overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
   #motifpanel.show{display:block}
+  #duelbar{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:3;display:flex;flex-direction:column;gap:5px;font-size:14px;pointer-events:none} #duelbar[hidden]{display:none}
+  #duelbar span{padding:5px 12px;border-radius:18px;border:1px solid #ffffff22;background:#10172bd0;opacity:.55} #duelbar span.turn{opacity:1;border-color:#ffd34d;color:#ffd34d;font-weight:600}
   #album{position:fixed;inset:0;z-index:9;background:#0b0f1a;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
   #album header{display:flex;align-items:center;gap:12px;padding:10px 14px} #album h3{margin:0;font-size:19px} #albumcount{opacity:.6;font-size:14px;margin-right:auto}
   #album button{min-height:40px;padding:6px 12px;font-size:14px;border-radius:12px}
@@ -54,6 +56,7 @@
   #menu{position:fixed;z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
   #menu{box-sizing:border-box;max-height:calc(100vh - 84px);max-height:calc(100dvh - 84px);overflow:auto}
   #menu.show{display:block} #menu button[hidden]{display:none}
+  #menu .sect span{flex:1} #menu .sect i{font-style:normal;color:#9fb6ff;transition:transform .15s} #menu .sect[aria-expanded=true] i{transform:rotate(90deg)} #menu .sub{margin-left:14px;border-left:1px solid #ffffff22}
   @media (max-height:480px){ #menu.show{display:grid;grid-template-columns:1fr 1fr;column-gap:6px;width:max-content;max-width:94vw} }
   #menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;text-align:left}
   #menu button.active{color:#ffb866}
@@ -142,16 +145,24 @@
   <button id="albumbtn"><svg viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/></svg>Album</button>
   <button id="photo"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Puzzle from my photo</button>
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
-  <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
-  <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
   <button id="seethru" hidden><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Scan view: see-through</span></button>
   <button id="slicereset" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>Reset slice</button>
+  <button class="sect" data-sect="modes" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M6 8h12a4 4 0 0 1 4 4v2a3 3 0 0 1-5.5 1.7L15 14H9l-1.5 1.7A3 3 0 0 1 2 14v-2a4 4 0 0 1 4-4zM7 10v3M5.5 11.5h3M16 11h.01M18 12.5h.01"/></svg><span>Ways to play</span><i>▸</i></button>
+  <div class="sub" id="modes" hidden>
+  <button id="duel"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19c0-3 2-5 5-5s5 2 5 5M13 15c1-1 2-1 3-1 3 0 5 2 5 5"/></svg><span id="dueltxt">Duel for two: off</span></button>
+  <button id="relax"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0zM19 16a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0z"/></svg><span id="relaxtxt">Relax: off</span></button>
+  <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
+  <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
+  </div>
+  <button class="sect" data-sect="settings" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9L7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span><i>▸</i></button>
+  <div class="sub" id="settings" hidden>
   <button id="sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg><span id="soundtxt">Sound: on</span></button>
   <button id="lang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Language: English</span></button>
-  <button id="tourbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>How to play</button>
   <button id="keysbtn"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>Mouse &amp; keyboard</button>
   <button id="offline" hidden><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5M12 11v9M8.5 16.5L12 20l3.5-3.5"/></svg><span id="offlinetxt">Save all pictures for offline (40 MB)</span></button>
   <button id="install" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>Install</button>
+  </div>
+  <button id="tourbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>How to play</button>
 </div>
 <div id="tools">
   <button id="undo" class="ibtn" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></button>
@@ -255,6 +266,7 @@
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div>
 <div id="motifpanel"></div>
+<div id="duelbar" hidden><span></span><span></span></div>
 <input id="photofile" type="file" accept="image/*" hidden>
 <div id="album" role="dialog" aria-label="Album" hidden><header><h3>Album</h3><span id="albumcount"></span><button id="albumclose">✕ Close</button></header><div id="albumbody"></div><div id="card" hidden><div id="cardbox"></div></div></div>
 <div id="toast"></div>
@@ -286,7 +298,7 @@ import { photoMat, hasPhoto, storePhoto, photoPieces } from './js/photo.js';
 import { FACTS } from './js/facts.js';
 import { ACHIEVEMENTS, stickers, earned, addSticker } from './js/album.js';
 import { t, lang, setLang, translatePage, missing } from './js/i18n.js';
-import { play, soundOn, setSound, unlockSound } from './js/sound.js';
+import { play, soundOn, setSound, unlockSound, setMusic } from './js/sound.js';
 
 translatePage(document.body);
 /* ---------- setup ---------- */
@@ -606,6 +618,7 @@ async function newLevel(restore, keepPieces){
   par = restore && restore.par || P.swapsNeeded(state); elapsed = restore && restore.state && restore.elapsed || 0;
   rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
   moves = 0; history = []; selected = null; solved = false; faceFront = false;
+  if (duel){ setDuel(true); scored = true; }                            // a new puzzle: both start again; it never counts for records or the album, also after a reload
   $('lvl').textContent = level; $('lvtxt').textContent = level; $('moves').textContent = 0;
   $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
   SOFF.forEach(o => o.set(0,0,0)); V.packing = false;
@@ -670,9 +683,27 @@ function refresh(){
   });
 }
 
+/* ---------- duel: two players take turns on one device ---------- */
+let duel = null;                                                    // {score:[points], turn:0|1}
+const placed = () => state.filter((ci, s) => ci === s || !cubes[ci].userData.piece && !cubes[s].userData.piece).length;
+function duelShow(){
+  $('duelbar').hidden = !duel; if (!duel) return;
+  [...$('duelbar').children].forEach((e, i) => { e.textContent = t('Player {n}: {k}', {n:i+1, k:duel.score[i]}); e.classList.toggle('turn', duel.turn === i && !solved); });
+}
+// a swap that brings cubes home scores them and the player goes on; otherwise it is the other one's turn
+function duelScore(gain){ duel.score[duel.turn] += gain; if (gain <= 0) duel.turn = 1 - duel.turn; duelShow(); }
+function setDuel(on){
+  duel = on ? {score:[0,0], turn:0} : null; document.body.classList.toggle('duel', on);
+  $('dueltxt').textContent = t(on ? 'Duel for two: on' : 'Duel for two: off'); $('duel').classList.toggle('active', on);
+  if (on){ hintOn = false; $('hint').classList.remove('on'); refresh(); }
+  duelShow();
+}
+
 function swapSlots(a, b, record=true){
   if (busy) return;
+  if (duel && solved) return;                                        // the duel is decided: no more points
   clearSolved();
+  const home = duel && record ? placed() : 0;
   busy = true; play('swap');
   const ca = cubes[state[a]], cb = cubes[state[b]];
   ca.userData.anim = cb.userData.anim = true;
@@ -691,7 +722,7 @@ function swapSlots(a, b, record=true){
     ca.position.lerpVectors(pa, pb, e).addScaledVector(up, arc);
     cb.position.lerpVectors(pb, pa, e).addScaledVector(up, -arc);
     if (t<1) requestAnimationFrame(step);
-    else { ca.userData.anim = cb.userData.anim = false; busy = false; refresh(); checkWin(); }
+    else { ca.userData.anim = cb.userData.anim = false; busy = false; refresh(); if (duel && record) duelScore(placed() - home); checkWin(); }
   })(t0);
 }
 
@@ -708,7 +739,7 @@ function checkWin(again){                         // again: the saved game was s
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
-  const own = puzzle && !scored && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player (not with the Solve button), for the first time
+  const own = !duel && puzzle && !scored && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player (not with the Solve button), for the first time
   const earlier = [...doneMotifs];                                 // what the album held before this one
   if (own && ALL_MOTIFS.includes(shownMotif) && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved'); play('solved'); if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch {}
@@ -717,14 +748,15 @@ function checkWin(again){                         // again: the saved game was s
     scored = !again;
     const r = again || puzzle.partial ? {} : P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [t(moves === 1 ? '1 move' : '{n} moves', {n:moves}), P.clock(elapsed)];
     if (puzzle.mode === 'normal'){ const n = P.stars(moves, par); parts.unshift(`<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(3-n)}</i></span>`); }
-    result = `<small>${parts.join(' · ')}</small>`;
+    result = relax ? '' : `<small>${parts.join(' · ')}</small>`;
     const news = [r.moves && t('fewest moves'), r.time && t('fastest time')].filter(Boolean);
-    if (news.length) result += `<small class="best">${t('New record: {what}', {what:news.join(t(' and '))})}</small>`;
+    if (news.length && !relax) result += `<small class="best">${t('New record: {what}', {what:news.join(t(' and '))})}</small>`;
     if (puzzle.daily){ const k = streak = P.solveDaily(puzzle.daily); result += `<small class="best">${t(k === 1 ? 'Puzzle of the day solved · 1 day in a row' : 'Puzzle of the day solved · {n} days in a row', {n:k})}</small>`; }
     if (!again && ALL_MOTIFS.includes(shownMotif)) album = addSticker(earlier, ALL_MOTIFS, {motif:shownMotif, stars:puzzle.mode === 'normal' ? P.stars(moves, par) : 0, level:puzzle.level, mode:puzzle.mode, streak});
     if (album && album.fresh) result += `<small class="new">${t('New in your album')}</small>`;
     for (const x of album ? album.achievements : []) result += `<small class="new">${x.icon} ${x[lang]}</small>`;
   }
+  if (duel){ const [x, y] = duel.score; result = `<small class="best">${x === y ? t('A draw, {a} : {b}', {a:x, b:y}) : t('Player {n} wins, {a} : {b}', {n:x > y ? 1 : 2, a:Math.max(x, y), b:Math.min(x, y)})}</small>`; duelShow(); }
   $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">${t('Solved')}</div>${result}${fact(shownMotif) ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${fact(shownMotif)}</div>` : ''}<button id="next">${t('Next puzzle ›')}</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };       // a new picture of the chosen motif
   $('msg').style.opacity = 1;
@@ -739,8 +771,9 @@ function select(slot){
   swapSlots(a, slot);
 }
 
+const notInDuel = () => duel && (toast(t('Not in a duel')), true);
 $('rothint').onclick = e => { rotHintOn = !rotHintOn; e.currentTarget.classList.toggle('on', rotHintOn); refresh(); };
-$('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('on', hintOn); refresh(); };
+$('hint').onclick = e => { if (notInDuel()) return; hintOn = !hintOn; e.currentTarget.classList.toggle('on', hintOn); refresh(); };
 function setGlassMode(m){
   if (!GLASS_MODES.includes(m)) m = 'clear';                  // old saved value 'color'
   glassMode = m; V.glass = m !== 'off';
@@ -755,7 +788,7 @@ const thaw = v => v && v.$v ? new THREE.Vector3().fromArray(v.$v) : v && v.$q ? 
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
 function viewSnapshot(){ return {pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
 function autoSolve(){
-  if (pending) return;                              // the cubes glide home by themselves; Undo brings the puzzle back
+  if (pending || notInDuel()) return;                              // the cubes glide home by themselves; Undo brings the puzzle back
   const shifted = slice.some(v => v > 0.0005);                  // the scan was slid through the cube: Solve slides it back home too
   if (busy || layerTurn || (isSolved() && !shifted)) return;
   if (isSolved()){ pushAction({type:'solve', state:state.slice(), rots:cubes.map(c => c.userData.rot.clone()), soff:SOFF.map(o => o.clone()), moves, slice:slice.slice()}); slice.fill(0); applySlice(); return; }
@@ -785,7 +818,7 @@ function undoAction(h){
   else if (h.type === 'pack'){ h.offs.forEach((o,i) => SOFF[i].copy(o)); root.position.copy(h.pos); }
 }
 $('pvbox').onclick = () => { touch(); previewOn = !previewOn; $('pvbox').classList.toggle('off', !previewOn); };   // tap the preview to hide it; the grey area stays to bring it back
-$('undo').onclick = () => { tourEv('undo'); if (busy || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
+$('undo').onclick = () => { if (notInDuel()) return; tourEv('undo'); if (busy || !history.length) return; selected = null; refresh(); undoAction(history.pop()); };
 function packTogether(){
   if (V.packing) return;                       // touch devices also fire a dblclick for the same double tap
   const snap = viewSnapshot();
@@ -796,6 +829,7 @@ function packTogether(){
 }
 function setMode(m, quiet){
   if (m === curMode()) return;
+  if (m !== 'normal' && duel) setDuel(false);
   if (!quiet && moves > 0 && !solved && !confirm(t('Start a new level in this mode?'))) return;
   superMode = m === 'heavy'; rubikMode = m === 'rubik'; try { localStorage.setItem('cubeswap-mode', m); } catch {}
   $('heavytxt').textContent = t(superMode ? 'Super Heavy: on' : 'Super Heavy: off'); $('heavy').classList.toggle('active', superMode);
@@ -1627,6 +1661,7 @@ $('share').onclick = async () => {
 /* ---------- a particular puzzle: from a link, or the puzzle of the day ---------- */
 const DAILY_MOTIFS = ALL_MOTIFS.filter(m => !(SCANS[m] && SCANS[m].vol));       // no big download just to take part
 function playPuzzle(p){
+  if (duel) setDuel(false);
   ownSettings ||= {level, mode:curMode()};
   setMode(p.mode, true); level = p.level; pendingLevel = null;
   return newLevel({shown:p.m, seed:p.seed, mix:p.mix, daily:p.daily});
@@ -1636,6 +1671,18 @@ $('daily').onclick = () => {
   endTour(); playPuzzle(P.dailyPuzzle(DAILY_MOTIFS));
 };
 
+$('duel').onclick = () => {
+  if (duel) return setDuel(false);
+  if (pending || moves > 0 && !solved && !confirm(t('Start a new puzzle?'))) return;
+  endTour(); setMode('normal', true); setDuel(true); newLevel(null, true); toast(t('Take turns. A swap that brings a cube home scores – and you go again.'));
+};
+let relax = false;
+function setRelax(on){
+  relax = on; try { localStorage.setItem('cubeswap-relax', on ? '1' : '0'); } catch {}
+  $('relaxtxt').textContent = t(on ? 'Relax: on' : 'Relax: off'); $('relax').classList.toggle('active', on); setMusic(on);
+}
+$('relax').onclick = () => { setRelax(!relax); if (relax) toast(t('Calm music, no clock, no stars')); };
+try { if (localStorage.getItem('cubeswap-relax') === '1') setRelax(true); } catch {}
 const soundLabel = () => { $('soundtxt').textContent = t(soundOn() ? 'Sound: on' : 'Sound: off'); };
 $('sound').onclick = () => { setSound(!soundOn()); unlockSound(); play('select'); soundLabel(); }; soundLabel();
 for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, unlockSound, true);
@@ -1759,13 +1806,18 @@ $('menubtn').onclick = e => {
   if (open){                                                  // pops up above the button
     const r = $('menubtn').getBoundingClientRect(), m = $('menu').style;
     m.bottom = (innerHeight - r.top + 10) + 'px'; m.top = 'auto'; m.left = 'auto'; m.right = Math.max(8, innerWidth - r.right) + 'px';
-    prepareShare();
+    prepareShare(); openSect(null);
     offlineLabel();
     const k = P.dailyStreak(); $('dailytxt').textContent = t('Puzzle of the day') + (P.dailyDone() ? ' ✓' : '') + (k > 1 ? t(' · {n} days', {n:k}) : '');
   }
 };
 const closeMenu = () => { $('menu').classList.remove('show'); setTimeout(applyPendingLevel, 0); };
-$('menu').addEventListener('click', e => { if (e.target.closest('#lvlrow')) return; setTimeout(closeMenu, 0); });
+// the two folders of the menu: one open at a time, the menu stays
+const openSect = id => { for (const b of $('menu').querySelectorAll('.sect')){ const on = b.dataset.sect === id; b.setAttribute('aria-expanded', on); $(b.dataset.sect).hidden = !on; } };
+$('menu').addEventListener('click', e => {
+  const sect = e.target.closest('.sect'); if (sect){ openSect(sect.getAttribute('aria-expanded') === 'true' ? null : sect.dataset.sect); return; }
+  if (e.target.closest('#lvlrow')) return; setTimeout(closeMenu, 0);
+});
 addEventListener('pointerdown', e => { if (!$('menu').contains(e.target) && e.target !== $('menubtn') && !$('menubtn').contains(e.target) && $('menu').classList.contains('show')) closeMenu(); });
 $('tourskip').onclick = () => { if (tour.on && !tour.done) tourNext(); };
 $('tourend').onclick = endTour;
