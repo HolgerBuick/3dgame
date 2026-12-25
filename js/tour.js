@@ -1,6 +1,6 @@
 // The interactive tour ("How to play"): fingers and dots show each gesture, the step is done when the player does it.
 import * as THREE from 'three';
-import { SIZE } from './consts.js';
+import { SIZE, GRID } from './consts.js';
 import { t } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -11,12 +11,13 @@ const {camera, root, cubes, slots, V, SOFF, AXDIR, pointers, pickCube, slotCoord
 
 /* ---------- interactive tour: fingers show each gesture, the step is done when the player does it ---------- */
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+const SMALL_SIDE = TOUCH ? 'Hold one finger on a dot until the layer of that side shimmers. Then slide it out.' : 'Hold the mouse button on a dot until the layer of that side shimmers, then drag. Or drag with the right button at once. A right-click puts it back.';      // the small cube has no middle cubes
 const TOUR_TOUCH = [
   {ic:'👆', t:'Turn the cube', x:'Drag with one finger.', ev:'rotate', demo:'rotate'},
   {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Twist and move the cube at the same time.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Move a side layer', x:'Hold one finger on a dot – the middle cube of a side – until its layer shimmers. Then slide it out.', ev:'side', demo:'side', not:'rubik'},
+  {ic:'✥', t:'Move a side layer', x:'Hold one finger on a dot – the middle cube of a side – until its layer shimmers. Then slide it out.', ev:'side', demo:'side', not:'rubik', small:SMALL_SIDE},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
   {ic:'✥', t:'Move the middle layer', x:'Hold one finger on a dot – the middle cube of an edge – until the layer in between shimmers. Then slide it out. A finger on the seam between two cubes holds both layers.', ev:'middle', demo:'middle', not:'rubik'},
   {ic:'📦', t:'Pack together', x:'Double-tap beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
@@ -27,7 +28,7 @@ const TOUR_TOUCH = [
 const TOUR_MOUSE = [
   {ic:'🖱️', t:'Turn the cube', x:'Drag with the mouse.', ev:'rotate', demo:'rotate'},
   {ic:'🔀', t:'Swap two cubes', x:'Click one cube, then another one.', x2:'Now click a second cube.', ev:'swap', demo:'swap', not:'rubik'},
-  {ic:'✥', t:'Move a side layer', x:'Hold the mouse button on a dot – the middle cube of a side – until its layer shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'side', demo:'side', not:'rubik'},
+  {ic:'✥', t:'Move a side layer', x:'Hold the mouse button on a dot – the middle cube of a side – until its layer shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'side', demo:'side', not:'rubik', small:SMALL_SIDE},
   {ic:'✥', t:'Move the middle layer', x:'Hold the mouse button on a dot – the middle cube of an edge – until the layer in between shimmers, then drag.', ev:'middle', demo:'middle', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Turn the mouse wheel.', ev:'zoom', demo:null},
   {ic:'📦', t:'Pack together', x:'Double-click beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
@@ -41,7 +42,7 @@ function tourShow(){
   const el = $('tour'), st = tour.steps[tour.i];
   el.classList.add('show'); el.classList.remove('ok');
   $('tourskip').hidden = false; $('tourend').textContent = t('✕ Close');
-  el.querySelector('.ic').textContent = st.ic; el.querySelector('.tt').textContent = t(st.t); el.querySelector('.tx').textContent = t(st.x);
+  el.querySelector('.ic').textContent = st.ic; el.querySelector('.tt').textContent = t(st.t); el.querySelector('.tx').textContent = t(GRID === 2 && st.small || st.x);
   el.querySelector('.dots').innerHTML = tour.steps.map((_,k) => `<i class="${k<tour.i?'d':k===tour.i?'c':''}"></i>`).join('');
   $('undo').classList.toggle('pulse', st.ev === 'undo');
   tour.acc = 0; tour.done = false; tour.t0 = performance.now(); tour.plan = null;
@@ -51,11 +52,11 @@ function tourShow(){
 const isWhole = () => SOFF.every(o => o.lengthSq() < 1e-3);
 // what a pulled group of cubes is: a layer on the side, the middle layer, or something else (two layers, a row, a cube)
 function layerKind(slots){
-  const a = slots.length === 9 ? [0,1,2].find(k => slots.every(t => slotCoord(t, k) === slotCoord(slots[0], k))) : undefined;
-  return a === undefined ? 'other' : slotCoord(slots[0], a) === 1 ? 'middle' : 'side';
+  const a = slots.length === GRID*GRID ? [0,1,2].find(k => slots.every(t => slotCoord(t, k) === slotCoord(slots[0], k))) : undefined;
+  return a === undefined ? 'other' : GRID === 3 && slotCoord(slots[0], a) === 1 ? 'middle' : 'side';
 }
 function startTour(){
-  tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => (!st.only || st.only === curMode()) && st.not !== curMode());
+  tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => (!st.only || st.only === curMode()) && st.not !== curMode() && (GRID === 3 || st.ev !== 'middle'));
   tour.on = true; tour.i = 0; tourShow();
 }
 function endTour(){
@@ -107,7 +108,7 @@ function okScreen(p){                  // not under the HUD, the preview, the to
   { const rc = $('pvbox').getBoundingClientRect(); if (p[0] > rc.left - 12 && p[1] < rc.bottom + 12) return false; }
   return true;
 }
-function visibleSlots(){ const r = []; for (let s=0;s<27;s++){ const p = slotScreen(s); if (okScreen(p) && visibleAt(s, p)) r.push([s, p]); } return r; }
+function visibleSlots(){ const r = []; for (const s of slots.keys()){ const p = slotScreen(s); if (okScreen(p) && visibleAt(s, p)) r.push([s, p]); } return r; }
 function cubeCenter(){ const v = root.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x+1)/2*innerWidth, (1-v.y)/2*innerHeight]; }
 function freeArea(){                     // a spot beside the cube where two fingers fit (or null)
   const top = 40, bottom = $('tools').getBoundingClientRect().top - 10;
@@ -122,18 +123,19 @@ function freeArea(){                     // a spot beside the cube where two fin
   return best;
 }
 // Where a finger can hold the layer of this step: on each side that faces the player, the middle cube (side layer) or the middle cubes of its
-// edges (middle layer). Best first, with the direction on the screen in which the demo pulls it away from the centre.
+// edges (middle layer); on the small cube every cube of the side. Best first, with the direction on the screen in which the demo pulls it away from the centre.
 function tourSpots(kind){
   const r = [], w = [9,3,1], onScreen = v => { const d = v.clone().applyQuaternion(root.quaternion), l = Math.hypot(d.x, d.y); return l > .2 ? [d.x/l, -d.y/l] : [0,-1]; };
   for (let k=0;k<3;k++) for (const out of [1,-1]){
     const face = AXDIR[k].clone().multiplyScalar(out), n = face.clone().applyQuaternion(root.quaternion); if (n.z <= .25) continue;
-    const edges = kind === 'side' ? [null] : [0,1,2].filter(j => j !== k).flatMap(j => [[j,1],[j,-1]]);
+    const small = GRID === 2 && [...slots.keys()].filter(s => slotCoord(s, k) === (out + 1)/2);
+    const edges = small ? small : kind === 'side' ? [null] : [0,1,2].filter(j => j !== k).flatMap(j => [[j,1],[j,-1]]);
     for (const e of edges){
-      const s = 13 + out*w[k] + (e ? e[1]*w[e[0]] : 0), p = slots[s].clone().multiplyScalar(V.k).add(face.clone().multiplyScalar(SIZE/2));
+      const s = small ? e : 13 + out*w[k] + (e ? e[1]*w[e[0]] : 0), p = slots[s].clone().multiplyScalar(V.k).add(face.clone().multiplyScalar(SIZE/2));
       root.localToWorld(p); p.project(camera); const q = [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight];
       if (!okScreen(q) || !visibleAt(s, q)) continue;
-      const away = e ? AXDIR[e[0]].clone().multiplyScalar(e[1]) : face;
-      r.push({s, q, d:onScreen(away), score:n.z + (n.y > .3 ? .3 : 0) + (e ? Math.max(0, onScreen(away)[0])*.1 : 0)});
+      const away = e && !small ? AXDIR[e[0]].clone().multiplyScalar(e[1]) : face;
+      r.push({s, q, d:onScreen(away), score:n.z + (n.y > .3 ? .3 : 0) + (e && !small ? Math.max(0, onScreen(away)[0])*.1 : 0)});
     }
   }
   return r.sort((a, b) => b.score - a.score);
@@ -195,7 +197,7 @@ function tourFrame(now){
   const on = u > .08 && u < .85, m = ease((u-.2)/.5);
   if (pl.zoomOut){ g.dist = clampDist(g.dist*1.03); if (now - (tour.lastZ||0) > 250){ tour.plan = null; tour.lastZ = now; } }
   else if (pl.none){                    // nothing separated (any more): show how to pull a row out first
-    $('tour').querySelector('.tx').textContent = t('First pull a layer out: hold one finger on the middle cube of a side, then slide. After that tap the layer and its neighbour with two fingers.');
+    $('tour').querySelector('.tx').textContent = t(GRID === 2 ? 'First pull a layer out: hold one finger on a cube, then slide. After that tap the layer and its neighbour with two fingers.' : 'First pull a layer out: hold one finger on the middle cube of a side, then slide. After that tap the layer and its neighbour with two fingers.');
   }
   else switch (st.demo){
     case 'rotate': if (on) { f0 = [pl.c[0]-80 + 160*m, pl.c[1] + 30*Math.sin(m*3)]; pr0 = true; } break;

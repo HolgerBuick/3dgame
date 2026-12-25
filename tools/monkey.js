@@ -1,4 +1,4 @@
-// Random play in a real browser, to find crashes and states that cannot be: node tools/monkey.js [seed] [steps]
+// Random play in a real browser, to find crashes and states that cannot be: node tools/monkey.js [seed] [steps] [size: 2 or 3]
 const {chromium} = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -13,6 +13,7 @@ const R = n => { seed = seed*48271 % 2147483647; return seed % n; };
   const p = await (await browser.newContext({viewport:{width:390, height:664}, serviceWorkers:'block'})).newPage();
   const log = [], bad = [];
   p.on('pageerror', e => bad.push(e.message + ' after ' + log.slice(-8).join(', '))); p.on('dialog', d => R(4) ? d.accept() : d.dismiss());
+  if (process.argv[4] === '2') await p.addInitScript(() => localStorage.setItem('cubeswap-size', '2'));      // third argument 2: the small cube
   await p.goto(`http://127.0.0.1:${server.address().port}/`);
   const ready = () => p.waitForFunction(() => window.__game && !__game.pending && __game.puzzle, null, {timeout:90000});
   await ready(); await p.evaluate(() => __game.endTour());
@@ -36,7 +37,7 @@ const R = n => { seed = seed*48271 % 2147483647; return seed % n; };
     const a = names[R(names.length)]; log.push(a);
     await actions[a](); await p.waitForTimeout(60 + R(200)); await ready();      // (a change of language reloads the page)
     const wrong = await p.evaluate(() => { const g = __game;
-      if (new Set(g.state).size !== 27) return 'a cube is lost';
+      if (new Set(g.state).size !== g.grid**3 || g.cubes.length !== g.grid**3) return 'a cube is lost';
       if (g.moves < 0) return 'negative moves';
       if (!Number.isFinite(g.dist) || !Number.isFinite(g.root.position.x + g.root.quaternion.w)) return 'view is not a number';
       if (g.SOFF.some(o => !Number.isFinite(o.length()))) return 'offset is not a number'; });

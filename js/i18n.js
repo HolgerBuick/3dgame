@@ -7,7 +7,7 @@ export const missing = new Set();                       // texts that were asked
 const DE = {
   // menu and buttons
   'Level':'Level', 'Easier':'Leichter', 'Harder':'Schwerer', 'New puzzle':'Neues Rätsel', 'Puzzle of the day':'Rätsel des Tages', 'Share':'Teilen',
-  'Super Heavy: off':'Super Heavy: aus', 'Super Heavy: on':'Super Heavy: an', "Rubik's Cube: off":'Zauberwürfel: aus', "Rubik's Cube: on":'Zauberwürfel: an',
+  'Super Heavy: off':'Super Heavy: aus', 'Super Heavy: on':'Super Heavy: an', "Rubik's Cube: off":'Zauberwürfel: aus', "Rubik's Cube: on":'Zauberwürfel: an', 'Small cube 2×2×2: off':'Kleiner Würfel 2×2×2: aus', 'Small cube 2×2×2: on':'Kleiner Würfel 2×2×2: an',
   'Scan view: see-through':'Scan-Ansicht: durchsichtig', 'Reset slice':'Schnitt zurücksetzen', 'Sound: on':'Ton: an', 'Sound: off':'Ton: aus', 'Language: English':'Sprache: Deutsch',
   'How to play':'Spielanleitung', 'Mouse & keyboard':'Maus & Tastatur', 'Mouse and keyboard':'Maus und Tastatur', 'Install':'Installieren', 'Undo':'Rückgängig', 'Hint':'Tipp', 'Show wrongly turned cubes':'Falsch gedrehte Würfel zeigen',
   'Glass':'Glas', 'Glass on':'Glas an', 'Glass off':'Glas aus', 'Slice mode':'Schnittmodus', 'Pattern':'Motiv', 'Solve':'Lösen', 'Update':'Aktualisieren', 'Menu':'Menü',
@@ -40,6 +40,9 @@ const DE = {
   'Join again':'Wieder zusammenfügen', 'Tap the moved part and its neighbour with two fingers at the same time.':'Tippe das verschobene Teil und seinen Nachbarn gleichzeitig mit zwei Fingern an.',
   'Double-tap beside the cube: everything goes back to its place.':'Doppelt neben den Würfel tippen: alles rückt an seinen Platz.',
   'Turn a layer':'Schicht drehen', "Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.":'Zauberwürfel: über die Würfel ziehen dreht eine ganze Schicht. Neben dem Würfel beginnen dreht die Ansicht.',
+  'Hold one finger on a dot until the layer of that side shimmers. Then slide it out.':'Halte einen Finger auf einen Punkt, bis die Schicht dieser Seite schimmert. Dann schiebe sie heraus.',
+  'Hold the mouse button on a dot until the layer of that side shimmers, then drag. Or drag with the right button at once. A right-click puts it back.':'Halte die Maustaste auf einem Punkt, bis die Schicht dieser Seite schimmert, dann ziehen. Oder gleich mit der rechten Taste ziehen. Ein Rechtsklick setzt sie zurück.',
+  'First pull a layer out: hold one finger on a cube, then slide. After that tap the layer and its neighbour with two fingers.':'Ziehe zuerst eine Schicht heraus: einen Finger auf einem Würfel halten, dann schieben. Danach die Schicht und ihren Nachbarn mit zwei Fingern antippen.',
   'Turn a cube':'Würfel in sich drehen', 'Super Heavy: tap a cube, then drag over it. It turns and clicks into place. The ⟳ button shows what is still turned wrong.':'Super Heavy: tippe einen Würfel an und ziehe darüber. Er dreht sich und rastet ein. Der Knopf ⟳ zeigt, was noch falsch gedreht ist.',
   'Undo takes back any step – swaps and moves.':'Rückgängig nimmt jeden Schritt zurück.',
   'Drag with the mouse.':'Mit der Maus ziehen.', 'Click one cube, then another one.':'Klicke einen Würfel an, dann einen anderen.', 'Now click a second cube.':'Jetzt klicke einen zweiten Würfel an.',
@@ -52,7 +55,7 @@ const DE = {
   '🔍 zoom':'🔍 Zoom', '⟳ roll':'⟳ Kippen', '✥ move all':'✥ Verschieben',
   'solid slices':'feste Schnitte', 'see-through (dark clear)':'durchsichtig (Dunkles klar)', 'see-through (bright clear)':'durchsichtig (Helles klar)', 'solid, rainbow colours':'fest, Regenbogenfarben', 'see-through, rainbow (dark clear)':'durchsichtig, Regenbogen (Dunkles klar)', 'see-through, rainbow (bright clear)':'durchsichtig, Regenbogen (Helles klar)',
   'Scan view: {v}':'Scan-Ansicht: {v}', 'Slice mode: drag along the cube – the scan slides through (tap the background: scan view)':'Schnittmodus: am Würfel entlang ziehen verschiebt den Scan (Hintergrund antippen: Ansicht)',
-  'Loading scan':'Scan wird geladen', 'Loading scan – {mb} MB':'Scan wird geladen – {mb} MB', 'Designing the picture':'Das Bild entsteht', 'Cutting into 27 cubes':'Wird in 27 Würfel geschnitten',
+  'Loading scan':'Scan wird geladen', 'Loading scan – {mb} MB':'Scan wird geladen – {mb} MB', 'Designing the picture':'Das Bild entsteht', 'Cutting into 27 cubes':'Wird in 27 Würfel geschnitten', 'Cutting into 8 cubes':'Wird in 8 Würfel geschnitten',
   'Scan not available right now – showing pebbles instead':'Scan gerade nicht verfügbar – stattdessen Kiesel', 'That did not work – showing pebbles instead':'Das hat nicht geklappt – stattdessen Kiesel',
   'Start a new level in this mode?':'In diesem Modus neu beginnen?', 'Start a new puzzle at level {n}?':'Neues Rätsel in Level {n} beginnen?', 'Start a new puzzle?':'Neues Rätsel beginnen?', 'Start the puzzle of the day?':'Rätsel des Tages beginnen?',
   'Open the shared puzzle? The one you were playing is replaced.':'Das geteilte Rätsel öffnen? Dein laufendes wird ersetzt.',

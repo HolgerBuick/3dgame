@@ -121,6 +121,32 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   await du.click('#menubtn'); await du.click('[data-sect=modes]'); await du.click('#relax'); await du.waitForTimeout(3500);
   await du.click('#menubtn'); await du.screenshot({path:require('os').tmpdir() + '/cube-swap-menu.png'});
   check('duel and relax texts translated', !(await du.evaluate(() => [...__game.missing])).length, JSON.stringify(await du.evaluate(() => [...__game.missing])));
+  // the small cube: 8 pieces of the same picture, kept after a reload and after the puzzle of the day (always 3×3×3)
+  const sm = await open('?p=town.3.0.5.9', {locale:'de-DE'}), size = () => sm.evaluate(() => [__game.grid, __game.cubes.length, __game.cubes.filter(c => c.userData.piece).length, __game.puzzle.m].join());
+  const tapMenu = async (id, sect) => { await sm.click('#menubtn'); if (sect && !await sm.isVisible(id)) await sm.click(`[data-sect=${sect}]`); await sm.click(id); await sm.waitForTimeout(300); await ready(sm); };
+  await tapMenu('#small', 'modes'); check('small cube shows the same picture in 8 pieces', await size() === '2,8,8,town', await size());
+  check('each cube holds the layer of the touched side', await sm.evaluate(() => __game.slots.every((_, s) => [0,1,2].every(a => { const L = __game.layerOf(s, a); return L && L.length === 4 && L.includes(s); }))));
+  await sm.waitForTimeout(2500); await sm.reload(); await ready(sm); check('small cube after a reload', await size() === '2,8,8,town', await size());
+  await tapMenu('#daily'); check('the puzzle of the day is 3×3×3', (await size()).startsWith('3,27,27'), await size());
+  await tapMenu('#newpuz'); check('then the small cube again', (await size()).startsWith('2,8,8'), await size());
+  const s2 = await open('?p=forest.3.0.abc123.xyz789.2'), s3 = await open('?p=forest.3.0.abc123.xyz789.2'); check('a link carries the size', await print(s2) === await print(s3) && await s2.evaluate(() => __game.grid) === 2 && await s2.evaluate(() => !localStorage.getItem('cubeswap-size')));
+  await s2.setInputFiles('#photofile', {name:'a.png', mimeType:'image/png', buffer:Buffer.from(shot.split(',')[1], 'base64')}); await s2.waitForFunction(() => !__game.pending && __game.puzzle.m === 'photo', null, {timeout:60000});
+  check('photo puzzle in the size that was chosen', await s2.evaluate(() => __game.cubes.length) === 27);
+  // Rubik's Cube: the picture may be complete but turned as a whole. It counts, nothing jumps on the screen, and undo still works.
+  for (const code of ['town.1.2.5.9', 'town.1.2.5.9.2']){
+    const r = await open('?p=' + code), res = await r.evaluate(async () => {
+      const g = __game, G = g.grid, wait = t => new Promise(r => setTimeout(r, t)), up = g.root.position.clone().set(0, 1, 0), L = l => [...g.slots.keys()].filter(s => Math.floor(s/G)%G === l);
+      g.solveNow(); for (const c of g.cubes){ c.userData.rot.identity(); c.userData.rotVis.identity(); }
+      for (let l=0;l<G-1;l++) g.commitTurn(L(l), up.clone(), 1);
+      const look = () => { g.root.updateMatrixWorld(true); const inv = g.root.quaternion.clone(); return g.cubes.map(c => { const s = g.state.indexOf(g.cubes.indexOf(c)); return g.slots[s].clone().applyQuaternion(inv).toArray().concat(inv.clone().multiply(c.userData.rot).normalize().toArray().map(v => Math.abs(v))); }); };
+      const settled = g.wholeTurn; g.commitTurn(L(G-1), up.clone(), 1); const before = look(), complete = !!settled(); g.settleWholeTurn(); const after = look();
+      const same = before.every((v, i) => v.every((x, k) => Math.abs(x - after[i][k]) < 1e-4)); const home = g.isSolved() && !g.wholeTurn();
+      g.commitTurn(L(0), up.clone(), 1); for (let l=1;l<G;l++){ g.startTurn(L(l), up.clone(), 0, 1, true); await wait(900); }      // now turned like a player does it: the last turn solves
+      const won = g.solved; document.getElementById('undo').click(); await wait(900);
+      return [complete, same, home, won, !g.isSolved()]; });
+    check('cube turned as a whole counts as solved: ' + code, res.every(Boolean), res.join());
+    await r.context().close();
+  }
   // the undo stack survives a reload
   const u = await open('?p=town.2.0.5.9');
   await u.evaluate(async () => { __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); });

@@ -1,6 +1,6 @@
 // More mathematical motifs: minimal surfaces, strange attractors, Hopf fibration, fractal tree, Kepler's nested solids.
 import * as THREE from '../vendor/three.module.min.js';
-import { CR, CP } from './consts.js';
+import { CR, GRID } from './consts.js';
 import { meshBuilder, sphereTpl, rnd, QI, beadMat, legoMat, pebbleMat } from './motifs.js';
 import { V, C, hsl, WHITE, pick, rot, to, TAU, ball, tube, loft, scatter, X, Y, Z } from './scenes.js';
 
@@ -11,10 +11,11 @@ export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // so nothing has to be cut later on. col(x,y,z,wall) gives the colour, wall = 1 on the cut faces.
 const TETS = [[1,2,4],[1,4,2],[2,1,4],[2,4,1],[4,1,2],[4,2,1]].map(([a,b]) => [0, a, a|b, 7]);
 export function isoSolid(B, f, col, n){
-  const N = n*3, M = N+1, h = 2*CR/N, F = new Float32Array(M*M*M), id = (i,j,k) => (i*M+j)*M+k, at = i => -CR+i*h, e = h*.3;
+  if (GRID === 2) n = Math.round(n*1.5);                              // the same fineness for bigger cells
+  const G = GRID, N = n*G, M = N+1, h = 2*CR/N, F = new Float32Array(M*M*M), id = (i,j,k) => (i*M+j)*M+k, at = i => -CR+i*h, e = h*.3;
   for (let i=0;i<M;i++) for (let j=0;j<M;j++) for (let k=0;k<M;k++) F[id(i,j,k)] = f(at(i),at(j),at(k)) || 1e-6;
-  for (let cell=0;cell<27;cell++){
-    const o = [Math.floor(cell/9)*n, (Math.floor(cell/3)%3)*n, (cell%3)*n], lo = o.map(v => at(v)+2e-4), hi = o.map(v => at(v+n)-2e-4), pos = [], nor = [], idx = [], cs = [], seen = new Map();
+  for (let cell=0;cell<G*G*G;cell++){
+    const o = [Math.floor(cell/(G*G))*n, (Math.floor(cell/G)%G)*n, (cell%G)*n], lo = o.map(v => at(v)+2e-4), hi = o.map(v => at(v+n)-2e-4), pos = [], nor = [], idx = [], cs = [], seen = new Map();
     const point = (a, b) => {                                       // where the surface crosses the line between two grid points
       const key = Math.min(a,b)*M*M*M+Math.max(a,b); let r = seen.get(key); if (r !== undefined) return r;
       const t = F[a]/(F[a]-F[b]), P = [0,1,2].map(q => { const w = [M*M,M,1][q], ga = Math.floor(a/w)%M, gb = Math.floor(b/w)%M; return at(ga+(gb-ga)*t); });

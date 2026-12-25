@@ -1,6 +1,6 @@
 // Draws the living parts of a picture (see js/living.js). All 27 pieces share one mesh; each piece shows only what is inside its own box at that moment.
 import * as THREE from '../vendor/three.module.min.js';
-import { CP, CR } from './consts.js';
+import { CR, GRID, CELL, cellCentre } from './consts.js';
 
 const ROW = 17, tex = {value:null}, clock = {value:0};
 // position, turn and bend of every part come from a small texture (3 texels per part)
@@ -28,10 +28,11 @@ mat.onBeforeCompile = sh => {
 };
 
 export function makeLive(d){
+  const G = GRID, L = CELL;
   const n = d.ranges.length/2, data = new Float32Array(n*12), shared = {position:new THREE.BufferAttribute(d.pos, 3), normal:new THREE.BufferAttribute(d.nor, 3, true), color:new THREE.BufferAttribute(d.col, 3, true), part:new THREE.BufferAttribute(d.ids, 1)}, index = new THREE.BufferAttribute(d.idx, 1);
   const T = new THREE.DataTexture(data, 3, n, THREE.RGBAFormat, THREE.FloatType); T.needsUpdate = true;
   const box = (x, y, z, half) => { const g = new THREE.InstancedBufferGeometry(); g.instanceCount = 1; g.setIndex(index); for (const k in shared) g.setAttribute(k, shared[k]); g.setAttribute('cell', new THREE.InstancedBufferAttribute(new Float32Array([x,y,z,half]), 4)); const m = new THREE.Mesh(g, [mat]); m.frustumCulled = false; m.raycast = () => {}; return m; };
-  const cells = Array.from({length:27}, (_, s) => box((Math.floor(s/9)-1)*CP, (Math.floor(s/3)%3-1)*CP, (s%3-1)*CP, CP/2)), whole = box(0, 0, 0, CR); whole.geometry.addGroup(0, d.idx.length, 0);
+  const cells = Array.from({length:G*G*G}, (_, s) => { const m = box(cellCentre(Math.floor(s/(G*G))), cellCentre(Math.floor(s/G)%G), cellCentre(s%G), L/2); m.scale.setScalar(G/3); return m; }), whole = box(0, 0, 0, CR); whole.geometry.addGroup(0, d.idx.length, 0);
   const pos = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), ax = new THREE.Vector3(), Y = new THREE.Vector3(0,1,0), Z = new THREE.Vector3(0,0,1), yaw = new Float32Array(n);
   const at = (o, k, f, v) => { f = ((f % k) + k) % k; const i = Math.floor(f), a = (o+i)*3, b = (o+(i+1)%k)*3, w = f-i, P = d.paths; return v.set(P[a]+(P[b]-P[a])*w, P[a+1]+(P[b+1]-P[a+1])*w, P[a+2]+(P[b+2]-P[a+2])*w); };
   let time = 0;
@@ -45,8 +46,8 @@ export function makeLive(d){
         q.multiply(q2.set(F[I+13], F[I+14], F[I+15], F[I+16]));
         data[j] = pos.x; data[j+1] = pos.y; data[j+2] = pos.z; data[j+3] = i*1.7; data[j+4] = q.x; data[j+5] = q.y; data[j+6] = q.z; data[j+7] = q.w; for (let c=0;c<4;c++) data[j+8+c] = F[I+6+c];
         // only the boxes this part touches draw it
-        const lo = v => Math.max(0, Math.floor((v-R+CR)/CP)), hi = v => Math.min(2, Math.floor((v+R+CR)/CP));
-        for (let x=lo(pos.x); x<=hi(pos.x); x++) for (let y=lo(pos.y); y<=hi(pos.y); y++) for (let z=lo(pos.z); z<=hi(pos.z); z++) cells[x*9+y*3+z].geometry.addGroup(d.ranges[i*2], d.ranges[i*2+1], 0);
+        const lo = v => Math.max(0, Math.floor((v-R+CR)/L)), hi = v => Math.min(G-1, Math.floor((v+R+CR)/L));
+        for (let x=lo(pos.x); x<=hi(pos.x); x++) for (let y=lo(pos.y); y<=hi(pos.y); y++) for (let z=lo(pos.z); z<=hi(pos.z); z++) cells[(x*G+y)*G+z].geometry.addGroup(d.ranges[i*2], d.ranges[i*2+1], 0);
       }
       T.needsUpdate = true; tex.value = T;
     },

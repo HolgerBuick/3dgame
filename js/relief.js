@@ -1,6 +1,6 @@
 // Real landscapes (models/*.dem, made with tools/heights.py): three places, one above the other, each one fills a floor of the cube.
 import * as THREE from '../vendor/three.module.min.js';
-import { CP, CR } from './consts.js';
+import { CR, GRID, CELL } from './consts.js';
 import { cutMesh } from './motifs.js';
 
 const C = (r, g, b) => new THREE.Color(r, g, b), mix = (a, b, t) => a.clone().lerp(b, Math.max(0, Math.min(1, t))), step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); };
@@ -16,9 +16,9 @@ const PLACES = {
   canyon:    {water:false, col:(h, m, s, n) => h < .035 ? C(.16,.5,.55) : h > .87 && s < .4 ? mix(C(.35,.45,.24), C(.55,.55,.33), .5+n*.5) : BANDS[Math.max(0, Math.min(8, Math.floor(h*10.5+n*.25)))].clone(), under:C(.5,.28,.22)}
 };
 export function buildRelief(buf, names){
-  const [N, K] = new Uint32Array(buf, 0, 2), P = [], Nr = [], Col = [], F = [], cell = (N-1)/3, d = 2*CR/(N-1), size = 12 + N*N*2 + (N%2)*2, eps = 1.5e-3;
-  for (let f=0;f<K;f++){
-    const at = 8+f*size, [lo, hi, level] = new Float32Array(buf, at, 3), raw = new Uint16Array(buf, at+12, N*N), place = PLACES[names[f]], y0 = CR-(f+1)*CP+.02, top = CP*.86, H = new Float32Array(N*N), wet = new Uint8Array(N*N);
+  const [N, K] = new Uint32Array(buf, 0, 2), P = [], Nr = [], Col = [], F = [], G = GRID, cell = (N-1)/G, d = 2*CR/(N-1), size = 12 + N*N*2 + (N%2)*2, eps = 1.5e-3;
+  for (let f=0;f<Math.min(K,G);f++){
+    const at = 8+f*size, [lo, hi, level] = new Float32Array(buf, at, 3), raw = new Uint16Array(buf, at+12, N*N), place = PLACES[names[f]], y0 = CR-(f+1)*CELL+.02, top = CELL*.86, H = new Float32Array(N*N), wet = new Uint8Array(N*N);
     for (let i=0;i<N*N;i++) H[i] = raw[i]/65535; const wl = (level-lo)/(hi-lo); if (place.water) for (let j=0;j<N;j++) for (let i=0;i<N;i++){ const a = j*N+i, near = q => Math.abs(H[q]-wl)*(hi-lo) < 2.5; let k = 0; for (const [x,z] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]){ const u = Math.min(N-1,Math.max(0,i+x)), w = Math.min(N-1,Math.max(0,j+z)); if (near(w*N+u)) k++; } wet[a] = k >= 4 ? 1 : 0; }
     // valleys darker, ridges lighter: height compared with its smoothed surroundings
     let S = H.slice(); for (let it=0;it<10;it++){ const Q = S.slice(); for (let j=0;j<N;j++) for (let i=0;i<N;i++) Q[j*N+i] = (S[j*N+Math.max(0,i-1)]+S[j*N+Math.min(N-1,i+1)]+S[Math.max(0,j-1)*N+i]+S[Math.min(N-1,j+1)*N+i])/4; S = Q; }
@@ -26,7 +26,7 @@ export function buildRelief(buf, names){
     const slopes = new Float32Array(N*N); let mean = 0; for (let j=0;j<N;j++) for (let i=0;i<N;i++){ const [a,b] = grad(i,j); slopes[j*N+i] = Math.hypot(a,b); mean += slopes[j*N+i]/(N*N); }
     const colour = (i, j) => { const q = j*N+i; if (wet[q]) return C(.07,.27,.62); const s = slopes[q]/(slopes[q]+mean*1.6), c = place.col(H[q], lo+H[q]*(hi-lo), s, noise(i,j)); return c.multiplyScalar(Math.max(.55, Math.min(1.25, 1+(H[q]-S[q])*9))); };
     const put = (x, y, z, n, c) => { P.push(x,y,z); Nr.push(...n); Col.push(c.r,c.g,c.b); return P.length/3-1; };
-    for (let cx=0;cx<3;cx++) for (let cz=0;cz<3;cz++){
+    for (let cx=0;cx<G;cx++) for (let cz=0;cz<G;cz++){
       const X = i => -CR+i*d+(i === cx*cell ? eps : i === (cx+1)*cell ? -eps : 0), Z = j => -CR+j*d+(j === cz*cell ? eps : j === (cz+1)*cell ? -eps : 0), i0 = cx*cell, j0 = cz*cell, id = [];
       for (let j=0;j<=cell;j++) for (let i=0;i<=cell;i++){ const a = i0+i, b = j0+j, [gx,gz] = grad(a,b), l = Math.hypot(gx,1,gz); id.push(put(X(a), Y(b*N+a), Z(b), [-gx/l,1/l,-gz/l], colour(a,b))); }
       for (let j=0;j<cell;j++) for (let i=0;i<cell;i++){ const a = j*(cell+1)+i, b = a+1, c = a+cell+1, e = c+1; F.push(id[a],id[c],id[b], id[b],id[c],id[e]); }

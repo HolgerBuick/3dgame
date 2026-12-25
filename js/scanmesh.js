@@ -1,6 +1,6 @@
 // Turns a scanned surface (models/*.bin: counts, points, triangles) into the 27 pieces.
 import * as THREE from '../vendor/three.module.min.js';
-import { CP } from './consts.js';
+import { CP, GRID, CELL, cellCentre } from './consts.js';
 import { cutMesh, meshBuilder, sphereTpl, cylTpl } from './motifs.js';
 
 // how deep every point lies in a furrow (+1) or on a ridge (-1): compare the point with its smoothed surroundings, fine and coarse
@@ -23,10 +23,10 @@ function hollowness(P, N, F, nv){
 }
 // cubes the figure does not reach: pearls and gold coins of very different size lie there (always the same ones)
 function treasure(P){
-  const cnt = new Array(27).fill(0), B = meshBuilder(); for (let i=0;i<P.length;i+=3){ let c = 0; for (let k=0;k<3;k++) c = c*3 + Math.max(0, Math.min(2, Math.floor(P[i+k]/CP + 1.5))); cnt[c]++; }
+  const G = GRID, cnt = new Array(G*G*G).fill(0), B = meshBuilder(); for (let i=0;i<P.length;i+=3){ let c = 0; for (let k=0;k<3;k++) c = c*G + Math.max(0, Math.min(G-1, Math.floor(P[i+k]/CELL + G/2))); cnt[c]++; }
   let s = 7; const R = (a, b) => { s = s*16807%2147483647; return a + (b-a)*s/2147483647; }, col = (h, sa, l) => new THREE.Color().setHSL(h, sa, l);
-  cnt.forEach((n, c) => { if (n >= 60) return; const o = new THREE.Vector3((Math.floor(c/9)-1)*CP, (Math.floor(c/3)%3-1)*CP, (c%3-1)*CP), balls = [];
-    for (let i=0;i<(n ? 7 : 15);i++) for (let t=0;t<40;t++){ const r = (n ? .1 : .2)*Math.pow(R(.25,1),1.8)+.018, p = new THREE.Vector3(R(-1,1),R(-1,1),R(-1,1)).multiplyScalar(CP/2-r-.03), hue = R(0,1); if (balls.some(b => b.p.distanceTo(p) < b.r+r+.01)) continue; balls.push({p, r}); const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(R(0,6),R(0,6),0)); p.add(o);
+  cnt.forEach((n, c) => { if (n >= 60) return; const o = new THREE.Vector3(cellCentre(Math.floor(c/(G*G))), cellCentre(Math.floor(c/G)%G), cellCentre(c%G)), balls = [];
+    for (let i=0;i<(n ? 7 : 15);i++) for (let t=0;t<40;t++){ const r = (n ? .1 : .2)*Math.pow(R(.25,1),1.8)+.018, p = new THREE.Vector3(R(-1,1),R(-1,1),R(-1,1)).multiplyScalar(CELL/2-r-.03), hue = R(0,1); if (balls.some(b => b.p.distanceTo(p) < b.r+r+.01)) continue; balls.push({p, r}); const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(R(0,6),R(0,6),0)); p.add(o);
       if (R(0,1) < .45) B.add(cylTpl(24,false), p, q, [r*1.1,r*.22,r*1.1], col(.125,.85,.55)); else B.add(sphereTpl(24,16), p, q, [r,r,r], hue < .55 ? col(.1,.35,.9) : hue < .75 ? col(.98,.75,.45) : hue < .9 ? col(.6,.75,.5) : col(.8,.55,.55)); p.sub(o); break; } });
   return B.mesh();
 }
@@ -56,7 +56,7 @@ export function buildScan(buf, color, rotation, fill){
   const C = new Float32Array(nv*3), hollow = hollowness(P, N, F, nv);
   for (let i=0;i<nv;i++){ const h = hollow[i], dark = Math.max(0, h), k = 1 - .62*dark + .16*Math.max(0, -h);       // furrows darker and redder, ridges lighter
     C[i*3] = Math.min(1, color[0]*(k + .12*dark)); C[i*3+1] = Math.min(1, color[1]*k*(1 - .16*dark)); C[i*3+2] = Math.min(1, color[2]*k*(1 - .14*dark)); }
-  if (best.hollow && !fill){                                                // nothing at all in the middle cube: a small, darker inner layer goes there
+  if (best.hollow && !fill && GRID === 3){                                                // nothing at all in the middle cube: a small, darker inner layer goes there
     const twice = (a, f) => { const r = new a.constructor(a.length*2); r.set(a); for (let i=0;i<a.length;i++) r[a.length+i] = f(a[i]); return r; };
     return cutMesh(twice(P, x => x*.38), twice(N, x => x), twice(C, x => x*.7), twice(F, i => i+nv));
   }

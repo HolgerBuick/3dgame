@@ -32,6 +32,7 @@
   <button id="relax"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12M9 18a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0zM19 16a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0z"/></svg><span id="relaxtxt">Relax: off</span></button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
+  <button id="small"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M12 5v14M5 12h14"/></svg><span id="smalltxt">Small cube 2×2×2: off</span></button>
   </div>
   <button class="sect" data-sect="settings" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9L7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>Settings</span><i>▸</i></button>
   <div class="sub" id="settings" hidden>
@@ -170,7 +171,7 @@ import { initTour } from './js/tour.js';
 import { initAlbum } from './js/albumui.js';
 import { initPwa, pageUrl, saveData } from './js/pwa.js';
 import { makeVolume } from './js/volume.js';
-import { SP, SIZE, CR } from './js/consts.js';
+import { SP, SIZE, CR, GRID, setGrid } from './js/consts.js';
 import { brainMat, makePattern, basePattern, unpackCells } from './js/motifs.js';
 import { MATERIALS, generate } from './js/generate.js';
 import { makeLive } from './js/live.js';
@@ -214,7 +215,7 @@ function resize(){
   renderer.setSize(w, h, false);
   camera.aspect = w/h;
   // keep the cube fully visible on narrow (portrait) screens
-  camera.userMin = camera.aspect < 1 ? Math.max(9, 9 / camera.aspect * 0.78) : 9 * Math.max(1, .78*h/(h - 84));
+  camera.userMin = 3*GRID * (camera.aspect < 1 ? Math.max(1, .78 / camera.aspect) : Math.max(1, .78*h/(h - 84)));      // (3×3×3: 9; the small cube is looked at from closer by)
   viewUp = camera.aspect < .75 ? 0 : 36;                      // wide screens: the cube sits in the middle of the space above the buttons
   dist = Math.max(dist, camera.userMin * 0.7);
   applyView();
@@ -228,8 +229,10 @@ dist = camera.userMin;
 // It is cut into cells without any gap, so in the solved cube every cut object joins up again seamlessly.
 const geo = new THREE.BoxGeometry(SIZE, SIZE, SIZE);
 const edgeGeo = new THREE.EdgesGeometry(geo);
-const slots = [];          // 27 slot positions
-for (let x=-1;x<=1;x++) for (let y=-1;y<=1;y++) for (let z=-1;z<=1;z++) slots.push(new THREE.Vector3(x*SP,y*SP,z*SP));
+const slots = [];          // the places of the cube: 27, or 8 of the small one
+const ALL = () => [...slots.keys()], LAYER = () => GRID*GRID;             // numbers of all places · cubes in one layer
+function fillSlots(){ const m = (GRID-1)/2; slots.length = 0; for (let x=0;x<GRID;x++) for (let y=0;y<GRID;y++) for (let z=0;z<GRID;z++) slots.push(new THREE.Vector3((x-m)*SP, (y-m)*SP, (z-m)*SP)); }
+fillSlots();
 
 // every cube's color is defined by its home slot -> solved state is a smooth rainbow gradient
 function homeColor(i){
@@ -238,7 +241,7 @@ function homeColor(i){
   c.setRGB(0.15 + 0.85*(p.x/SP+1)/2, 0.15 + 0.85*(p.y/SP+1)/2, 0.15 + 0.85*(p.z/SP+1)/2);
   return c;
 }
-const cubes = [];          // cubes[i] = mesh with home index i
+const allCubes = [];       // the 27 meshes; the small cube uses the first 8
 for (let i=0;i<27;i++){
   const col = homeColor(i);
   const mat = new THREE.MeshPhongMaterial({color:col, transparent:true, opacity:0.42, shininess:90, depthWrite:false, side:THREE.DoubleSide, polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:2});   // glass sits a little behind: no flicker with faces lying on the cell wall
@@ -246,17 +249,18 @@ for (let i=0;i<27;i++){
   const edges = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({color:col.clone().lerp(new THREE.Color(1,1,1),0.55), transparent:true, opacity:0.9}));
   m.add(edges);
   m.userData = {home:i, mat, edges, baseColor:col, rot:new THREE.Quaternion(), rotVis:new THREE.Quaternion()};   // rot: orientation of the piece inside its cube (Super Heavy)
-  root.add(m); cubes.push(m);
+  root.add(m); allCubes.push(m);
 }
+const cubes = [...allCubes];                    // cubes[i] = mesh with home index i, only those in play
 // state[slot] = cube index currently sitting in that slot
-let state = [...Array(27).keys()];
+let state = ALL();
 function place(){ state.forEach((ci, s) => { cubes[ci].userData.slot = s; }); layout(true); }
 
 /* view settings */
 const ASSEMBLED = SIZE / SP * 0.997;            // spacing factor at which neighbouring pieces touch
 const V = { loose:0, looseFrom:0, looseSet:new Set(), shake:null, glass:true, k:1, glassA:1, packing:false, intro:null };
 const AXDIR = [0,1,2].map(a => { const d = new THREE.Vector3(); d.setComponent(a,1); return d; });
-const slotCoord = (s, a) => a===0 ? Math.floor(s/9) : a===1 ? Math.floor(s/3)%3 : s%3;
+const slotCoord = (s, a) => a===0 ? Math.floor(s/(GRID*GRID)) : a===1 ? Math.floor(s/GRID)%GRID : s%GRID;
 // groups of cubes can be pulled out freely; offsets are in cube space
 // (every slot has its own offset, so only cubes that still sit together move together)
 const SOFF = Array.from({length:27}, () => new THREE.Vector3());
@@ -268,7 +272,7 @@ function startIntro(){
   root.visible = true; V.intro = null; if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const TURN = -1.5;
   V.intro = {t:0, turned:0, TURN, end:0, c:slots.map((p, s) => {
-    const ring = [0,1,2].filter(a => slotCoord(s, a) !== 1).length, z = Math.random()*1.5 - 1.15, a = Math.random()*6.283, r = Math.sqrt(1 - Math.min(1, z*z)), R = 15 + Math.random()*9;
+    const ring = [0,1,2].filter(a => GRID === 3 ? slotCoord(s, a) !== 1 : a === 0).length, z = Math.random()*1.5 - 1.15, a = Math.random()*6.283, r = Math.sqrt(1 - Math.min(1, z*z)), R = 15 + Math.random()*9;
     return {delay:[0,350,850,1450][ring] + Math.random()*[1,450,750,750][ring], dur:1500 + Math.random()*350, from:new THREE.Vector3(Math.cos(a)*r*R, Math.sin(a)*r*R, z*R),                                  // (as seen on the screen, never close to the camera)
       axis:new THREE.Vector3(Math.random()-.5, Math.random()-.5, Math.random()-.5).normalize(), spin:(3 + Math.random()*5)*(Math.random() < .5 ? -1 : 1)}; })};
   V.intro.end = Math.max(...V.intro.c.map(c => c.delay + c.dur));
@@ -416,30 +420,46 @@ function symmetries(geom){
   });
   symCache.set(geom, r); return r;
 }
-function rotOK(c){                                // is the piece in this cube turned so that it looks right?
+function rotOK(c, rot = c.userData.rot){          // is the piece in this cube turned so that it looks right?
   const u = c.userData; if (!u.piece) return true;
-  if (isId(u.rot)) return true; if (living) return false;
-  const qi = ROT24.findIndex(q => isSame(q, u.rot)); if (qi < 0) return false;
+  if (isId(rot)) return true; if (living) return false;
+  const qi = ROT24.findIndex(q => isSame(q, rot)); if (qi < 0) return false;
   return symmetries(u.piece.geometry)[qi];
 }
 const wrongRot = c => tracksRot() && !rotOK(c);
-function isSolved(){ return state.every((ci,s)=>ci===s || (!cubes[ci].userData.piece && !cubes[s].userData.piece)) && !cubes.some(wrongRot); }
+function isSolved(){ return state.every((ci,s)=>ci===s || (!cubes[ci].userData.piece && !cubes[s].userData.piece)) && !cubes.some(wrongRot) || !!wholeTurn(); }
+// Rubik's Cube: turning all layers one after the other turns the whole cube. The picture is complete then too, only the player looks at it from
+// another side. Gives that turn (null: not solved, or nothing is turned).
+function wholeTurn(){
+  if (!rubikMode) return null;
+  return ROT24.find((q, qi) => { if (!qi) return false; const back = q.clone().invert(); return state.every((ci, s) => slotAt(ci, q) === s && rotOK(cubes[ci], back.clone().multiply(cubes[ci].userData.rot))); }) || null;
+}
+// ... and the turn moves from the cubes to the view: nothing changes on the screen, but every cube is at home again. Undo goes on working.
+function settleWholeTurn(){
+  const q = wholeTurn(); if (!q) return; const back = q.clone().invert(), move = list => { const r = []; list.forEach((v, s) => r[slotAt(s, back)] = v); return r; };
+  root.quaternion.multiply(q); cubes.forEach(c => { const u = c.userData; u.rot.copy(snapRot(back.clone().multiply(u.rot))); u.rotVis.copy(u.rot); }); state = ALL();
+  for (const h of history){
+    if (h.type === 'turn'){ h.slots = h.slots.map(s => slotAt(s, back)); h.axis = h.axis.clone().applyQuaternion(back).round(); }
+    else if (h.type === 'solve'){ h.state = move(h.state); h.soff = move(h.soff); h.rots = h.rots.map(o => snapRot(back.clone().multiply(o))); }
+  }
+  place();
+}
 // Mixes so that exactly n swaps are needed to sort the cubes again: no swap takes back an earlier one.
 function seedShuffle(n){
-  state = [...Array(27).keys()];
+  state = ALL();
   const together = (a, b) => { let s = a; do { if (s === b) return true; s = state[s]; } while (s !== a); return false; };   // same cycle: swapping would undo work
   for (let swaps = 0; swaps < n;){
-    const a = Math.floor(Math.random()*27), b = Math.floor(Math.random()*27);
+    const a = Math.floor(Math.random()*slots.length), b = Math.floor(Math.random()*slots.length);
     if (together(a, b)) continue;
     [state[a], state[b]] = [state[b], state[a]]; swaps++;
   }
   if (isSolved()) seedShuffle(n);
 }
-// ---- Rubik's Cube mode: only whole layers (9 cubes) turn, by quarter turns around the centre ----
-const idxOf = (x,y,z) => x*9 + y*3 + z;
+// ---- Rubik's Cube mode: only whole layers turn, by quarter turns around the centre ----
+const slotAt = (s, q) => { const m = (GRID-1)/2, v = new THREE.Vector3(slotCoord(s,0)-m, slotCoord(s,1)-m, slotCoord(s,2)-m).applyQuaternion(q); return (Math.round(v.x+m)*GRID + Math.round(v.y+m))*GRID + Math.round(v.z+m); };      // where place s gets to when the cube turns
 function turnPerm(slotsArr, axis, k){
-  const q = new THREE.Quaternion().setFromAxisAngle(axis, k*Math.PI/2), v = new THREE.Vector3();
-  return slotsArr.map(s => { v.set(slotCoord(s,0)-1, slotCoord(s,1)-1, slotCoord(s,2)-1).applyQuaternion(q); return idxOf(Math.round(v.x)+1, Math.round(v.y)+1, Math.round(v.z)+1); });
+  const q = new THREE.Quaternion().setFromAxisAngle(axis, k*Math.PI/2);
+  return slotsArr.map(s => slotAt(s, q));
 }
 function commitTurn(slotsArr, axis, k){                  // new positions and orientations after k quarter turns
   const q = new THREE.Quaternion().setFromAxisAngle(axis, k*Math.PI/2), perm = turnPerm(slotsArr, axis, k), old = state.slice();
@@ -463,13 +483,13 @@ function finishTurn(){
   } else refresh();
 }
 function rubikScramble(n){
-  state = [...Array(27).keys()];
+  state = ALL();
   cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); });
   let lj = -1, ll = -1;
   for (let i=0;i<n;i++){
-    let j, l; do { j = Math.random()*3|0; l = Math.random()*3|0; } while (j === lj && l === ll);
+    let j, l; do { j = Math.random()*3|0; l = Math.random()*GRID|0; } while (j === lj && (l === ll || GRID === 2));      // (small cube: the other half is the same turn seen from the other side)
     lj = j; ll = l;
-    commitTurn([...Array(27).keys()].filter(sl => slotCoord(sl, j) === l), AXDIR[j], [1,1,-1,2][Math.random()*4|0]);
+    commitTurn(ALL().filter(sl => slotCoord(sl, j) === l), AXDIR[j], [1,1,-1,2][Math.random()*4|0]);
   }
   if (isSolved()) rubikScramble(n + 1);
 }
@@ -477,16 +497,17 @@ function rubikScramble(n){
 let scored = false, ownSettings = null;                                 // already counted · level and mode to go back to after a link or daily puzzle
 let puzzle = null, elapsed = 0, par = 0;                             // what is on the screen (js/puzzle.js), the time spent on it, swaps needed
 async function newLevel(restore, keepPieces){
-  if (keepPieces) ownSettings = null;                                   // level or mode chosen by hand
+  if (keepPieces){ ownSettings = null; setSizePref(GRID); }             // level or mode chosen by hand
   else if (!restore && ownSettings){ level = ownSettings.level; setMode(ownSettings.mode, true); ownSettings = null; }
+  if (!keepPieces) showSize(restore ? restore.size || 3 : sizePref);
   if (!keepPieces && !(await applyMotif(restore))) return false;
   const mix = restore && restore.mix || newSeed();
   if (preGlass){ setGlassMode(preGlass); preGlass = null; }
   const before = keepPieces && root.visible ? cubes.map(c => ({p:c.position.clone(), q:c.quaternion.clone()})) : null;
-  const n = 3 + level*2;                  // swaps needed: 5 at level 1, 23 at level 10
+  const n = GRID === 2 ? 2 + Math.ceil(level/2) : 3 + level*2;      // swaps needed: 5 at level 1, 23 at level 10; small cube 3 to 7 (more is not possible with 8 cubes)
   layerTurn = null; busy = false; rubDrag = null;
   P.withSeed(mix, () => {
-  if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(8 + level*2); }
+  if (rubikMode){ cubes.forEach(c => { c.userData.rot.set(0,0,0,1); c.userData.rotVis.set(0,0,0,1); }); rubikScramble(GRID === 2 ? 3 + level : 8 + level*2); }
   else {
   // Super Heavy: some pieces start turned the wrong way (more of them in higher levels)
   const pTurn = Math.min(0.85, 0.35 + level*0.05);
@@ -496,7 +517,7 @@ async function newLevel(restore, keepPieces){
   }
   });
   const partial = !!(restore && restore.state && (restore.partial || !restore.mix));          // saved by an older version: time and mixing are unknown
-  puzzle = {m:shownMotif, seed:genSeed, mix, level, mode:curMode(), daily:restore && restore.daily || null, partial};
+  puzzle = {m:shownMotif, seed:genSeed, mix, level, mode:curMode(), size:GRID, daily:restore && restore.daily || null, partial};
   scored = !!(restore && restore.state && restore.scored);
   par = restore && restore.par || P.swapsNeeded(state); elapsed = restore && restore.state && restore.elapsed || 0;
   rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
@@ -530,12 +551,12 @@ const MARK = 0x9cc4e4, mark = (() => {
 function placeMark(){
   mark.g.visible = grabSet !== null && grabSet.size > 0; if (!mark.g.visible) return;
   const first = cubes.find(c => grabSet.has(c.userData.slot)), pitch = SP*V.k, pad = SIZE/2 + .035, th = .022, at = (a, i) => first.position.getComponent(a) + (i - slotCoord(first.userData.slot, a))*pitch;
-  const has = (a, i, j, u, k, v) => { if (i < 0 || i > 2 || u < 0 || u > 2 || v < 0 || v > 2) return false; const c = [0,0,0]; c[a] = i; c[j] = u; c[k] = v; return grabSet.has(c[0]*9 + c[1]*3 + c[2]); };
+  const has = (a, i, j, u, k, v) => { if (Math.min(i, u, v) < 0 || Math.max(i, u, v) >= GRID) return false; const c = [0,0,0]; c[a] = i; c[j] = u; c[k] = v; return grabSet.has((c[0]*GRID + c[1])*GRID + c[2]); };
   // which way the outline runs at the line (u,v) beside cube i along axis a; null = no edge there
   const edge = (a, i, u, v) => { const j = (a+1)%3, k = (a+2)%3, q = [has(a,i,j,u-1,k,v-1), has(a,i,j,u,k,v-1), has(a,i,j,u-1,k,v), has(a,i,j,u,k,v)], n = q.filter(Boolean).length; return n === 1 || n === 3 || n === 2 && q[0] === q[3] ? q : null; };
   const line = (a, i, below, above) => below && above ? (at(a,i-1) + at(a,i))/2 : above ? at(a,i) - pad : at(a,i-1) + pad;      // between two cubes of the part, or close to the only one
   let n = 0;
-  for (let a=0;a<3;a++){ const j = (a+1)%3, k = (a+2)%3; for (let i=0;i<3;i++) for (let u=0;u<4;u++) for (let v=0;v<4;v++){
+  for (let a=0;a<3;a++){ const j = (a+1)%3, k = (a+2)%3; for (let i=0;i<GRID;i++) for (let u=0;u<=GRID;u++) for (let v=0;v<=GRID;v++){
     const q = edge(a,i,u,v); if (!q) continue; const lo = edge(a,i-1,u,v) ? at(a,i) - pitch/2 : at(a,i) - pad - th/2, hi = edge(a,i+1,u,v) ? at(a,i) + pitch/2 : at(a,i) + pad + th/2;
     mark.p.setComponent(a, (lo+hi)/2).setComponent(j, line(j, u, q[0]||q[2], q[1]||q[3])).setComponent(k, line(k, v, q[0]||q[1], q[2]||q[3]));
     mark.s.setScalar(th).setComponent(a, hi-lo); mark.m.compose(mark.p, mark.q, mark.s); for (const L of mark.lines) L.setMatrixAt(n, mark.m); n++; } }
@@ -619,7 +640,7 @@ function clearSolved(){                          // the player turns the puzzle 
 }
 const fact = m => FACTS[m] ? FACTS[m][lang === 'de' ? 1 : 0] : '';
 function checkWin(again){                         // again: the saved game was solved before, it is only shown once more
-  if (solved || !isSolved()) return;
+  if (solved || !isSolved()) return; settleWholeTurn();
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   const own = !duel && puzzle && !scored && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player (not with the Solve button), for the first time
@@ -629,7 +650,7 @@ function checkWin(again){                         // again: the saved game was s
   let result = '', album = null, streak = 0;
   if (own){
     scored = !again;
-    const r = again || puzzle.partial ? {} : P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [t(moves === 1 ? '1 move' : '{n} moves', {n:moves}), P.clock(elapsed)];
+    const r = again || puzzle.partial ? {} : P.record(puzzle.mode, puzzle.level, moves, elapsed, puzzle.size), parts = [t(moves === 1 ? '1 move' : '{n} moves', {n:moves}), P.clock(elapsed)];
     if (puzzle.mode === 'normal'){ const n = P.stars(moves, par); parts.unshift(`<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(3-n)}</i></span>`); }
     result = relax ? '' : `<small>${parts.join(' · ')}</small>`;
     const news = [r.moves && t('fewest moves'), r.time && t('fastest time')].filter(Boolean);
@@ -678,7 +699,7 @@ function autoSolve(){
   clearTimeout(selTimer); selected = null; hintOn = false; $('hint').classList.remove('on'); rotHintOn = false; $('rothint').classList.remove('on');
   pushAction({type:'solve', state:state.slice(), rots:cubes.map(c => c.userData.rot.clone()), soff:SOFF.map(o => o.clone()), moves, slice:slice.slice()});
   slice.fill(0); applySlice();
-  state = [...Array(27).keys()]; state.forEach((ci, s) => { cubes[ci].userData.slot = s; });
+  state = ALL(); state.forEach((ci, s) => { cubes[ci].userData.slot = s; });
   cubes.forEach(c => c.userData.rot.copy(ROT24[0]));
   SOFF.forEach(o => o.set(0,0,0)); V.packing = true; busy = true; refresh();
   setTimeout(() => { busy = false; checkWin(); }, 750);
@@ -723,6 +744,28 @@ function setMode(m, quiet){
 const setSuper = (on, quiet) => setMode(on ? 'heavy' : 'normal', quiet);
 $('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
 $('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
+/* ---------- size: 3×3×3, or the small cube 2×2×2 ---------- */
+let sizePref = 3;                                                   // what the player chose; a link or the puzzle of the day may show the other one for a while (GRID)
+function setSizePref(n){ sizePref = n; try { localStorage.setItem('cubeswap-size', n); } catch {} }
+function sizeLabel(){ $('smalltxt').textContent = t(GRID === 2 ? 'Small cube 2×2×2: on' : 'Small cube 2×2×2: off'); $('small').classList.toggle('active', GRID === 2); }
+// Switches the whole game to the other size. The picture has to be cut anew, so there is nothing to see until newLevel() has one.
+function showSize(n){
+  if (n === GRID) return;
+  setPieces([], null); root.visible = false; nextUp = null; clearTimeout(prepareNext.h);
+  for (const k in scanGeoms){ for (const g of scanGeoms[k]) if (g) g.dispose(); delete scanGeoms[k]; }
+  for (const k in volMats){ for (const u of Object.values(volMats[k].uniforms)) if (u.value && u.value.isTexture) u.value.dispose(); volMats[k].dispose(); delete volMats[k]; }
+  clearTimeout(selTimer); cancelHold(); pull = rotDrag = rubDrag = layerTurn = grabSet = selected = null; busy = false; V.intro = V.shake = null; V.looseSet = new Set(); V.looseFrom = 0; V.loose = 0;
+  const near = dist/GRID; setGrid(n); fillSlots(); cubes.length = 0;
+  allCubes.forEach((c, i) => { c.userData.anim = false; c.userData.rot.identity(); c.userData.rotVis.identity(); if (i < slots.length){ cubes.push(c); root.add(c); } else root.remove(c); });
+  SOFF.length = 0; for (const s of slots) SOFF.push(new THREE.Vector3());
+  state = ALL(); history = []; moves = 0; solved = false; $('moves').textContent = 0; $('msg').style.opacity = 0; document.body.classList.remove('solved'); spin = 0;
+  resize(); dist = near*GRID; pCam.position.z = 9.2*GRID/3; place(); refresh(); sizeLabel();
+}
+$('small').onclick = () => {
+  if (moves > 0 && !solved && !confirm(t('Start a new puzzle?'))) return;
+  endTour(); if (duel) setDuel(false); ownSettings = null; const n = GRID === 2 ? 3 : 2; setSizePref(n);
+  newLevel(shownMotif ? {shown:shownMotif, seed:genSeed, size:n} : null);      // the same picture, cut into other pieces
+};
 // motif picker: folders that unfold, like a file explorer
 const doneMotifs = new Set(); try { for (const m of JSON.parse(localStorage.getItem('cubeswap-done') || '[]')) doneMotifs.add(m); } catch {}      // solved by the player (not with the Solve button)
 const panel = $('motifpanel'), openCats = new Set();
@@ -772,7 +815,7 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 
 
 
-/* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
+/* ---------- content: one piece per cube (brain model or generated pebbles) ---------- */
 const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','marbles','ski','japan','cell','sea','orrery','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain','mountains','canyons','dragon','photo'];      // 'photo' stays last: it has no picture in icons/motifs.webp
 MATERIALS.photoMat = photoMat;
 const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', marbles:'Marble run', ski:'Ski mountain', japan:'Japanese garden', cell:'Living cell', sea:'Living sea', orrery:'Moving planets', mountains:'Famous mountains', canyons:'Canyons & craters', dragon:'Stanford dragon', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs', photo:'My photo'};
@@ -846,7 +889,7 @@ function buildPreview(geoms, mat){
     const p = slots[i].clone().multiplyScalar(SIZE/SP);
     if (g){ const m = new THREE.Mesh(g, mat); m.position.copy(p); pRoot.add(m); }
   });
-  if (living) pRoot.add(living.whole);
+  if (living){ living.whole.scale.setScalar(GRID/3); pRoot.add(living.whole); }
 }
 
 let genSeed = 0;
@@ -865,12 +908,13 @@ function stopWorker(why){ if (worker) worker.terminate(); worker = null; const o
 // job for the thread; without one: `here` does it on the page, after the message had the chance to appear
 async function inBackground(job, report, here){
   if (workerOK && !worker) startWorker();
-  if (worker) try { const id = ++jobId; return await new Promise((done, fail) => { jobs.set(id, {done, fail, report}); worker.postMessage({...job, id}); }); } catch (err){ if (workerOK) throw err; }
+  if (worker) try { const id = ++jobId; return await new Promise((done, fail) => { jobs.set(id, {done, fail, report}); worker.postMessage({...job, id, grid:GRID}); }); } catch (err){ if (workerOK) throw err; }
   await new Promise(r => setTimeout(r, 250)); return here();
 }
+const cutting = () => GRID === 2 ? t('Cutting into 8 cubes') : t('Cutting into 27 cubes');
 const makeMotif = (m, seed) => m === 'photo' ? photoPieces().then(geoms => ({geoms, mat:'photoMat'}))
   : SCANS[m] ? loadScan(m).then(geoms => ({geoms, mat:null}))
-  : inBackground({motif:m, seed}, f => showProgress(m, f, t('Cutting into 27 cubes')), () => generate(m, seed));
+  : inBackground({motif:m, seed}, f => showProgress(m, f, cutting()), () => generate(m, seed));
 
 /* ---------- "still working" message ---------- */
 let pending = null, veilTimer = 0;                                  // pending: motif that is being prepared; the old puzzle stays until it is ready
@@ -903,7 +947,7 @@ async function applyMotif(restore){
   const mine = ++wanted; clearTimeout(prepareNext.h);
   const saved = restore && MOTIFS.includes(restore.shown) && restore.shown !== 'mix', ready = !saved && nextUp && (nextUp.pref === motifPref || nextUp.m === motifPref) ? nextUp : null;
   const m = ready ? ready.m : saved ? restore.shown : chooseMotif();
-  if (!ready && jobs.size && !scanJobs[m]) stopWorker('not wanted any more');       // something else was being worked out: do not wait for it
+  if (!ready && jobs.size && !scanJobs[m + GRID]) stopWorker('not wanted any more');       // something else was being worked out: do not wait for it
   nextUp = null;
   let seed = ready ? ready.seed : restore && restore.seed || newSeed(), res, failed = false;
   if (!ready) delete progress[m];
@@ -963,7 +1007,7 @@ function startSliceDrag(e){
 }
 function updateSliceDrag(x, y){
   const d = sliceDrag, dx = x - d.lx, dy = y - d.ly; d.lx = x; d.ly = y;
-  const px = 2*dist*Math.tan(camera.fov*Math.PI/360)/innerHeight, per = 2*CR;
+  const px = 2*dist*Math.tan(camera.fov*Math.PI/360)/innerHeight, per = 2*CR*GRID/3;
   const ax = [0,1,2].filter(j => j !== d.k), s = ax.map(j => { const v = AXDIR[j].clone().applyQuaternion(root.quaternion); return [v.x, v.y]; });
   // finger travel = a * (screen direction of axis 1) + b * (screen direction of axis 2); a gentle damping keeps edge-on faces calm
   const m00 = s[0][0], m01 = s[1][0], m10 = s[0][1], m11 = s[1][1], tx = dx*px, ty = -dy*px, lam = 0.12;
@@ -993,12 +1037,15 @@ async function download(file, report){
 const scanJobs = {};                                               // running downloads: a second request joins the first
 function loadScan(key){
   if (scanGeoms[key]) return Promise.resolve(scanGeoms[key]);
-  return scanJobs[key] ||= (async () => {
+  const size = GRID;                                               // cut for this size of cube
+  return scanJobs[key + size] ||= (async () => {
     const S = SCANS[key], buf = await download(S.file, (f, mb) => showProgress(key, f, f === null ? t('Loading scan – {mb} MB', {mb:mb.toFixed(1)}) : t('Loading scan')));
-    const geoms = S.vol ? volumePieces(key, buf) : (await inBackground({scan:{buf, color:S.color, rot:S.rot, relief:S.relief, fill:S.fill}}, f => showProgress(key, f, t('Cutting into 27 cubes')), () => ({geoms:S.relief ? buildRelief(buf, S.relief) : buildScan(buf, S.color, S.rot, S.fill), mat:'brainMat'}))).geoms;
+    if (size !== GRID) throw new Error('other size chosen');
+    const geoms = S.vol ? volumePieces(key, buf) : (await inBackground({scan:{buf, color:S.color, rot:S.rot, relief:S.relief, fill:S.fill}}, f => showProgress(key, f, cutting()), () => ({geoms:S.relief ? buildRelief(buf, S.relief) : buildScan(buf, S.color, S.rot, S.fill), mat:'brainMat'}))).geoms;
     geoms.forEach(g => { if (g) g.userData.keep = true; });
+    if (size !== GRID) throw new Error('other size chosen');
     return scanGeoms[key] = geoms;
-  })().finally(() => { delete scanJobs[key]; });                    // after a failure it is tried again the next time it is picked
+  })().finally(() => { delete scanJobs[key + size]; });                    // after a failure it is tried again the next time it is picked
 }
 
 /* ---------- input: rotate, zoom, tap-to-select ---------- */
@@ -1024,25 +1071,27 @@ function screenAxis(dx, dy){
   return best;
 }
 // what moves along axis a together with the cube in slot s; cubes that were pulled away before stay where they are
-function pullGroup(s, a, size){ const d = slotDisp(s), r = []; for (let t=0;t<27;t++) if (size === 1 ? t === s : slotDisp(t).distanceTo(d) <= .05 && (size === 3 ? slotCoord(t,a) === slotCoord(s,a) : [0,1,2].every(k => k === a || slotCoord(t,k) === slotCoord(s,k)))) r.push(t); return r; }
+function pullGroup(s, a, size){ const d = slotDisp(s), r = []; for (const t of slots.keys()) if (size === 1 ? t === s : slotDisp(t).distanceTo(d) <= .05 && (size === 3 ? slotCoord(t,a) === slotCoord(s,a) : [0,1,2].every(k => k === a || slotCoord(t,k) === slotCoord(s,k)))) r.push(t); return r; }
 // Which layer does the cube in slot s stand for? In the whole cube: the middle cube of a side -> the layer of that side, the middle cube of an edge ->
 // the middle layer it lies in, a corner -> none (or the side k that was touched, if given). Where only two layers are left together, every cube
-// stands for its own one, and a part that was pulled out before moves as it is. null = nothing to pull here.
+// stands for its own one, and a part that was pulled out before moves as it is. null = nothing to pull here. The small cube has only corners and no
+// layer in between: there the side that was touched decides.
 function layerOf(s, k = null){
-  const d = slotDisp(s), all = [0,1,2], part = [...Array(27).keys()].filter(t => slotDisp(t).distanceTo(d) <= .05); if (part.length <= 9) return part;
+  const d = slotDisp(s), all = [0,1,2], part = ALL().filter(t => slotDisp(t).distanceTo(d) <= .05); if (part.length <= LAYER()) return part;
   const layer = a => part.filter(t => slotCoord(t, a) === slotCoord(s, a)), thin = all.find(a => new Set(part.map(t => slotCoord(t, a))).size === 2);
-  const mid = all.filter(a => slotCoord(s, a) === 1), a = part.length === 18 && thin !== undefined ? thin : mid.length === 2 ? all.find(a => !mid.includes(a)) : mid.length === 1 ? mid[0] : k;
-  if (a === null) return null; const L = layer(a); return L.length === 9 ? L : null;
+  const mid = GRID === 2 ? [] : all.filter(a => slotCoord(s, a) === 1), a = part.length === 18 && thin !== undefined ? thin : mid.length === 2 ? all.find(a => !mid.includes(a)) : mid.length === 1 ? mid[0] : k;
+  if (a === null) return null; const L = layer(a); return L.length === LAYER() ? L : null;
 }
 // Which layers does the finger hold? On the seam between two cubes it touches two layers at once: both come along. Otherwise the one the cube stands for.
 // How wide the seam counts depends a little on the size of the finger, if the screen reports it; the middle of a cube always means one layer.
 function layersAt(h, e, k = null){
   const s = h.object.userData.slot, d = slotDisp(s), f = faceAxis(h), r = root.worldToLocal(h.point.clone()).sub(h.object.position);
   const wide = e.pointerType === 'mouse' ? 0 : Math.max(e.width || 0, e.height || 0), seam = e.pointerType === 'mouse' ? .1*SIZE : wide > 4 ? Math.min(.17*SIZE, Math.max(.12*SIZE, wide*worldPerPixel()*.12)) : .145*SIZE;
+  if (GRID === 2) return layerOf(s, f);
   let best = null, gap = seam;
   for (let a=0;a<3;a++){
     if (a === f) continue; const x = r.getComponent(a), to = slotCoord(s, a) + Math.sign(x), g = SIZE/2 - Math.abs(x); if (g >= gap || to < 0 || to > 2) continue;
-    const both = [slotCoord(s, a), to].map(c => [...Array(27).keys()].filter(t => slotCoord(t, a) === c && slotDisp(t).distanceTo(d) <= .05)); if (both.some(L => L.length !== 9)) continue;      // whole layers only, and only those that still hang together
+    const both = [slotCoord(s, a), to].map(c => ALL().filter(t => slotCoord(t, a) === c && slotDisp(t).distanceTo(d) <= .05)); if (both.some(L => L.length !== 9)) continue;      // whole layers only, and only those that still hang together
     gap = g; best = both.flat();
   }
   return best || layerOf(s, k);
@@ -1089,7 +1138,7 @@ function endPull(){
      if (SOFF[slots[0]].distanceTo(starts[0]) > .02){ pushAction({type:'layer', slots, from:starts}); tourEv(layerKind(slots)); } }
   else if (p.moved){ if (root.position.distanceTo(p.snap.pos) > .02) pushAction({type:'view', pos:p.snap.pos, dist:p.snap.dist, qDelta:new THREE.Quaternion()}); }
   else if (!p.hold && p.slot !== null && SOFF[p.slot].length() > .05){      // just a click on a part that was pulled out: it goes back
-    const d = SOFF[p.slot].clone(), slots = [...Array(27).keys()].filter(t => SOFF[t].distanceTo(d) <= .05); pushAction({type:'layer', slots, from:slots.map(t => SOFF[t].clone())}); slots.forEach(t => SOFF[t].set(0,0,0)); tourEv('merge'); }
+    const d = SOFF[p.slot].clone(), slots = ALL().filter(t => SOFF[t].distanceTo(d) <= .05); pushAction({type:'layer', slots, from:slots.map(t => SOFF[t].clone())}); slots.forEach(t => SOFF[t].set(0,0,0)); tourEv('merge'); }
 }
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 if (!matchMedia('(any-hover: hover)').matches && navigator.maxTouchPoints > 0) $('keysbtn').hidden = true;      // a phone without a mouse
@@ -1229,7 +1278,7 @@ function updateRubDrag(x, y){
       const dot = v.x*dx - v.y*dy; if (dot > bestDot){ bestDot = dot; best = {t, j, v}; }
     }
     d.t = best.t; d.dir = new THREE.Vector2(best.v.x, -best.v.y).normalize();
-    d.slots = [...Array(27).keys()].filter(sl => slotCoord(sl, best.j) === slotCoord(d.slot, best.j));
+    d.slots = ALL().filter(sl => slotCoord(sl, best.j) === slotCoord(d.slot, best.j));
     layerTurn = {slots:d.slots, set:new Set(d.slots), axis:d.t, q:new THREE.Quaternion(), angle:0, dragging:true};
   }
   d.angle = Math.max(-Math.PI, Math.min(Math.PI, (dx*d.dir.x + dy*d.dir.y) * 0.0085));     // about 185 px per quarter turn (half as fast as the finger-tracking feel of before)
@@ -1342,7 +1391,7 @@ function viewStep(curD, mx, my, ang, wrap){
 function tryMerge(sa, sb){
   const da = SOFF[sa].clone(), db = SOFF[sb].clone();
   if (da.distanceTo(db) <= 0.05) return;                                   // same part already
-  const part = d => { const r = []; for (let s=0;s<27;s++) if (SOFF[s].distanceTo(d) <= 0.05) r.push(s); return r; };
+  const part = d => { const r = []; for (const s of slots.keys()) if (SOFF[s].distanceTo(d) <= 0.05) r.push(s); return r; };
   const A = part(da), B = part(db);
   const manhattan = (s,t) => [0,1,2].reduce((m,ax) => m + Math.abs(slotCoord(s,ax)-slotCoord(t,ax)), 0);
   const fit = A.some(s => B.some(t => manhattan(s,t) === 1));
@@ -1397,7 +1446,7 @@ function saveGame(){
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
     localStorage.setItem('cubeswap-save', JSON.stringify(
-      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), scored, partial: puzzle && puzzle.partial, ownSettings, state, moves, solved, history: freeze(history.slice(-40)), soff: freeze(SOFF), rots: cubes.map(c => c.userData.rot.toArray())}));
+      {...base, glass: solved && preGlass ? preGlass : glassMode, level, size: GRID, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), scored, partial: puzzle && puzzle.partial, ownSettings, state, moves, solved, history: freeze(history.slice(-40)), soff: freeze(SOFF), rots: cubes.map(c => c.userData.rot.toArray())}));
   } catch {}
 }
 setInterval(saveGame, 2000);
@@ -1439,7 +1488,7 @@ function playPuzzle(p){
   if (duel) setDuel(false);
   ownSettings ||= {level, mode:curMode()};
   setMode(p.mode, true); level = p.level; pendingLevel = null;
-  return newLevel({shown:p.m, seed:p.seed, mix:p.mix, daily:p.daily});
+  return newLevel({shown:p.m, seed:p.seed, mix:p.mix, daily:p.daily, size:p.size});
 }
 $('daily').onclick = () => {
   if (pending || moves > 0 && !solved && !confirm(t('Start the puzzle of the day?'))) return;
@@ -1505,7 +1554,7 @@ function makeRoom(fk){
   let lift = 0, zoom = 1;
   if (tour.on){
     const card = $('tour').getBoundingClientRect(), h = innerHeight;
-    const R = CR*1.72 / (2*camera.userMin*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/h);      // half the height of the cube on the screen, at the normal distance
+    const R = CR*GRID/3*1.72 / (2*camera.userMin*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))/h);      // half the height of the cube on the screen, at the normal distance
     if (card.right > innerWidth/2 - R*.8){
       const top = $('pvbox').getBoundingClientRect().bottom - 20, mid = h/2 - viewUp;
       zoom = Math.max(.65, Math.min(1, (card.top - top) / (2*R)));
@@ -1576,7 +1625,7 @@ function frame(){
     pRoot.quaternion.copy(root.quaternion);
     {                                                      // scale the picture so that it fills the box whatever the turn (smoothly)
       pRoot.scale.setScalar(1); pRoot.updateMatrixWorld(true); pCam.updateMatrixWorld(true);
-      let m = 0; for (const sx of [-1,1]) for (const sy of [-1,1]) for (const sz of [-1,1]){ pv.set(sx*CR, sy*CR, sz*CR).applyMatrix4(pRoot.matrixWorld).project(pCam); m = Math.max(m, Math.abs(pv.x), Math.abs(pv.y)); }
+      let m = 0; for (const sx of [-1,1]) for (const sy of [-1,1]) for (const sz of [-1,1]){ pv.set(sx, sy, sz).multiplyScalar(CR*GRID/3).applyMatrix4(pRoot.matrixWorld).project(pCam); m = Math.max(m, Math.abs(pv.x), Math.abs(pv.y)); }
       pFit += (0.94/Math.max(m, 0.2) - pFit) * 0.15; pRoot.scale.setScalar(pFit);
     }
     renderer.setScissorTest(true); renderer.setScissor(x, y, size, size); renderer.setViewport(x, y, size, size);
@@ -1594,9 +1643,10 @@ try {                                                     // coming back from an
   if (r){ level = r.level || 1; motifPref = r.motif || motifPref; setGlassMode(r.glass || 'clear');
           previewOn = r.preview !== false; $('pvbox').classList.toggle('off', !previewOn); }
 } catch {}
+try { if (localStorage.getItem('cubeswap-size') === '2') sizePref = 2; } catch {}
 let savedGame = null;
 try { savedGame = JSON.parse(localStorage.getItem('cubeswap-save') || 'null'); } catch {}
-if (savedGame && !(Array.isArray(savedGame.state) && savedGame.state.length === 27 && new Set(savedGame.state).size === 27)) savedGame = savedGame && {...savedGame, state: null};
+if (savedGame && !(Array.isArray(savedGame.state) && savedGame.state.length === (savedGame.size || 3)**3 && new Set(savedGame.state).size === savedGame.state.length)) savedGame = savedGame && {...savedGame, state: null};
 if (savedGame){
   if (savedGame.mode) setMode(savedGame.mode, true);
   level = savedGame.level || level; motifPref = savedGame.motif || motifPref;
@@ -1615,7 +1665,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ let closed = false; try { closed = !!localStorage.getItem('cubeswap-tour'); } catch {} if (!closed && !tour.on) pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return pwa.updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, missing, get puzzle(){return puzzle}, playPuzzle, get moves(){return moves}, get solved(){return solved}, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return pwa.updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, missing, get puzzle(){return puzzle}, playPuzzle, get moves(){return moves}, get solved(){return solved}, get state(){return state;}, get grid(){return GRID}, slots, layerKind, wholeTurn, settleWholeTurn, scanGeoms, solveNow(){state=ALL();place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>

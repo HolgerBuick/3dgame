@@ -1,6 +1,6 @@
 // Mathematical motifs: fractals, space-filling curves, knots and pipes. Built for the SOLVED cube, cut into 27 cells by B.cut().
 import * as THREE from '../vendor/three.module.min.js';
-import { CR } from './consts.js';
+import { CR, GRID } from './consts.js';
 import { makePattern, meshBuilder, boxTpl, cylTpl, sphereTpl, rnd, QI, legoMat, beadMat, gemMat } from './motifs.js';
 
 const Y = new THREE.Vector3(0,1,0);
@@ -42,18 +42,18 @@ export function generateHilbert(){
   return [B.cut(), beadMat];
 }
 
-// The classic 3x3x3 cube: black cubies with the six sticker colours (every cell holds exactly one cubie)
+// The classic 3x3x3 cube (or its little 2x2x2 sister): black cubies with the six sticker colours (every cell holds exactly one cubie)
 export function generateRubik(){
-  const B = meshBuilder(), box = boxTpl(), s = 2*CR/3, body = s*.94, st = s*.8, th = s*.03;
+  const B = meshBuilder(), box = boxTpl(), G = GRID, s = 2*CR/G, body = s*.94, st = s*.8, th = s*.03;
   const black = new THREE.Color(.05,.05,.06);
   const cols = [[1,.82,0],[.95,.95,.95],[.8,.08,.1],[1,.45,.05],[0,.35,.8],[.05,.6,.25]].map(c => new THREE.Color(...c));   // +x +-x ... see below
   const faces = [[1,0,0,2],[-1,0,0,3],[0,1,0,1],[0,-1,0,0],[0,0,1,4],[0,0,-1,5]];   // normal, colour index
-  for (let i=0;i<3;i++) for (let j=0;j<3;j++) for (let k=0;k<3;k++){
+  for (let i=0;i<G;i++) for (let j=0;j<G;j++) for (let k=0;k<G;k++){
     const c = new THREE.Vector3(-CR+(i+.5)*s, -CR+(j+.5)*s, -CR+(k+.5)*s), g = [i, j, k];
     B.add(box, c, QI, [body, body, body], black);
     for (const [nx, ny, nz, ci] of faces){
       const n = [nx, ny, nz], ax = n.findIndex(v => v !== 0), sg = n[ax];
-      if ((sg > 0 ? 2 : 0) !== g[ax]) continue;                                  // only on the outer faces of the big cube
+      if ((sg > 0 ? G-1 : 0) !== g[ax]) continue;                                  // only on the outer faces of the big cube
       const p = c.clone(); p.setComponent(ax, p.getComponent(ax) + sg*(body/2 + th/2));
       const sz = [st, st, st]; sz[ax] = th;
       B.add(box, p, QI, sz, cols[ci]);

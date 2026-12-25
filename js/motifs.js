@@ -1,7 +1,7 @@
 // Motif generators: every level a new picture is synthesised at runtime (nothing is stored).
 // Everything here is built for the SOLVED cube and cut into 27 cells by cutMesh().
 import * as THREE from '../vendor/three.module.min.js';
-import { CP, CR } from './consts.js';
+import { CP, CR, GRID, CELL, cellCentre } from './consts.js';
 
 // The lid of a cut (aCut = 1) looks like a ground section: matte, a little paler, fine diagonal hatching and grain.
 function cutLook(m){
@@ -85,7 +85,7 @@ function ambientShadow(P, N, C, F, strength, lit){
 }
 export function cutMesh(P, N, C, F, TG, shadow = .62, lit = []){
   if (TG) ambientShadow(P, N, C, F, shadow, lit);
-  const nf = F.length/3, h = CP/2, out = Array.from({length:27}, () => new Cell());
+  const nf = F.length/3, G = GRID, h = CELL/2, out = Array.from({length:G*G*G}, () => new Cell());
   const caps = TG ? new Map() : null;
   const clip = (poly, axis, sign, limit) => {            // keep points with sign*(p[axis]-limit) <= 0
     const res = [];
@@ -99,24 +99,24 @@ export function cutMesh(P, N, C, F, TG, shadow = .62, lit = []){
     }
     return res;
   };
-  const cellRange = (mn, mxv) => { const r=[]; for (let ci=0;ci<3;ci++){ const cc=(ci-1)*CP; if (mxv>=cc-h && mn<=cc+h) r.push(ci); } return r; };
+  const cellRange = (mn, mxv) => { const r=[]; for (let ci=0;ci<G;ci++){ const cc=cellCentre(ci); if (mxv>=cc-h && mn<=cc+h) r.push(ci); } return r; };
   const vert = i => [P[i*3],P[i*3+1],P[i*3+2],N[i*3],N[i*3+1],N[i*3+2],C[i*3],C[i*3+1],C[i*3+2]];
-  // the one cell (0..2) an axis range lies strictly inside, or -1
-  const only = (a, b, c) => { const mn = a < b ? (a < c ? a : c) : (b < c ? b : c), mx = a > b ? (a > c ? a : c) : (b > c ? b : c), i = Math.floor((mn + 3*h)/CP), cc = (i-1)*CP; return i >= 0 && i < 3 && mn > cc-h && mx < cc+h ? i : -1; };
+  // the one cell (0..G-1) an axis range lies strictly inside, or -1
+  const only = (a, b, c) => { const mn = a < b ? (a < c ? a : c) : (b < c ? b : c), mx = a > b ? (a > c ? a : c) : (b > c ? b : c), i = Math.floor((mn + G*h)/CELL), cc = cellCentre(i); return i >= 0 && i < G && mn > cc-h && mx < cc+h ? i : -1; };
   for (let t=0;t<nf;t++){
     if ((t & 4095) === 0 && cutProgress.report) cutProgress.report(t/nf);
     const i0=F[t*3], i1=F[t*3+1], i2=F[t*3+2];
     if (i0===i1 || i1===i2 || i0===i2) continue;
     const a0 = i0*3, a1 = i1*3, a2 = i2*3, ox = only(P[a0],P[a1],P[a2]);
     if (ox >= 0){ const oy = only(P[a0+1],P[a1+1],P[a2+1]); if (oy >= 0){ const oz = only(P[a0+2],P[a1+2],P[a2+2]); if (oz >= 0){      // the usual case: nothing to cut
-      const o = out[ox*9+oy*3+oz], x = (ox-1)*CP, y = (oy-1)*CP, z = (oz-1)*CP;
+      const o = out[(ox*G+oy)*G+oz], x = cellCentre(ox), y = cellCentre(oy), z = cellCentre(oz);
       o.add(P[a0]-x,P[a0+1]-y,P[a0+2]-z, N[a0],N[a0+1],N[a0+2], C[a0],C[a0+1],C[a0+2], 0); o.add(P[a1]-x,P[a1+1]-y,P[a1+2]-z, N[a1],N[a1+1],N[a1+2], C[a1],C[a1+1],C[a1+2], 0); o.add(P[a2]-x,P[a2+1]-y,P[a2+2]-z, N[a2],N[a2+1],N[a2+2], C[a2],C[a2+1],C[a2+2], 0);
       continue; } } }
     const vs = [vert(i0), vert(i1), vert(i2)];
     const mn = [0,1,2].map(k=>Math.min(vs[0][k],vs[1][k],vs[2][k])), mx = [0,1,2].map(k=>Math.max(vs[0][k],vs[1][k],vs[2][k]));
     const rx = cellRange(mn[0],mx[0]), ry = cellRange(mn[1],mx[1]), rz = cellRange(mn[2],mx[2]);
     for (const cx of rx) for (const cy of ry) for (const cz of rz){
-      const cen = [(cx-1)*CP,(cy-1)*CP,(cz-1)*CP];
+      const cen = [cellCentre(cx),cellCentre(cy),cellCentre(cz)];
       let poly = vs;
       for (let ax=0; ax<3 && poly.length>=3; ax++){ poly = clip(poly, ax, 1, cen[ax]+h); if (poly.length>=3) poly = clip(poly, ax, -1, cen[ax]-h); }
       if (poly.length < 3) continue;
@@ -124,13 +124,13 @@ export function cutMesh(P, N, C, F, TG, shadow = .62, lit = []){
         const g = TG[t];
         for (const p of poly) for (let ax=0; ax<3; ax++) for (const sg of [1,-1]){
           if (Math.abs(p[ax] - (cen[ax] + sg*h)) < 1e-4){
-            const key = (g*27 + cx*9+cy*3+cz)*6 + ax*2 + (sg>0 ? 0 : 1);
+            const key = (g*27 + (cx*G+cy)*G+cz)*6 + ax*2 + (sg>0 ? 0 : 1);
             let arr = caps.get(key); if (!arr) caps.set(key, arr = []);
             arr.push([p[0]-cen[0], p[1]-cen[1], p[2]-cen[2], p[6], p[7], p[8]]);
           }
         }
       }
-      const o = out[cx*9+cy*3+cz];
+      const o = out[(cx*G+cy)*G+cz];
       for (let k=1;k<poly.length-1;k++) for (const p of [poly[0],poly[k],poly[k+1]])
         o.add(p[0]-cen[0],p[1]-cen[1],p[2]-cen[2],p[3],p[4],p[5],p[6],p[7],p[8],0);
     }
@@ -140,8 +140,8 @@ export function cutMesh(P, N, C, F, TG, shadow = .62, lit = []){
     const inset = 0.0005 + 0.0005*(7 - grp % 8);          // lids of different bodies never share one plane (later body in front)
     const a = (ax+1)%3, b = (ax+2)%3, uniq = [];
     for (const p of pts) if (!uniq.some(q => Math.abs(q[a]-p[a]) < 1e-4 && Math.abs(q[b]-p[b]) < 1e-4)) uniq.push(p);
-    const ci = [Math.floor(cell/9), Math.floor(cell/3)%3, cell%3][ax];
-    if ((ci === 0 && sg < 0) || (ci === 2 && sg > 0)) continue;       // outer wall of the whole cube: nothing is cut there
+    const ci = [Math.floor(cell/(G*G)), Math.floor(cell/G)%G, cell%G][ax];
+    if ((ci === 0 && sg < 0) || (ci === G-1 && sg > 0)) continue;       // outer wall of the whole cube: nothing is cut there
     if (uniq.length < 3) continue;
     uniq.sort((p,q) => p[a]-q[a] || p[b]-q[b]);
     const cr = (o,p,q) => (p[a]-o[a])*(q[b]-o[b]) - (p[b]-o[b])*(q[a]-o[a]);
@@ -161,6 +161,7 @@ export function cutMesh(P, N, C, F, TG, shadow = .62, lit = []){
       for (const v of [m, p, q]){ const pos = v.slice(0,3); pos[ax] = sg*(h - inset); o.add(pos[0],pos[1],pos[2], nrm[0],nrm[1],nrm[2], v[3],v[4],v[5], 1); }
     }
   }
+  if (G !== 3) for (const o of out) for (let i=0;i<o.n*3;i++) o.pos[i] *= G/3;                  // bigger cells, same cubes
   return out.map(o => o.n < 3 ? null : cellGeometry(o.pos.slice(0, o.n*3), o.nor.slice(0, o.n*4), o.col.slice(0, o.n*4)));
 }
 
