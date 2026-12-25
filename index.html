@@ -692,7 +692,7 @@ function clearSolved(){                          // the player turns the puzzle 
   if (preGlass) setGlassMode(preGlass); preGlass = null;
 }
 const fact = m => FACTS[m] ? FACTS[m][lang === 'de' ? 1 : 0] : '';
-function checkWin(){
+function checkWin(again){                         // again: the saved game was solved before, it is only shown once more
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
@@ -708,9 +708,9 @@ function checkWin(){
     const news = [r.moves && t('fewest moves'), r.time && t('fastest time')].filter(Boolean);
     if (news.length) result += `<small class="best">${t('New record: {what}', {what:news.join(t(' and '))})}</small>`;
     if (puzzle.daily){ const k = streak = P.solveDaily(puzzle.daily); result += `<small class="best">${t(k === 1 ? 'Puzzle of the day solved · 1 day in a row' : 'Puzzle of the day solved · {n} days in a row', {n:k})}</small>`; }
-    album = addSticker(earlier, ALL_MOTIFS, {motif:shownMotif, stars:puzzle.mode === 'normal' ? P.stars(moves, par) : 0, level:puzzle.level, mode:puzzle.mode, streak});
-    if (album.fresh) result += `<small class="new">${t('New in your album')}</small>`;
-    for (const x of album.achievements) result += `<small class="new">${x.icon} ${x[lang]}</small>`;
+    if (!again) album = addSticker(earlier, ALL_MOTIFS, {motif:shownMotif, stars:puzzle.mode === 'normal' ? P.stars(moves, par) : 0, level:puzzle.level, mode:puzzle.mode, streak});
+    if (album && album.fresh) result += `<small class="new">${t('New in your album')}</small>`;
+    for (const x of album ? album.achievements : []) result += `<small class="new">${x.icon} ${x[lang]}</small>`;
   }
   $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">${t('Solved')}</div>${result}${fact(shownMotif) ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${fact(shownMotif)}</div>` : ''}<button id="next">${t('Next puzzle ›')}</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };       // a new picture of the chosen motif
@@ -1526,7 +1526,7 @@ function saveGame(){
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
     localStorage.setItem('cubeswap-save', JSON.stringify(
-      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), state, moves, history: freeze(history.slice(-40)), soff: freeze(SOFF), rots: cubes.map(c => c.userData.rot.toArray())}));
+      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), state, moves, solved, history: freeze(history.slice(-40)), soff: freeze(SOFF), rots: cubes.map(c => c.userData.rot.toArray())}));
   } catch {}
 }
 setInterval(saveGame, 2000);
@@ -1953,7 +1953,7 @@ if (query.has('p')) history_.replaceState(null, '', pageUrl);        // a reload
 const inSave = savedGame && savedGame.state && savedGame.moves > 0 && !savedGame.state.every((c, i) => c === i);
 if (linked && (!inSave || confirm(t('Open the shared puzzle? The one you were playing is replaced.')))){
   playPuzzle(linked).then(ok => { if (ok && beat > 0) toast(t(beat === 1 ? 'To beat: 1 move' : 'To beat: {n} moves', {n:beat})); });
-} else newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(); });
+} else newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(savedGame.solved); });
 frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ let closed = false; try { closed = !!localStorage.getItem('cubeswap-tour'); } catch {} if (!closed && !tour.on) pending ? setTimeout(go, 300) : startTour(); }, 1200);

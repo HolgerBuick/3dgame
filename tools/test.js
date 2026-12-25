@@ -64,6 +64,8 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   await al.screenshot({path:require('os').tmpdir() + '/cube-swap-card.png'});
   await al.click('#cardbox button:not(.go)'); await al.screenshot({path:require('os').tmpdir() + '/cube-swap-album.png'});
   check('album texts translated', !(await al.evaluate(() => [...__game.missing])).length, JSON.stringify(await al.evaluate(() => [...__game.missing])));
+  await al.click('#albumclose'); await al.waitForTimeout(2500); await al.reload(); await ready(al); await al.waitForTimeout(500);
+  check('a reload does not count it twice', await al.evaluate(() => JSON.parse(localStorage.getItem('cubeswap-album')).town.n) === 1);
   // every motif has its sentence
   const facts = await p.evaluate(async () => { const {FACTS} = await import('./js/facts.js'); return [...document.querySelectorAll('#motif option')].map(o => o.value).filter(m => m !== 'mix' && !(FACTS[m] && FACTS[m].length === 2)); });
   check('a text for every motif', !facts.length, facts.join());
