@@ -3,17 +3,17 @@ const {chromium} = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 const TYPES = {'.html':'text/html', '.js':'text/javascript', '.webp':'image/webp', '.png':'image/png'};
-const server = http.createServer((req, res) => { const f = path.join(ROOT, req.url.split('?')[0].replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e){ res.writeHead(404); return res.end(); } res.writeHead(200, {'content-type':TYPES[path.extname(f)] || 'application/octet-stream'}); res.end(d); }); });
+const server = http.createServer((req, res) => { const f = path.join(ROOT, req.url.split('?')[0].replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e || !f.startsWith(ROOT + path.sep)){ res.writeHead(404); return res.end(); } res.writeHead(200, {'content-type':TYPES[path.extname(f)] || 'application/octet-stream'}); res.end(d); }); });
 let seed = +process.argv[2] || 1; const STEPS = +process.argv[3] || 300;
 const R = n => { seed = seed*48271 % 2147483647; return seed % n; };
 
 (async () => {
-  await new Promise(r => server.listen(0, r));
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
   const browser = await chromium.launch({args:['--use-gl=swiftshader', '--enable-unsafe-swiftshader']});
   const p = await (await browser.newContext({viewport:{width:390, height:664}, serviceWorkers:'block'})).newPage();
   const log = [], bad = [];
   p.on('pageerror', e => bad.push(e.message + ' after ' + log.slice(-8).join(', '))); p.on('dialog', d => R(4) ? d.accept() : d.dismiss());
-  await p.goto(`http://localhost:${server.address().port}/`);
+  await p.goto(`http://127.0.0.1:${server.address().port}/`);
   const ready = () => p.waitForFunction(() => window.__game && !__game.pending && __game.puzzle, null, {timeout:90000});
   await ready(); await p.evaluate(() => __game.endTour());
   const xy = () => [20 + R(350), 80 + R(480)];

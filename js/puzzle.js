@@ -10,7 +10,7 @@ export function withSeed(seed, fn){
   try { return fn(); } finally { Math.random = real; }
 }
 
-export const linkCode = p => [p.m, p.level, MODES.indexOf(p.mode), p.seed.toString(36), p.mix.toString(36)].join('.');
+export const linkCode = p => [p.m, p.level, MODES.indexOf(p.mode), (p.seed >>> 0).toString(36), (p.mix >>> 0).toString(36)].join('.');
 export function readCode(code, motifs){
   const [m, level, mode, seed, mix] = String(code || '').split('.');
   const p = {m, level:+level, mode:MODES[+mode], seed:parseInt(seed, 36), mix:parseInt(mix, 36)};
@@ -22,7 +22,7 @@ export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMont
 const hash = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) || 1; };
 // one puzzle for everybody per calendar day; harder towards the weekend
 export function dailyPuzzle(motifs, date = new Date()){
-  const day = dayKey(date), pick = withSeed(hash('motif' + day), Math.random);
+  const day = dayKey(date), pick = seededRandom(hash('motif' + day))();
   return {m:motifs[pick*motifs.length|0], level:[7,2,3,3,4,5,6][date.getDay()], mode:'normal', seed:hash('picture' + day), mix:hash('mix' + day), daily:day};
 }
 

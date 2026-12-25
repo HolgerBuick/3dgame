@@ -5,14 +5,14 @@ const ROOT = path.join(__dirname, '..');
 const TYPES = {'.html':'text/html', '.js':'text/javascript', '.webp':'image/webp', '.png':'image/png', '.webmanifest':'application/manifest+json'};
 const server = http.createServer((req, res) => {
   const f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
-  fs.readFile(f, (err, data) => { if (err || !f.startsWith(ROOT)){ res.writeHead(404); return res.end(); } res.writeHead(200, {'content-type':TYPES[path.extname(f)] || 'application/octet-stream'}); res.end(data); });
+  fs.readFile(f, (err, data) => { if (err || !f.startsWith(ROOT + path.sep)){ res.writeHead(404); return res.end(); } res.writeHead(200, {'content-type':TYPES[path.extname(f)] || 'application/octet-stream'}); res.end(data); });
 });
 let failed = 0;
 const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); if (!ok) failed++; };
 
 (async () => {
-  await new Promise(r => server.listen(0, r));
-  const url = `http://localhost:${server.address().port}/`;
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch({args:['--use-gl=swiftshader', '--enable-unsafe-swiftshader']});
   const errors = [];
   const open = async (query = '', options = {}) => {
@@ -83,6 +83,30 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   await ph.click('#solvebtn'); await ph.waitForTimeout(6000);
   check('the solved photo faces the player', await ph.evaluate(() => Math.abs(__game.root.quaternion.w) > .999));
   await ph.screenshot({path:require('os').tmpdir() + '/cube-swap-photo-solved.png'});
+  // the puzzle of the day is the same for everybody, and each press gives the same again
+  const days = [];
+  for (let n=0;n<2;n++){ const d = await open('?p=town.1.0.5.9'); await d.click('#menubtn'); await d.click('#daily'); await d.waitForTimeout(300); await ready(d); days.push(await print(d));
+    if (!n){ await d.click('#menubtn'); await d.click('#daily'); await d.waitForTimeout(300); await ready(d); days.push(await print(d)); }
+    else { await d.click('#menubtn'); await d.click('#newpuz'); await d.waitForTimeout(300); await ready(d); check('the own level comes back after the daily puzzle', await d.evaluate(() => __game.puzzle.level) === 1); }
+    await d.context().close(); }
+  check('daily puzzle equal on two devices and twice', new Set(days).size === 1, String(new Set(days).size));
+  // shared links as the game makes them: several, so that large seeds are among them
+  const sh = await open(); let good = 0;
+  await sh.evaluate(() => { window.shared = null; Object.defineProperty(navigator, 'share', {value:async d => { window.shared = d; }, configurable:true}); });
+  for (let n=0;n<6;n++){
+    await sh.click('#menubtn'); await sh.click('#newpuz'); await sh.waitForTimeout(300); await ready(sh);
+    await sh.evaluate(() => { window.shared = null; }); await sh.click('#menubtn'); await sh.click('#share'); await sh.waitForFunction(() => window.shared);
+    const link = await sh.evaluate(() => window.shared.url), friend = await open(link.slice(link.indexOf('?')));
+    if (await print(friend) === await print(sh)) good++; else console.log('     link failed:', link);
+    await friend.context().close();
+  }
+  check('shared links open the same puzzle', good === 6, good + ' of 6');
+  // a solved puzzle counts only once
+  const once = await open('?p=town.1.0.5.9');
+  await once.evaluate(async () => { for (;;){ const s = __game.state, i = s.findIndex((c, k) => c !== k); if (i < 0 || __game.solved) break; __game.swapSlots(i, s.indexOf(i)); await new Promise(r => setTimeout(r, 600)); }
+    for (let n=0;n<2;n++){ __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); } });
+  const counted = await once.evaluate(() => [JSON.parse(localStorage.getItem('cubeswap-album')).town.n, JSON.parse(localStorage.getItem('cubeswap-best'))['normal-1'].moves]);
+  check('swapping back and forth records nothing', counted[0] === 1 && counted[1] === 5, counted.join());
   // the undo stack survives a reload
   const u = await open('?p=town.2.0.5.9');
   await u.evaluate(async () => { __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); });

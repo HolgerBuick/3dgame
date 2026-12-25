@@ -579,8 +579,11 @@ function rubikScramble(n){
   if (isSolved()) rubikScramble(n + 1);
 }
 // resolves to true when the new puzzle is on the screen (false: something else was chosen meanwhile)
+let scored = false, ownSettings = null;                                 // already counted · level and mode to go back to after a link or daily puzzle
 let puzzle = null, elapsed = 0, par = 0;                             // what is on the screen (js/puzzle.js), the time spent on it, swaps needed
 async function newLevel(restore, keepPieces){
+  if (keepPieces) ownSettings = null;                                   // level or mode chosen by hand
+  else if (!restore && ownSettings){ level = ownSettings.level; setMode(ownSettings.mode, true); ownSettings = null; }
   if (!keepPieces && !(await applyMotif(restore))) return false;
   const mix = restore && restore.mix || newSeed();
   if (preGlass){ setGlassMode(preGlass); preGlass = null; }
@@ -597,7 +600,9 @@ async function newLevel(restore, keepPieces){
   seedShuffle(n);
   }
   });
-  puzzle = {m:shownMotif, seed:genSeed, mix, level, mode:curMode(), daily:restore && restore.daily || null};
+  const partial = !!(restore && restore.state && (restore.partial || !restore.mix));          // saved by an older version: time and mixing are unknown
+  puzzle = {m:shownMotif, seed:genSeed, mix, level, mode:curMode(), daily:restore && restore.daily || null, partial};
+  scored = !!(restore && restore.state && restore.scored);
   par = restore && restore.par || P.swapsNeeded(state); elapsed = restore && restore.state && restore.elapsed || 0;
   rotDrag = null; rotHintOn = false; $('rothint').classList.remove('on');
   moves = 0; history = []; selected = null; solved = false; faceFront = false;
@@ -703,13 +708,14 @@ function checkWin(again){                         // again: the saved game was s
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
-  const own = puzzle && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player, not with the Solve button
+  const own = puzzle && !scored && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player (not with the Solve button), for the first time
   const earlier = [...doneMotifs];                                 // what the album held before this one
   if (own && ALL_MOTIFS.includes(shownMotif) && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved'); play('solved'); if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch {}
   let result = '', album = null, streak = 0;
   if (own){
-    const r = P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [t(moves === 1 ? '1 move' : '{n} moves', {n:moves}), P.clock(elapsed)];
+    scored = !again;
+    const r = again || puzzle.partial ? {} : P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [t(moves === 1 ? '1 move' : '{n} moves', {n:moves}), P.clock(elapsed)];
     if (puzzle.mode === 'normal'){ const n = P.stars(moves, par); parts.unshift(`<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(3-n)}</i></span>`); }
     result = `<small>${parts.join(' · ')}</small>`;
     const news = [r.moves && t('fewest moves'), r.time && t('fastest time')].filter(Boolean);
@@ -968,7 +974,7 @@ function paintProgress(f, text){
 
 /* ---------- choose and prepare the motif ---------- */
 let nextUp = null;                                                  // the puzzle after this one, prepared while you play
-const newSeed = () => (Math.random()*4294967295|0) || 1;
+const newSeed = () => (Math.random()*4294967295 >>> 0) || 1;
 function chooseMotif(){ if (motifPref !== 'mix') return motifPref; const all = ALL_MOTIFS.filter(x => x !== shownMotif && !(saveData() && SCANS[x] && SCANS[x].vol)); return all[Math.random()*all.length|0]; }
 function prepareNext(){
   if (pending || nextUp || !workerOK || document.hidden || navigator.deviceMemory <= 2 || (navigator.connection && navigator.connection.saveData)) return;
@@ -982,17 +988,19 @@ async function applyMotif(restore){
   const m = ready ? ready.m : saved ? restore.shown : chooseMotif();
   if (!ready && jobs.size && !scanJobs[m]) stopWorker('not wanted any more');       // something else was being worked out: do not wait for it
   nextUp = null;
-  let seed = ready ? ready.seed : restore && restore.seed || newSeed(), res;
+  let seed = ready ? ready.seed : restore && restore.seed || newSeed(), res, failed = false;
   if (!ready) delete progress[m];
   showPending(m);
   try { res = await (ready ? ready.job : makeMotif(m, seed)); }
   catch (err){
     if (mine !== wanted) return false;
+    failed = true;
     console.warn('Motif not available, using pebbles', err); toast(t(SCANS[m] ? 'Scan not available right now – showing pebbles instead' : 'That did not work – showing pebbles instead'));
     try { res = await inBackground({motif:'pebbles', seed}, () => {}, () => generate('pebbles', seed)); } catch { res = generate('pebbles', seed); }
   }
   if (mine !== wanted) return false;
   delete progress[m]; hidePending();
+  if (failed) m = 'pebbles';                                        // what is shown is what counts (album, records, links)
   genSeed = seed; setPieces(res.geoms, res.mat ? MATERIALS[res.mat] : SCANS[m].mat(), res.live);
   showCredit(m); $('motif').value = motifPref; shownMotif = m; updateMotifLabel();
   prepareNext.h = setTimeout(prepareNext, 2500);
@@ -1537,7 +1545,7 @@ function saveGame(){
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
     localStorage.setItem('cubeswap-save', JSON.stringify(
-      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), state, moves, solved, history: freeze(history.slice(-40)), soff: freeze(SOFF), rots: cubes.map(c => c.userData.rot.toArray())}));
+      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), scored, partial: puzzle && puzzle.partial, ownSettings, state, moves, solved, history: freeze(history.slice(-40)), soff: freeze(SOFF), rots: cubes.map(c => c.userData.rot.toArray())}));
   } catch {}
 }
 setInterval(saveGame, 2000);
@@ -1601,8 +1609,9 @@ function prepareShare(){
   } catch { done(); }
 }
 $('share').onclick = async () => {
-  const mine = solved && moves > 0 && !history.some(h => h.type === 'solve');
-  const url = pageUrl + (puzzle && puzzle.m !== 'photo' && !pending ? '?p=' + P.linkCode(puzzle) + (mine ? '&beat=' + moves : '') : '');     // the link opens this very puzzle
+  const linkable = puzzle && !pending && puzzle.m !== 'photo' && !puzzle.partial;
+  const mine = linkable && solved && moves > 0 && !history.some(h => h.type === 'solve');
+  const url = pageUrl + (linkable ? '?p=' + P.linkCode(puzzle) + (mine ? '&beat=' + moves : '') : '');     // the link opens this very puzzle
   const text = mine ? t('I solved this Cube Swap puzzle in {n} moves ({time}). Can you beat that?', {n:moves, time:P.clock(elapsed)}) : t('Cube Swap: can you solve this puzzle?');
   const data = {title:'Cube Swap', text: text + ' ' + url, url};
   if (!shareFile && sharePrep) await Promise.race([sharePrep, new Promise(r => setTimeout(r, 700))]);   // very quick tap: give the picture a moment, never longer
@@ -1618,6 +1627,7 @@ $('share').onclick = async () => {
 /* ---------- a particular puzzle: from a link, or the puzzle of the day ---------- */
 const DAILY_MOTIFS = ALL_MOTIFS.filter(m => !(SCANS[m] && SCANS[m].vol));       // no big download just to take part
 function playPuzzle(p){
+  ownSettings ||= {level, mode:curMode()};
   setMode(p.mode, true); level = p.level; pendingLevel = null;
   return newLevel({shown:p.m, seed:p.seed, mix:p.mix, daily:p.daily});
 }
@@ -1904,9 +1914,9 @@ function quality(now){                             // called for every picture w
 }
 document.addEventListener('visibilitychange', touch); canvas.addEventListener('webglcontextrestored', touch); addEventListener('focus', touch);
 function frame(){
-  const nowT = performance.now(), fk = Math.min(4, (nowT - lastFrameT)/16.67); lastFrameT = nowT;
+  const nowT = performance.now(), frameMs = nowT - lastFrameT, fk = Math.min(4, frameMs/16.67); lastFrameT = nowT;
   keyStep(fk);
-  if (moves > 0 && !solved && !pending && !document.hidden) elapsed += Math.min(250, fk*16.67);      // the clock runs from the first move
+  if (moves > 0 && !solved && !pending && !document.hidden) elapsed += Math.min(1000, frameMs);      // the clock runs from the first move
   layout(false, fk);
   if (pointers.size === 2 && twoMode) twoFingerStep();
   tourFrame(nowT);
@@ -1972,7 +1982,8 @@ if (savedGame){
 root.visible = false; place(); refresh();                          // nothing to see until the first picture is ready
 const query = new URLSearchParams(location.search), linked = P.readCode(query.get('p'), ALL_MOTIFS), beat = parseInt(query.get('beat'), 10);
 if (query.has('p')) history_.replaceState(null, '', pageUrl);        // a reload goes on with the saved game
-const inSave = savedGame && savedGame.state && savedGame.moves > 0 && !savedGame.state.every((c, i) => c === i);
+const inSave = savedGame && savedGame.state && savedGame.moves > 0 && !savedGame.solved;
+if (savedGame && savedGame.ownSettings) ownSettings = savedGame.ownSettings;
 if (linked && (!inSave || confirm(t('Open the shared puzzle? The one you were playing is replaced.')))){
   playPuzzle(linked).then(ok => { if (ok && beat > 0) toast(t(beat === 1 ? 'To beat: 1 move' : 'To beat: {n} moves', {n:beat})); });
 } else newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(savedGame.solved); });
