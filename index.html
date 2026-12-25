@@ -24,6 +24,19 @@
   #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;pointer-events:none}
   #motifpanel{position:fixed;box-sizing:border-box;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(94vw,440px);max-height:min(74vh,calc(100vh - 90px));overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
   #motifpanel.show{display:block}
+  #album{position:fixed;inset:0;z-index:9;background:#0b0f1a;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+  #album header{display:flex;align-items:center;gap:12px;padding:10px 14px} #album h3{margin:0;font-size:19px} #albumcount{opacity:.6;font-size:14px;margin-right:auto}
+  #album button{min-height:40px;padding:6px 12px;font-size:14px;border-radius:12px}
+  #albumbody{overflow:auto;padding:0 14px calc(env(safe-area-inset-bottom) + 20px);-webkit-overflow-scrolling:touch} #albumbody>*{max-width:760px;margin-left:auto;margin-right:auto}
+  #album h4{margin:18px auto 8px;font-size:14px;color:#9fb6ff}
+  #album .badges{display:flex;flex-wrap:wrap;gap:6px} #album .badges span{font-size:12px;padding:5px 10px;border-radius:20px;border:1px solid #ffffff1c;opacity:.38;filter:grayscale(1)} #album .badges span.got{opacity:1;filter:none;border-color:#ffd34d88;background:#ffd34d18}
+  #album .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+  #album .card{display:flex;flex-direction:column;align-items:stretch;padding:0 0 4px;overflow:hidden;background:#161d33;line-height:1.2;text-align:center}
+  #album i{display:block;aspect-ratio:1;background:url(icons/motifs.webp) 0 0/800% auto}
+  #album .card span{font-size:11.5px;padding:2px 4px;margin:auto 0} #album .card em{font-style:normal;font-size:11px;color:#ffd34d;min-height:14px} #album .card.open i{filter:grayscale(1) brightness(.35)} #album .card.open span{opacity:.5}
+  #card{position:absolute;inset:0;background:#0b0f1ae8;display:flex;align-items:center;justify-content:center;padding:14px} #card[hidden],#album[hidden]{display:none}
+  #cardbox{width:min(360px,100%);max-height:100%;overflow:auto;background:#10172b;border:1px solid #ffffff30;border-radius:18px;padding:14px;text-align:center}
+  #cardbox i{width:min(220px,60vw,34vh);margin:0 auto;border-radius:12px} #cardbox h3{margin:10px 0 4px} #cardbox p{margin:0 0 8px;font-size:14px;line-height:1.45;color:#c3cde6} #cardbox small{display:block;opacity:.6;margin-bottom:8px} #cardbox button{margin:4px} #cardbox .go{background:#24345e;border-color:#9fb6ff88}
   #motifpanel .head{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 10px;font-size:15px;font-weight:600;text-align:left;color:#dbe6ff}
   #motifpanel .head:active,#motifpanel .item:active{background:#ffffff22}
   #motifpanel .chev{display:inline-block;width:14px;transition:transform .15s;color:#9fb6ff}
@@ -80,6 +93,7 @@
   @media (orientation:portrait) and (max-height:720px){ #msg{top:calc(env(safe-area-inset-top) + 10px)} #msg .okring{width:40px;height:40px;margin-bottom:6px} #msg .halo{top:20px} #msg .t{font-size:16px} #fact{position:static;margin:6px auto 0;font-size:12.5px;line-height:1.35} #fact b{display:none} }
   @media (orientation:landscape) and (max-height:560px){ #msg{right:66%;top:50%;transform:translateY(-54%)} }
   #msg .stars{color:#ffd34d;letter-spacing:.05em} #msg .stars i{font-style:normal;color:#ffffff30} #msg small.best{color:#7ee0a8;margin-top:4px}
+  #msg small.new{color:#ffd34d;margin-top:4px}
   #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
   #keys{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;box-sizing:border-box;width:min(94vw,470px);max-height:88vh;overflow:auto;background:#10172bf7;border:1px solid #ffffff40;border-radius:16px;padding:16px 20px;font-size:14px;box-shadow:0 8px 34px #000a}
   #keys[hidden]{display:none} #keys h3{margin:0 0 8px;font-size:17px} #keys table{width:100%;border-collapse:collapse} #keys td{padding:5px 0;border-top:1px solid #ffffff14;vertical-align:top} #keys td+td{text-align:right;padding-left:14px;color:#a9c8ff}
@@ -125,6 +139,7 @@
   <div id="lvlrow"><svg viewBox="0 0 24 24"><path d="M4 20V14M10 20V9M16 20V5M22 20H2"/></svg><span>Level</span><button id="lvdn" aria-label="Easier">−</button><b id="lvtxt">1</b><button id="lvup" aria-label="Harder">+</button></div>
   <button id="newpuz"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>New puzzle</button>
   <button id="daily"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/></svg><span id="dailytxt">Puzzle of the day</span></button>
+  <button id="albumbtn"><svg viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6"/></svg>Album</button>
   <button id="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg>Share</button>
   <button id="heavy"><svg viewBox="0 0 24 24"><path d="M12 3c1 3 4 4.5 4 8a4 4 0 0 1-8 0c0-1.5.6-2.3 1.3-3C9.6 10 11 9 11 6c.4-.9.7-2 1-3zM8 17.5A5 5 0 0 0 16 17"/></svg><span id="heavytxt">Super Heavy: off</span></button>
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
@@ -236,6 +251,7 @@
   <button id="menubtn" class="ibtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </div>
 <div id="motifpanel"></div>
+<div id="album" role="dialog" aria-label="Album" hidden><header><h3>Album</h3><span id="albumcount"></span><button id="albumclose">✕ Close</button></header><div id="albumbody"></div><div id="card" hidden><div id="cardbox"></div></div></div>
 <div id="toast"></div>
 <div id="keys" role="dialog" aria-label="Mouse and keyboard" hidden><h3>Mouse &amp; keyboard</h3><table><tr><td>Turn the cube</td><td>drag · arrow keys</td></tr><tr><td>Roll</td><td>Q / E</td></tr><tr><td>Swap two cubes</td><td>click one, then the other</td></tr><tr><td><b>Pull out a layer</b></td><td>hold on the middle cube of a side or an edge, then drag · or right-drag · or Shift + drag</td></tr><tr><td>Only a row / one cube</td><td>hold 2 / 1 while dragging</td></tr><tr><td>Put it back</td><td>right-click on it</td></tr><tr><td>Move the layer of the selected cube</td><td>Shift + arrow keys</td></tr><tr><td>Move everything</td><td>right-drag beside the cube</td></tr><tr><td>Zoom</td><td>wheel · + / −</td></tr><tr><td>Pack together</td><td>space · double-click beside</td></tr><tr><td>Undo</td><td>Z · Ctrl + Z</td></tr><tr><td>Hint · glass · new puzzle</td><td>H · G · N</td></tr><tr><td>Next puzzle (when solved)</td><td>Enter</td></tr><tr><td>This list</td><td>?</td></tr></table><button id="keysclose">OK</button></div>
 <div id="work" role="status" aria-hidden="true"><div class="card"><div id="workgrid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div><b id="workname"></b><span id="worktext"></span></div></div></div>
@@ -261,6 +277,8 @@ import { makeLive } from './js/live.js';
 import { buildScan } from './js/scanmesh.js';
 import { buildRelief } from './js/relief.js';
 import * as P from './js/puzzle.js';
+import { FACTS } from './js/facts.js';
+import { ACHIEVEMENTS, stickers, earned, addSticker } from './js/album.js';
 import { t, lang, setLang, translatePage, missing } from './js/i18n.js';
 import { play, soundOn, setSound, unlockSound } from './js/sound.js';
 
@@ -673,41 +691,28 @@ function clearSolved(){                          // the player turns the puzzle 
   moves = 0; $('moves').textContent = 0;
   if (preGlass) setGlassMode(preGlass); preGlass = null;
 }
-// one sentence about what the picture shows, for the motifs that have some mathematics behind them
-const FACT = {
-  mountains:'Three real mountains, measured by satellite. From top to bottom: the Matterhorn, Mount Everest and Mount Fuji.',
-  canyons:'Three real places, measured by satellite and laser. From top to bottom: Crater Lake, Meteor Crater and the Grand Canyon.',
-  dragon:'One of the most famous 3D scans: Stanford University measured this figure with a laser in 1996.',
-  gyroid:'A skin that pulls equally in all directions, like soap film. It parts space into two mazes that never meet.',
-  klein:'A bottle without inside or outside: its neck runs through its own wall. The bands around it have only one side.',
-  hopf:'Every ring of the big bundle is linked with every other one exactly once, and no two touch.',
-  knot:'Each closed loop is a true knot: it cannot be untied without cutting the rope.',
-  platonic:'Only five solids are perfectly regular and bulge outward everywhere. Kepler nested them to explain the paths of the planets.',
-  romanesco:'Every bud is a small copy of the whole head, turned on by the golden angle of 137.5°.',
-  fractaltree:'One rule, used again and again: every branch splits into smaller copies of itself.',
-  attractor:'The path of a single point in a chaotic system. It never repeats and never leaves this shape.',
-  hilbert:'One line without crossings that visits every place in the cube.',
-  foam:'Each bubble holds the space closest to its own centre. Bones and giraffe skin look much the same.',
-  shells:'One formula with a few numbers changed makes them all: a mouth that grows while it turns.',
-  orbitals:'Where electrons are likely to be in an atom. The two colours show the sign of the wave.'
-};
+const fact = m => FACTS[m] ? FACTS[m][lang === 'de' ? 1 : 0] : '';
 function checkWin(){
   if (solved || !isSolved()) return;
   solved = true; hintOn = false; selected = null; $('hint').classList.remove('on');
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   const own = puzzle && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player, not with the Solve button
+  const earlier = [...doneMotifs];                                 // what the album held before this one
   if (own && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
   document.body.classList.add('solved'); play('solved'); if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch {}
-  let result = '';
+  let result = '', album = null, streak = 0;
   if (own){
     const r = P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [t(moves === 1 ? '1 move' : '{n} moves', {n:moves}), P.clock(elapsed)];
     if (puzzle.mode === 'normal'){ const n = P.stars(moves, par); parts.unshift(`<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(3-n)}</i></span>`); }
     result = `<small>${parts.join(' · ')}</small>`;
     const news = [r.moves && t('fewest moves'), r.time && t('fastest time')].filter(Boolean);
     if (news.length) result += `<small class="best">${t('New record: {what}', {what:news.join(t(' and '))})}</small>`;
-    if (puzzle.daily){ const k = P.solveDaily(puzzle.daily); result += `<small class="best">${t(k === 1 ? 'Puzzle of the day solved · 1 day in a row' : 'Puzzle of the day solved · {n} days in a row', {n:k})}</small>`; }
+    if (puzzle.daily){ const k = streak = P.solveDaily(puzzle.daily); result += `<small class="best">${t(k === 1 ? 'Puzzle of the day solved · 1 day in a row' : 'Puzzle of the day solved · {n} days in a row', {n:k})}</small>`; }
+    album = addSticker(earlier, ALL_MOTIFS, {motif:shownMotif, stars:puzzle.mode === 'normal' ? P.stars(moves, par) : 0, level:puzzle.level, mode:puzzle.mode, streak});
+    if (album.fresh) result += `<small class="new">${t('New in your album')}</small>`;
+    for (const x of album.achievements) result += `<small class="new">${x.icon} ${x[lang]}</small>`;
   }
-  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">${t('Solved')}</div>${result}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${t(FACT[shownMotif])}</div>` : ''}<button id="next">${t('Next puzzle ›')}</button>`;
+  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">${t('Solved')}</div>${result}${fact(shownMotif) ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${fact(shownMotif)}</div>` : ''}<button id="next">${t('Next puzzle ›')}</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };       // a new picture of the chosen motif
   $('msg').style.opacity = 1;
   spin = 0.004; spinT0 = performance.now(); refresh();
@@ -791,6 +796,8 @@ $('rubik').onclick = () => setMode(rubikMode ? 'normal' : 'rubik');
 // motif picker: folders that unfold, like a file explorer
 const doneMotifs = new Set(); try { for (const m of JSON.parse(localStorage.getItem('cubeswap-done') || '[]')) doneMotifs.add(m); } catch {}      // solved by the player (not with the Solve button)
 const panel = $('motifpanel'), openCats = new Set();
+// the pictures lie in icons/motifs.webp in the order of MOTIFS, 8 in a row (tools/thumbs.js, tools/sprite.py)
+function spriteAt(m){ const n = MOTIFS.indexOf(m)-1, rows = Math.ceil((MOTIFS.length-1)/8); return (n%8)/7*100 + '% ' + Math.floor(n/8)/(rows-1)*100 + '%'; }
 function buildMotifPanel(){
   panel.innerHTML = '';
   const cur = motifPref;
@@ -802,9 +809,9 @@ function buildMotifPanel(){
     d.querySelector('.head span:nth-child(2)').textContent = g.label; { const k = opts.filter(o => doneMotifs.has(o.value)).length; d.querySelector('.cnt').textContent = k ? t('{k} of {n} solved', {k, n:opts.length}) : opts.length; }
     d.querySelector('.head').onclick = () => { const open = d.classList.toggle('open'); openCats.delete(g.label); openCats.delete('~'+g.label); openCats.add(open ? g.label : '~'+g.label); };
     for (const o of opts){
-      const b = document.createElement('button'), n = MOTIFS.indexOf(o.value)-1, rows = Math.ceil((MOTIFS.length-1)/8), name = o.textContent.replace(/^\S+ /, '');      // the pictures lie in the order of MOTIFS, 8 in a row (tools/thumbs.js, tools/sprite.py)
+      const b = document.createElement('button'), name = o.textContent.replace(/^\S+ /, '');
       b.className = 'tile' + (o.value === cur ? ' cur' : '') + (doneMotifs.has(o.value) ? ' done' : ''); b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = name; if (doneMotifs.has(o.value)) b.setAttribute('aria-label', t('{name}, solved', {name}));
-      b.firstChild.style.backgroundPosition = (n%8)/7*100 + '% ' + Math.floor(n/8)/(rows-1)*100 + '%'; b.onclick = () => pickMotif(o.value); d.querySelector('.items').appendChild(b);
+      b.firstChild.style.backgroundPosition = spriteAt(o.value); b.onclick = () => pickMotif(o.value); d.querySelector('.items').appendChild(b);
     }
     panel.appendChild(d);
   }
@@ -839,6 +846,7 @@ $('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = leve
 const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','marbles','ski','japan','cell','sea','orrery','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain','mountains','canyons','dragon'];
 const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', marbles:'Marble run', ski:'Ski mountain', japan:'Japanese garden', cell:'Living cell', sea:'Living sea', orrery:'Moving planets', mountains:'Famous mountains', canyons:'Canyons & craters', dragon:'Stanford dragon', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
 for (const k in MOTIF_NAME) MOTIF_NAME[k] = t(MOTIF_NAME[k]);
+const ALL_MOTIFS = MOTIFS.filter(m => m !== 'mix');
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -1193,6 +1201,7 @@ function nudge([dx, dy]){
 addEventListener('keydown', e => {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, digit = /^Digit([123])$/.exec(e.code) || /^Numpad([123])$/.exec(e.code);
+  if (!$('album').hidden){ if (k === 'Escape'){ if (!$('card').hidden) $('card').hidden = true; else closeAlbum(); } return; }
   if (k === 'Escape'){ showKeys(false); selected = null; refresh(); return; }
   if (pending) return;
   if ((e.ctrlKey || e.metaKey) && k === 'z'){ e.preventDefault(); $('undo').onclick(); return; }
@@ -1500,7 +1509,7 @@ async function saveOffline(quiet){
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const history_ = window.history;
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href, new URL('js/i18n.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href, new URL('js/i18n.js', pageUrl).href, new URL('js/facts.js', pageUrl).href, new URL('js/album.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1611,6 +1620,40 @@ $('sound').onclick = () => { setSound(!soundOn()); unlockSound(); play('select')
 for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, unlockSound, true);
 
 $('lang').onclick = () => { saveGame(); setLang(lang === 'de' ? 'en' : 'de'); location.reload(); };
+
+/* ---------- the album ---------- */
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+function openAlbum(){
+  endTour();
+  const a = stickers(doneMotifs), got = new Set(earned(a, ALL_MOTIFS).map(x => x.id)), body = $('albumbody');
+  body.textContent = ''; $('albumcount').textContent = t('{k} of {n}', {k:ALL_MOTIFS.filter(m => a[m]).length, n:ALL_MOTIFS.length});
+  const badges = el('div', 'badges');
+  for (const x of ACHIEVEMENTS) badges.appendChild(el('span', got.has(x.id) ? 'got' : '', x.icon + ' ' + x[lang]));
+  body.appendChild(badges);
+  for (const g of $('motif').querySelectorAll('optgroup')){
+    const list = [...g.querySelectorAll('option')].map(o => o.value).filter(m => m !== 'mix'); if (!list.length) continue;
+    body.appendChild(el('h4', '', g.label));
+    const grid = el('div', 'grid');
+    for (const m of list){
+      const e = a[m], b = el('button', 'card' + (e ? '' : ' open')), pic = el('i');
+      pic.style.backgroundPosition = spriteAt(m); b.append(pic, el('span', '', MOTIF_NAME[m]), el('em', '', e && e.stars ? '★'.repeat(e.stars) : ''));
+      b.onclick = () => showCard(m, e); grid.appendChild(b);
+    }
+    body.appendChild(grid);
+  }
+  $('card').hidden = true; $('album').hidden = false;
+}
+function showCard(m, e){
+  const c = $('cardbox'); c.textContent = '';
+  const pic = el('i'); pic.style.backgroundPosition = spriteAt(m);
+  const play_ = el('button', 'go', t('Play this picture')); play_.onclick = () => { if (moves > 0 && !solved && !confirm(t('Start a new puzzle?'))) return; closeAlbum(); pickMotif(m); };
+  const back = el('button', '', t('Back')); back.onclick = () => { $('card').hidden = true; };
+  c.append(pic, el('h3', '', MOTIF_NAME[m]), el('p', '', e ? fact(m) : t('Solve this picture to learn something about it.')));
+  if (e) c.append(el('small', '', t(e.n === 1 ? 'Solved once' : 'Solved {n} times', {n:e.n})));
+  c.append(play_, back); $('card').hidden = false;
+}
+const closeAlbum = () => { $('album').hidden = true; };
+$('albumbtn').onclick = openAlbum; $('albumclose').onclick = closeAlbum;
 
 /* ---------- interactive tour: fingers show each gesture, the step is done when the player does it ---------- */
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;

@@ -53,6 +53,20 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   check('German is complete', !words.length, JSON.stringify(words));
   check('German is shown', /Gelöst/i.test(await de.evaluate(() => document.getElementById('msg').textContent)));
   await de.screenshot({path:process.env.SHOT || require('os').tmpdir() + '/cube-swap-de.png'});
+  // the album: a solved picture is in it, with its text
+  const al = await open('?p=town.1.0.5.9', {locale:'de-DE'});
+  await al.evaluate(async () => { for (;;){ const s = __game.state, i = s.findIndex((c, k) => c !== k); if (i < 0 || __game.solved) break; __game.swapSlots(i, s.indexOf(i)); await new Promise(r => setTimeout(r, 600)); } });
+  check('new sticker and achievements announced', /Neu im Album/.test(await al.evaluate(() => document.getElementById('msg').textContent)) && /Erstes Bild/.test(await al.evaluate(() => document.getElementById('msg').textContent)));
+  await al.click('#menubtn'); await al.click('#albumbtn');
+  check('album counts it', await al.textContent('#albumcount') === '1 von 64', await al.textContent('#albumcount'));
+  await al.click('#album .card:not(.open)');
+  check('its card tells something', /Städten/.test(await al.textContent('#cardbox')));
+  await al.screenshot({path:require('os').tmpdir() + '/cube-swap-card.png'});
+  await al.click('#cardbox button:not(.go)'); await al.screenshot({path:require('os').tmpdir() + '/cube-swap-album.png'});
+  check('album texts translated', !(await al.evaluate(() => [...__game.missing])).length, JSON.stringify(await al.evaluate(() => [...__game.missing])));
+  // every motif has its sentence
+  const facts = await p.evaluate(async () => { const {FACTS} = await import('./js/facts.js'); return [...document.querySelectorAll('#motif option')].map(o => o.value).filter(m => m !== 'mix' && !(FACTS[m] && FACTS[m].length === 2)); });
+  check('a text for every motif', !facts.length, facts.join());
   // the undo stack survives a reload
   const u = await open('?p=town.2.0.5.9');
   await u.evaluate(async () => { __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); });

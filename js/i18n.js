@@ -13,6 +13,7 @@ const DE = {
   'Glass':'Glas', 'Glass on':'Glas an', 'Glass off':'Glas aus', 'Slice mode':'Schnittmodus', 'Pattern':'Motiv', 'Solve':'Lösen', 'Update':'Aktualisieren', 'Menu':'Menü',
   'Preview of the finished picture (tap to hide / show)':'Vorschau des fertigen Bildes (antippen zum Aus- und Einblenden)',
   'All pictures work offline ✓':'Alle Bilder auch offline ✓', 'Save all pictures for offline (40 MB)':'Alle Bilder offline speichern (40 MB)', 'Saving the pictures for offline use …':'Die Bilder werden gespeichert …', 'Saving … {k} of {n}':'Speichern … {k} von {n}', 'Not all pictures could be saved – try again later':'Nicht alle Bilder konnten gespeichert werden – später noch einmal versuchen',
+  'Album':'Album', '{k} of {n}':'{k} von {n}', 'Play this picture':'Dieses Bild spielen', 'Back':'Zurück', 'Solve this picture to learn something about it.':'Löse dieses Bild, um etwas darüber zu erfahren.', 'Solved once':'Einmal gelöst', 'Solved {n} times':'{n}-mal gelöst', 'New in your album':'Neu im Album',
   // mouse and keyboard
   'Turn the cube':'Würfel drehen', 'drag · arrow keys':'ziehen · Pfeiltasten', 'Roll':'Kippen', 'Q / E':'Q / E', 'Swap two cubes':'Zwei Würfel tauschen', 'click one, then the other':'erst den einen, dann den anderen anklicken',
   'Pull out a layer':'Schicht herausziehen', 'hold on the middle cube of a side or an edge, then drag · or right-drag · or Shift + drag':'auf dem mittleren Würfel einer Seite oder Kante halten, dann ziehen · oder rechts ziehen · oder Umschalt + ziehen',
@@ -66,23 +67,7 @@ const DE = {
   'Voronoi foam':'Voronoi-Schaum', 'Seashells':'Muscheln', 'Atomic orbitals':'Atomorbitale', 'Molecules':'Moleküle', 'Famous mountains':'Berühmte Berge', 'Canyons & craters':'Schluchten & Krater', 'Stanford dragon':'Stanford-Drache',
   'Brain':'Gehirn', 'Heart':'Herz', 'Skull':'Schädel', 'CT head':'CT Kopf', 'CT abdomen':'CT Bauch', 'CT body surface':'CT Körperoberfläche', 'Visible Human (colour)':'Visible Human (Farbe)', 'Visible Human':'Visible Human', 'Iguana (micro-CT)':'Leguan (Mikro-CT)', 'Iguana CT':'Leguan-CT',
   'CT slices (abdomen)':'CT-Schnitte (Bauch)', 'MRI slices (head)':'MRT-Schnitte (Kopf)', 'CT slices (head)':'CT-Schnitte (Kopf)', 'MRI slices (brain)':'MRT-Schnitte (Gehirn)', 'MRI T2 slices (head)':'MRT-T2-Schnitte (Kopf)', 'MRI head surface':'MRT Kopfoberfläche', 'MRI brain surface':'MRT Hirnoberfläche',
-  'CT slices':'CT-Schnitte', 'CT head slices':'CT-Kopfschnitte', 'MRI brain slices':'MRT-Hirnschnitte', 'MRI T2 slices':'MRT-T2-Schnitte', 'MRI slices':'MRT-Schnitte',
-  // facts
-  'Three real mountains, measured by satellite. From top to bottom: the Matterhorn, Mount Everest and Mount Fuji.':'Drei echte Berge, vom Satelliten vermessen. Von oben nach unten: Matterhorn, Mount Everest und Fuji.',
-  'Three real places, measured by satellite and laser. From top to bottom: Crater Lake, Meteor Crater and the Grand Canyon.':'Drei echte Orte, mit Satellit und Laser vermessen. Von oben nach unten: Crater Lake, Meteor Crater und Grand Canyon.',
-  'One of the most famous 3D scans: Stanford University measured this figure with a laser in 1996.':'Einer der berühmtesten 3D-Scans: Die Universität Stanford hat diese Figur 1996 mit einem Laser vermessen.',
-  'A skin that pulls equally in all directions, like soap film. It parts space into two mazes that never meet.':'Eine Haut, die wie ein Seifenfilm nach allen Seiten gleich zieht. Sie teilt den Raum in zwei Labyrinthe, die sich nie treffen.',
-  'A bottle without inside or outside: its neck runs through its own wall. The bands around it have only one side.':'Eine Flasche ohne Innen und Außen: Ihr Hals läuft durch die eigene Wand. Die Bänder um sie herum haben nur eine Seite.',
-  'Every ring of the big bundle is linked with every other one exactly once, and no two touch.':'Jeder Ring des großen Bündels ist mit jedem anderen genau einmal verschlungen, und keine zwei berühren sich.',
-  'Each closed loop is a true knot: it cannot be untied without cutting the rope.':'Jede geschlossene Schlaufe ist ein echter Knoten: Ohne das Seil zu zerschneiden, geht er nicht auf.',
-  'Only five solids are perfectly regular and bulge outward everywhere. Kepler nested them to explain the paths of the planets.':'Nur fünf Körper sind vollkommen regelmäßig und überall nach außen gewölbt. Kepler schachtelte sie ineinander, um die Planetenbahnen zu erklären.',
-  'Every bud is a small copy of the whole head, turned on by the golden angle of 137.5°.':'Jede Knospe ist eine kleine Kopie des ganzen Kopfes, weitergedreht um den goldenen Winkel von 137,5°.',
-  'One rule, used again and again: every branch splits into smaller copies of itself.':'Eine Regel, immer wieder angewandt: Jeder Ast teilt sich in kleinere Kopien seiner selbst.',
-  'The path of a single point in a chaotic system. It never repeats and never leaves this shape.':'Der Weg eines einzigen Punktes in einem chaotischen System. Er wiederholt sich nie und verlässt diese Form nie.',
-  'One line without crossings that visits every place in the cube.':'Eine Linie ohne Kreuzungen, die jeden Ort im Würfel besucht.',
-  'Each bubble holds the space closest to its own centre. Bones and giraffe skin look much the same.':'Jede Blase füllt den Raum, der ihrer Mitte am nächsten liegt. Knochen und Giraffenfell sehen ganz ähnlich aus.',
-  'One formula with a few numbers changed makes them all: a mouth that grows while it turns.':'Eine Formel mit ein paar geänderten Zahlen erzeugt sie alle: eine Öffnung, die beim Drehen wächst.',
-  'Where electrons are likely to be in an atom. The two colours show the sign of the wave.':'Wo sich Elektronen im Atom wahrscheinlich aufhalten. Die zwei Farben zeigen das Vorzeichen der Welle.'
+  'CT slices':'CT-Schnitte', 'CT head slices':'CT-Kopfschnitte', 'MRI brain slices':'MRT-Hirnschnitte', 'MRI T2 slices':'MRT-T2-Schnitte', 'MRI slices':'MRT-Schnitte'
 };
 
 export function t(text, vars){
