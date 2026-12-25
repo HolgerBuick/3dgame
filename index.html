@@ -131,6 +131,11 @@
   @media (orientation:landscape) and (max-height:560px){ #tour{left:10px;transform:none;width:min(290px,32vw)} #tour .ic{display:none} #tour .dots{display:none} #tour .ft{justify-content:flex-end} }
   .finger{position:fixed;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#ffffff55;border:2px solid #fff;box-shadow:0 0 14px #fff8;
           pointer-events:none;z-index:4;opacity:0;transition:opacity .15s}
+  #spots i{position:fixed;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#ffc24a;border:2px solid #fff;box-shadow:0 0 0 2px #0008,0 0 12px #ffc24a;
+           pointer-events:none;z-index:3;animation:spot 1.2s ease-in-out infinite}
+  #spots i[hidden]{display:none}
+  #spots.middle i{background:#4ad8ff;box-shadow:0 0 0 2px #0008,0 0 12px #4ad8ff}
+  @keyframes spot{50%{transform:scale(1.35)}}
   .ibtn.pulse{animation:pulse 1.2s infinite}
   @keyframes pulse{50%{box-shadow:0 0 0 6px #4f7cff88;background:#4f7cff66}}
 </style>
@@ -275,7 +280,7 @@
 <div id="ioshint" hidden><b>Install on iPhone / iPad</b><br>In Safari tap <b>Share</b> <span style="font-size:18px">⎋</span> and then<br><b>“Add to Home Screen”</b>.<br><button id="ioshintclose">OK</button></div>
 <div id="pvbox" aria-label="Preview of the finished picture (tap to hide / show)"></div>
 <div id="gest"></div>
-<div class="finger" id="f0"></div><div class="finger" id="f1"></div>
+<div id="spots"></div><div class="finger" id="f0"></div><div class="finger" id="f1"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
 <div id="msg"></div>
@@ -1234,7 +1239,7 @@ function endPull(){
   const p = pull; pull = null; if (grabSet){ grabSet = null; refresh(); }
   if (p.g){ const {slots, starts} = p.g; const mine = new Set(slots), o = SOFF[slots[0]], near = [new THREE.Vector3(), ...SOFF.filter((_, t) => !mine.has(t))].map(v => v.clone()).sort((a, b) => a.distanceTo(o) - b.distanceTo(o))[0];
     if (near.distanceTo(o) < (p.slots ? .4 : .16)) { slots.forEach(t => SOFF[t].copy(near)); play('turn'); }                  // close to where it fits: it clicks in
-     if (SOFF[slots[0]].distanceTo(starts[0]) > .02){ pushAction({type:'layer', slots, from:starts}); tourEv('layer'); } }
+     if (SOFF[slots[0]].distanceTo(starts[0]) > .02){ pushAction({type:'layer', slots, from:starts}); tourEv(layerKind(slots)); } }
   else if (p.moved){ if (root.position.distanceTo(p.snap.pos) > .02) pushAction({type:'view', pos:p.snap.pos, dist:p.snap.dist, qDelta:new THREE.Quaternion()}); }
   else if (!p.hold && p.slot !== null && SOFF[p.slot].length() > .05){      // just a click on a part that was pulled out: it goes back
     const d = SOFF[p.slot].clone(), slots = [...Array(27).keys()].filter(t => SOFF[t].distanceTo(d) <= .05); pushAction({type:'layer', slots, from:slots.map(t => SOFF[t].clone())}); slots.forEach(t => SOFF[t].set(0,0,0)); tourEv('merge'); }
@@ -1248,7 +1253,7 @@ const ARROWS = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0
 function nudge([dx, dy]){
   if (rubikMode) return toast(t("Rubik's Cube: drag across the cubes to turn a layer")); if (selected === null) return toast(t('Click a cube first, then Shift + arrow moves its layer'));
   if (busy) return; const ax = screenAxis(dx, dy), slots = pullGroup(selected, ax.a, pullSize()); pushAction({type:'layer', slots, from:slots.map(t => SOFF[t].clone())}); V.packing = false; clearTimeout(selTimer);
-  slots.forEach(t => { const o = SOFF[t].addScaledVector(AXDIR[ax.a], ax.sign*.4); if (o.length() < .1) o.set(0,0,0); if (o.length() > 7) o.setLength(7); }); tourEv('layer');
+  slots.forEach(t => { const o = SOFF[t].addScaledVector(AXDIR[ax.a], ax.sign*.4); if (o.length() < .1) o.set(0,0,0); if (o.length() > 7) o.setLength(7); }); tourEv(layerKind(slots));
 }
 addEventListener('keydown', e => {
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
@@ -1740,8 +1745,9 @@ const TOUR_TOUCH = [
   {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Twist and move the cube at the same time.', ev:'zoom', demo:'zoom'},
   {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Pull a layer out', x:'Hold one finger still on the middle cube of a side until its layer shimmers, then slide it anywhere. The middle cube of an edge holds the middle layer, a finger on the seam between two cubes holds both layers.', ev:'layer', demo:'layer', not:'rubik'},
+  {ic:'✥', t:'Move a side layer', x:'Hold one finger on a dot – the middle cube of a side – until its layer shimmers. Then slide it out.', ev:'side', demo:'side', not:'rubik'},
   {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
+  {ic:'✥', t:'Move the middle layer', x:'Hold one finger on a dot – the middle cube of an edge – until the layer in between shimmers. Then slide it out. A finger on the seam between two cubes holds both layers.', ev:'middle', demo:'middle', not:'rubik'},
   {ic:'📦', t:'Pack together', x:'Double-tap beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.", ev:'turn', demo:'turnlayer', only:'rubik'},
   {ic:'🌀', t:'Turn a cube', x:'Super Heavy: tap a cube, then drag over it. It turns and clicks into place. The ⟳ button shows what is still turned wrong.', ev:'rotcube', demo:'rotcube', only:'heavy'},
@@ -1750,7 +1756,8 @@ const TOUR_TOUCH = [
 const TOUR_MOUSE = [
   {ic:'🖱️', t:'Turn the cube', x:'Drag with the mouse.', ev:'rotate', demo:'rotate'},
   {ic:'🔀', t:'Swap two cubes', x:'Click one cube, then another one.', x2:'Now click a second cube.', ev:'swap', demo:'swap', not:'rubik'},
-  {ic:'✥', t:'Pull a layer out', x:'Hold the mouse button on the middle cube of a side (or of an edge: middle layer) until it shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'layer', demo:null, not:'rubik'},
+  {ic:'✥', t:'Move a side layer', x:'Hold the mouse button on a dot – the middle cube of a side – until its layer shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'side', demo:'side', not:'rubik'},
+  {ic:'✥', t:'Move the middle layer', x:'Hold the mouse button on a dot – the middle cube of an edge – until the layer in between shimmers, then drag.', ev:'middle', demo:'middle', not:'rubik'},
   {ic:'🔍', t:'Zoom', x:'Turn the mouse wheel.', ev:'zoom', demo:null},
   {ic:'📦', t:'Pack together', x:'Double-click beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
   {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a layer.", ev:'turn', demo:'turnlayer', only:'rubik'},
@@ -1767,14 +1774,21 @@ function tourShow(){
   el.querySelector('.dots').innerHTML = tour.steps.map((_,k) => `<i class="${k<tour.i?'d':k===tour.i?'c':''}"></i>`).join('');
   $('undo').classList.toggle('pulse', st.ev === 'undo');
   tour.acc = 0; tour.done = false; tour.t0 = performance.now(); tour.plan = null;
-  tour.settle = ['layer','merge','pack'].includes(st.demo) ? (st.demo === 'pack' ? 1.2 : 1) : 0;
+  tour.settle = ['side','middle','merge','pack'].includes(st.demo) ? (st.demo === 'pack' ? 1.2 : 1) : 0;
+  if ((st.ev === 'side' || st.ev === 'middle') && !isWhole()) packTogether();      // a layer can only be learned on the whole cube
+}
+const isWhole = () => SOFF.every(o => o.lengthSq() < 1e-3);
+// what a pulled group of cubes is: a layer on the side, the middle layer, or something else (two layers, a row, a cube)
+function layerKind(slots){
+  const a = slots.length === 9 ? [0,1,2].find(k => slots.every(t => slotCoord(t, k) === slotCoord(slots[0], k))) : undefined;
+  return a === undefined ? 'other' : slotCoord(slots[0], a) === 1 ? 'middle' : 'side';
 }
 function startTour(){
   tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => (!st.only || st.only === curMode()) && st.not !== curMode());
   tour.on = true; tour.i = 0; tourShow();
 }
 function endTour(){
-  tour.on = false; $('tour').classList.remove('show'); $('undo').classList.remove('pulse');
+  tour.on = false; showSpots([]); $('tour').classList.remove('show'); $('undo').classList.remove('pulse');
   $('f0').style.opacity = $('f1').style.opacity = 0;
   try { localStorage.setItem('cubeswap-tour', '1'); } catch {}
 }
@@ -1787,17 +1801,23 @@ function tourNext(){
   el.querySelector('.tx').textContent = t('Bring every piece back to its place. Open ☰ → How to play to see this tour again.');
   el.querySelector('.dots').innerHTML = tour.steps.map(() => '<i class="d"></i>').join('');
   $('tourskip').hidden = true; $('tourend').textContent = t('▶ Play');
-  tour.done = true; tour.plan = null; $('f0').style.opacity = $('f1').style.opacity = 0;
+  tour.done = true; tour.plan = null; showSpots([]); $('f0').style.opacity = $('f1').style.opacity = 0;
 }
 function tourEv(name, amount){
   if (!tour.on || tour.done) return;
   const st = tour.steps[tour.i];
   if (name === 'select' && st.x2){ $('tour').querySelector('.tx').textContent = t(st.x2); return; }
-  if (name !== st.ev) return;
+  if (name !== st.ev){
+    if ((st.ev === 'side' || st.ev === 'middle') && ['side','middle','other'].includes(name)){       // the wrong part: say so and put it back
+      $('tour').querySelector('.tx').textContent = t('That was a different part. Hold exactly on a dot.');
+      setTimeout(() => { if (tour.on && !tour.done && tour.steps[tour.i] === st && !pull && !isWhole()) packTogether(); }, 900);
+    }
+    return;
+  }
   if (name === 'rotate'){ tour.acc += amount; if (tour.acc < 160) return; }
   tour.done = true; $('tour').classList.add('ok'); $('tour').querySelector('.ic').innerHTML = CHECK_SVG;
   $('f0').style.opacity = $('f1').style.opacity = 0;
-  setTimeout(() => { if (tour.on) tourNext(); }, 900);
+  setTimeout(() => { if (tour.on && tour.done && tour.steps[tour.i] === st) tourNext(); }, 900);      // not if the tour was closed or started again
 }
 $('tourbtn').onclick = () => { if (tour.on) endTour(); else startTour(); };
 // ☰ menu: share, how to play, install
@@ -1849,6 +1869,29 @@ function freeArea(){                     // a spot beside the cube where two fin
   }
   return best;
 }
+// Where a finger can hold the layer of this step: on each side that faces the player, the middle cube (side layer) or the middle cubes of its
+// edges (middle layer). Best first, with the direction on the screen in which the demo pulls it away from the centre.
+function tourSpots(kind){
+  const r = [], w = [9,3,1], onScreen = v => { const d = v.clone().applyQuaternion(root.quaternion), l = Math.hypot(d.x, d.y); return l > .2 ? [d.x/l, -d.y/l] : [0,-1]; };
+  for (let k=0;k<3;k++) for (const out of [1,-1]){
+    const face = AXDIR[k].clone().multiplyScalar(out), n = face.clone().applyQuaternion(root.quaternion); if (n.z <= .25) continue;
+    const edges = kind === 'side' ? [null] : [0,1,2].filter(j => j !== k).flatMap(j => [[j,1],[j,-1]]);
+    for (const e of edges){
+      const s = 13 + out*w[k] + (e ? e[1]*w[e[0]] : 0), p = slots[s].clone().multiplyScalar(V.k).add(face.clone().multiplyScalar(SIZE/2));
+      root.localToWorld(p); p.project(camera); const q = [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight];
+      if (!okScreen(q) || !visibleAt(s, q)) continue;
+      const away = e ? AXDIR[e[0]].clone().multiplyScalar(e[1]) : face;
+      r.push({s, q, d:onScreen(away), score:n.z + (n.y > .3 ? .3 : 0) + (e ? Math.max(0, onScreen(away)[0])*.1 : 0)});
+    }
+  }
+  return r.sort((a, b) => b.score - a.score);
+}
+function showSpots(list, kind){
+  const box = $('spots');
+  while (box.children.length < list.length) box.appendChild(document.createElement('i'));
+  box.className = kind || '';
+  [...box.children].forEach((el, i) => { const p = list[i]; el.hidden = !p; if (p){ el.style.left = p.q[0]+'px'; el.style.top = p.q[1]+'px'; } });
+}
 function tourPlan(kind){
   const c = cubeCenter();
   if (kind === 'rotate' || kind === 'zoom' || kind === 'roll') return {c};
@@ -1859,13 +1902,7 @@ function tourPlan(kind){
     for (const a of vis) for (const b of vis){ const d = Math.hypot(a[1][0]-b[1][0], a[1][1]-b[1][1]); if (d > bd && d < 220){ bd = d; best = [a[1], b[1]]; } }
     return best ? {a:best[0], b:best[1]} : {c};
   }
-  if (kind === 'layer'){                 // the middle cube of a side that faces the player, to be pulled away from the centre
-    let best = null, bz = .25;
-    for (let k=0;k<3;k++) for (const out of [1,-1]){ const n = AXDIR[k].clone().multiplyScalar(out).applyQuaternion(root.quaternion), s = 13 + out*[9,3,1][k], h = n.z + (n.y > .3 ? .3 : 0); if (h <= bz) continue;
-      const p = slots[s].clone().multiplyScalar(V.k).add(AXDIR[k].clone().multiplyScalar(out*SIZE/2)); root.localToWorld(p); p.project(camera); const q = [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight], hit = pickCube(q[0], q[1]);
-      if (hit && hit.userData.slot === s){ const l = Math.hypot(n.x, n.y); bz = h; best = {a:q, d:l > .2 ? [n.x/l, -n.y/l] : [0,-1]}; } }
-    return best || {c};
-  }
+  if (kind === 'side' || kind === 'middle'){ const best = tourSpots(kind)[0]; return best ? {a:best.q, d:best.d} : {c}; }
   if (kind === 'merge'){                 // a moved part and a neighbour it fits to
     let best = null, bd = 1e9;
     const vis = visibleSlots();
@@ -1904,6 +1941,8 @@ function makeRoom(fk){
 }
 function tourFrame(now){
   if (!tour.on) return;
+  { const st = tour.steps[tour.i], teach = !tour.done && st && (st.demo === 'side' || st.demo === 'middle') && !pull && !busy && !V.intro && !tour.settle && isWhole();
+    showSpots(teach ? tourSpots(st.demo) : [], teach ? st.demo : ''); }
   { const tr = $('tools').getBoundingClientRect(); $('tour').style.bottom = (tr.height ? innerHeight - tr.top + 10 : $('bar').offsetHeight + 8) + 'px'; }
   const st = tour.steps[tour.i];
   if (tour.settle && pointers.size > 0) tour.settle = 0;              // the player takes over
@@ -1929,7 +1968,7 @@ function tourFrame(now){
       break;
     case 'zoom': if (on){ const r = 30 + 60*m; f0 = [pl.c[0]-r*.8, pl.c[1]+r*.6]; f1 = [pl.c[0]+r*.8, pl.c[1]-r*.6]; pr0 = pr1 = true; } break;
     case 'roll': if (on){ const a = -0.5 + 1.3*m; f0 = [pl.c[0]-65*Math.cos(a), pl.c[1]-65*Math.sin(a)]; f1 = [pl.c[0]+65*Math.cos(a), pl.c[1]+65*Math.sin(a)]; pr0 = pr1 = true; } break;
-    case 'layer':
+    case 'side': case 'middle':
       { const p = pl.a || pl.c, d = pl.d || [0,-1], w = 85*ease((u-.45)/.32); if (on){ f0 = [p[0]+d[0]*w, p[1]+d[1]*w]; pr0 = u > .14; } }
       break;
     case 'merge': if (pl.a && u > .2 && u < .55){ f0 = pl.a; f1 = pl.b; pr0 = pr1 = u > .3 && u < .42; } break;
