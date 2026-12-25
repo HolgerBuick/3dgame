@@ -131,6 +131,7 @@
   <button id="rubik"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/></svg><span id="rubiktxt">Rubik's Cube: off</span></button>
   <button id="seethru" hidden><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Scan view: see-through</span></button>
   <button id="slicereset" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>Reset slice</button>
+  <button id="sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg><span id="soundtxt">Sound: on</span></button>
   <button id="tourbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>How to play</button>
   <button id="keysbtn"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>Mouse &amp; keyboard</button>
   <button id="install" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>Install</button>
@@ -260,6 +261,7 @@ import { makeLive } from './js/live.js';
 import { buildScan } from './js/scanmesh.js';
 import { buildRelief } from './js/relief.js';
 import * as P from './js/puzzle.js';
+import { play, soundOn, setSound, unlockSound } from './js/sound.js';
 
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
@@ -533,6 +535,7 @@ function startTurn(slotsArr, axis, fromAngle, steps, record){
 function finishTurn(){
   const lt = layerTurn; layerTurn = null; busy = false;
   if (lt.steps){
+    play('turn');
     const perm = commitTurn(lt.slots, lt.axis, lt.steps);
     if (lt.record){ pushAction({type:'turn', slots:perm, axis:lt.axis.clone(), k:lt.steps}); moves++; $('moves').textContent = moves; }
     refresh(); checkWin(); tourEv('turn');
@@ -639,7 +642,7 @@ function refresh(){
 function swapSlots(a, b, record=true){
   if (busy) return;
   clearSolved();
-  busy = true;
+  busy = true; play('swap');
   const ca = cubes[state[a]], cb = cubes[state[b]];
   ca.userData.anim = cb.userData.anim = true;
   [state[a], state[b]] = [state[b], state[a]];
@@ -692,7 +695,7 @@ function checkWin(){
   if (glassMode !== 'off'){ preGlass = glassMode; setGlassMode('off'); }          // the finished picture is shown without glass (the glass button brings it back)
   const own = puzzle && moves > 0 && history.length && !history.some(h => h.type === 'solve');       // solved by the player, not with the Solve button
   if (own && !doneMotifs.has(shownMotif)){ doneMotifs.add(shownMotif); try { localStorage.setItem('cubeswap-done', JSON.stringify([...doneMotifs])); } catch {} }
-  document.body.classList.add('solved');
+  document.body.classList.add('solved'); play('solved'); if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch {}
   let result = '';
   if (own){
     const r = P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [`${moves} ${moves === 1 ? 'move' : 'moves'}`, P.clock(elapsed)];
@@ -710,7 +713,7 @@ function checkWin(){
 
 function select(slot){
   if (busy) return;
-  if (selected === null){ selected = slot; refresh(); tourEv('select'); return; }
+  if (selected === null){ selected = slot; play('select'); refresh(); tourEv('select'); return; }
   if (selected === slot){ selected = null; refresh(); return; }
   const a = selected; selected = null; refresh();
   swapSlots(a, slot);
@@ -1025,7 +1028,7 @@ function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[
 // a long credit needs several lines on a narrow screen: then the buttons (and what stands above them) move up
 if (window.ResizeObserver) new ResizeObserver(() => { const h = $('credit').offsetHeight; document.body.style.setProperty('--lift', Math.max(0, h + 9 - 22) + 'px'); }).observe($('credit'));
 const volMats = {}, stepsU = {value:14};            // samples per little cube: few while something moves, many for the still picture
-let seeMode = +(localStorage.getItem('cubeswap-see') ?? 1);   // 0 solid slices, 1 dark is clear, 2 bright is clear
+let seeMode = 1; try { seeMode = +(localStorage.getItem('cubeswap-see') ?? 1); } catch {}   // 0 solid slices, 1 dark is clear, 2 bright is clear
 // Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
 function makeVolume(key, buf){
   const N = new Uint32Array(buf, 0, 1)[0], col = buf.byteLength >= 4 + N*N*N*4, data = new Uint8Array(buf, 4, N*N*N*(col ? 4 : 1)).slice();   // colour volumes (RGBA) or grey (1 byte)
@@ -1137,7 +1140,7 @@ function startHold(e){
 function cancelHold(){ if (press){ clearTimeout(press.timer); press = null; } }
 function armHold(){
   const q = press; press = null; const p = q && pointers.get(q.id); if (!p || pointers.size !== 1 || pending || busy || pull) return;
-  pointers.delete(q.id); downInfo = null; vel.x = vel.y = 0; spin = 0; selected = null; grabSet = new Set(q.slots); refresh();
+  play('loose'); pointers.delete(q.id); downInfo = null; vel.x = vel.y = 0; spin = 0; selected = null; grabSet = new Set(q.slots); refresh();
   pull = {id:q.id, x:p.x, y:p.y, cx:p.x, cy:p.y, slot:q.slot, slots:q.slots, size:3, hold:true, g:null, snap:viewSnapshot(), moved:false};
   if (navigator.vibrate) try { navigator.vibrate(18); } catch {}
 }
@@ -1164,7 +1167,7 @@ function movePull(e){
 function endPull(){
   const p = pull; pull = null; if (grabSet){ grabSet = null; refresh(); }
   if (p.g){ const {slots, starts} = p.g; const mine = new Set(slots), o = SOFF[slots[0]], near = [new THREE.Vector3(), ...SOFF.filter((_, t) => !mine.has(t))].map(v => v.clone()).sort((a, b) => a.distanceTo(o) - b.distanceTo(o))[0];
-    if (near.distanceTo(o) < (p.slots ? .4 : .16)) slots.forEach(t => SOFF[t].copy(near));                                   // close to where it fits: it clicks in
+    if (near.distanceTo(o) < (p.slots ? .4 : .16)) { slots.forEach(t => SOFF[t].copy(near)); play('turn'); }                  // close to where it fits: it clicks in
      if (SOFF[slots[0]].distanceTo(starts[0]) > .02){ pushAction({type:'layer', slots, from:starts}); tourEv('layer'); } }
   else if (p.moved){ if (root.position.distanceTo(p.snap.pos) > .02) pushAction({type:'view', pos:p.snap.pos, dist:p.snap.dist, qDelta:new THREE.Quaternion()}); }
   else if (!p.hold && p.slot !== null && SOFF[p.slot].length() > .05){      // just a click on a part that was pulled out: it goes back
@@ -1327,7 +1330,7 @@ function finishRotDrag(){
   const u = cubes[d.ci].userData, snapped = snapRot(u.rot.clone());
   if (Math.abs(snapped.dot(d.base)) > 0.999){ u.rot.copy(d.base); holdSelection(); return; }          // ended where it began
   clearSolved();
-  u.rot.copy(snapped);                                                                 // clicks into the nearest position
+  u.rot.copy(snapped); play('turn');                                                   // clicks into the nearest position
   pushAction({type:'rot', ci:d.ci, from:d.base.clone()}); moves++; $('moves').textContent = moves;
   refresh(); checkWin(); tourEv('rotcube'); holdSelection();
 }
@@ -1423,11 +1426,11 @@ function tryMerge(sa, sb){
   const A = part(da), B = part(db);
   const manhattan = (s,t) => [0,1,2].reduce((m,ax) => m + Math.abs(slotCoord(s,ax)-slotCoord(t,ax)), 0);
   const fit = A.some(s => B.some(t => manhattan(s,t) === 1));
-  if (!fit){ V.shake = {slots:new Set([...A,...B]), t0:performance.now()}; return; }
+  if (!fit){ play('no'); V.shake = {slots:new Set([...A,...B]), t0:performance.now()}; return; }
   // the part that is farther away from the grid moves back to the other one
   const [keep, move, target] = da.length() <= db.length() ? [A, B, da] : [B, A, db];
   pushAction({type:'layer', slots:move, from:move.map(s => SOFF[s].clone())});
-  move.forEach(s => SOFF[s].copy(target));
+  move.forEach(s => SOFF[s].copy(target)); play('turn');
   V.packing = false;
   tourEv('merge');
 }
@@ -1472,7 +1475,7 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const history_ = window.history;
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1572,6 +1575,10 @@ $('daily').onclick = () => {
   if (pending || moves > 0 && !solved && !confirm('Start the puzzle of the day?')) return;
   endTour(); playPuzzle(P.dailyPuzzle(DAILY_MOTIFS));
 };
+
+const soundLabel = () => { $('soundtxt').textContent = 'Sound: ' + (soundOn() ? 'on' : 'off'); };
+$('sound').onclick = () => { setSound(!soundOn()); unlockSound(); play('select'); soundLabel(); }; soundLabel();
+for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, unlockSound, true);
 
 /* ---------- interactive tour: fingers show each gesture, the step is done when the player does it ---------- */
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
