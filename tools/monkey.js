@@ -2,7 +2,7 @@
 const {chromium} = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
-const TYPES = {'.html':'text/html', '.js':'text/javascript', '.webp':'image/webp', '.png':'image/png'};
+const TYPES = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.webp':'image/webp', '.png':'image/png'};
 const server = http.createServer((req, res) => { const f = path.join(ROOT, req.url.split('?')[0].replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { if (e || !f.startsWith(ROOT + path.sep)){ res.writeHead(404); return res.end(); } res.writeHead(200, {'content-type':TYPES[path.extname(f)] || 'application/octet-stream'}); res.end(d); }); });
 let seed = +process.argv[2] || 1; const STEPS = +process.argv[3] || 300;
 const R = n => { seed = seed*48271 % 2147483647; return seed % n; };

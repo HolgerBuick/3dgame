@@ -12,133 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cube Swap">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<style>
-  html,body{margin:0;height:100%;background:#0b0f1a;color:#e8ecf5;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;
-    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-  canvas{display:block;width:100%;height:100%;touch-action:none}
-  .ibtn{position:relative;width:min(40px,10.4vw);height:min(40px,10.4vw);padding:0;min-height:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#ffffff0f;border:1px solid #ffffff22;color:#ffffffb0;backdrop-filter:blur(6px);cursor:pointer;font-size:19px;line-height:1}
-  .ibtn svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-  .ibtn:active{background:#ffffff30}
-  .ibtn.on{background:#7f9cff38;border-color:#9fb6ffaa;color:#fff}
-  #tools{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px + var(--lift, 0px));display:flex;gap:clamp(4px,1.6vw,11px);z-index:3}
-  #motifwrap select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;pointer-events:none}
-  #motifpanel{position:fixed;box-sizing:border-box;z-index:7;background:#10172bf7;border:1px solid #ffffff30;border-radius:14px;padding:6px;width:min(94vw,440px);max-height:min(74vh,calc(100vh - 90px));overflow:auto;box-shadow:0 8px 30px #000a;display:none;-webkit-overflow-scrolling:touch}
-  #motifpanel.show{display:block}
-  #duelbar{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:3;display:flex;flex-direction:column;gap:5px;font-size:14px;pointer-events:none} #duelbar[hidden]{display:none}
-  #duelbar span{padding:5px 12px;border-radius:18px;border:1px solid #ffffff22;background:#10172bd0;opacity:.55} #duelbar span.turn{opacity:1;border-color:#ffd34d;color:#ffd34d;font-weight:600}
-  #album{position:fixed;inset:0;z-index:9;background:#0b0f1a;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
-  #album header{display:flex;align-items:center;gap:12px;padding:10px 14px} #album h3{margin:0;font-size:19px} #albumcount{opacity:.6;font-size:14px;margin-right:auto}
-  #album button{min-height:40px;padding:6px 12px;font-size:14px;border-radius:12px}
-  #albumbody{overflow:auto;padding:0 14px calc(env(safe-area-inset-bottom) + 20px);-webkit-overflow-scrolling:touch} #albumbody>*{max-width:760px;margin-left:auto;margin-right:auto}
-  #album h4{margin:18px auto 8px;font-size:14px;color:#9fb6ff}
-  #album .badges{display:flex;flex-wrap:wrap;gap:6px} #album .badges span{font-size:12px;padding:5px 10px;border-radius:20px;border:1px solid #ffffff1c;opacity:.38;filter:grayscale(1)} #album .badges span.got{opacity:1;filter:none;border-color:#ffd34d88;background:#ffd34d18}
-  #album .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
-  #album .card{display:flex;flex-direction:column;align-items:stretch;padding:0 0 4px;overflow:hidden;background:#161d33;line-height:1.2;text-align:center}
-  #album i{display:block;aspect-ratio:1;background:url(icons/motifs.webp) 0 0/800% auto}
-  #album .card span{font-size:11.5px;padding:2px 4px;margin:auto 0} #album .card em{font-style:normal;font-size:11px;color:#ffd34d;min-height:14px} #album .card.open i{filter:grayscale(1) brightness(.35)} #album .card.open span{opacity:.5}
-  #card{position:absolute;inset:0;background:#0b0f1ae8;display:flex;align-items:center;justify-content:center;padding:14px} #card[hidden],#album[hidden]{display:none}
-  #cardbox{width:min(360px,100%);max-height:100%;overflow:auto;background:#10172b;border:1px solid #ffffff30;border-radius:18px;padding:14px;text-align:center}
-  #cardbox i{width:min(220px,60vw,34vh);margin:0 auto;border-radius:12px} #cardbox h3{margin:10px 0 4px} #cardbox p{margin:0 0 8px;font-size:14px;line-height:1.45;color:#c3cde6} #cardbox small{display:block;opacity:.6;margin-bottom:8px} #cardbox button{margin:4px} #cardbox .go{background:#24345e;border-color:#9fb6ff88}
-  #motifpanel .head{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 10px;font-size:15px;font-weight:600;text-align:left;color:#dbe6ff}
-  #motifpanel .head:active,#motifpanel .item:active{background:#ffffff22}
-  #motifpanel .chev{display:inline-block;width:14px;transition:transform .15s;color:#9fb6ff}
-  #motifpanel .grp.open .chev{transform:rotate(90deg)}
-  #motifpanel .cnt{margin-left:auto;font-weight:400;font-size:12px;opacity:.55}
-  #motifpanel .items{display:none;margin:0 2px 8px;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px}
-  #motifpanel .grp.open .items{display:grid}
-  #motifpanel .tile{position:relative;display:flex;flex-direction:column;align-items:stretch;padding:0 0 6px;background:#161d33;border:1px solid #ffffff1c;border-radius:10px;overflow:hidden;color:#cdd8f2;font-size:12px;line-height:1.2;text-align:center}
-  #motifpanel .tile i{display:block;aspect-ratio:1;background:url(icons/motifs.webp) 0 0/800% auto;margin-bottom:3px}
-  #motifpanel .tile span{padding:0 4px;margin:auto 0} #motifpanel .tile:active{background:#2a3860}
-  #motifpanel .tile.cur{border-color:#ffb866;color:#ffb866}
-  #motifpanel .tile.done::after{content:'✓';position:absolute;right:5px;top:5px;width:19px;height:19px;border-radius:50%;background:#2f9e6b;color:#fff;font-size:12px;font-weight:700;line-height:19px}
-  #motifpanel .item{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:10px;min-height:42px;padding:6px 12px;font-size:15px;text-align:left;color:inherit}
-  #motifpanel .item.cur{color:#ffb866;background:#ffffff12}
-  #menu{position:fixed;z-index:7;background:#10172bf5;border:1px solid #ffffff30;border-radius:14px;padding:6px;min-width:170px;box-shadow:0 8px 30px #000a;display:none}
-  #menu{box-sizing:border-box;max-height:calc(100vh - 84px);max-height:calc(100dvh - 84px);overflow:auto}
-  #menu.show{display:block} #menu button[hidden]{display:none}
-  #menu .sect span{flex:1} #menu .sect i{font-style:normal;color:#9fb6ff;transition:transform .15s} #menu .sect[aria-expanded=true] i{transform:rotate(90deg)} #menu .sub{margin-left:14px;border-left:1px solid #ffffff22}
-  @media (max-height:480px){ #menu.show{display:grid;grid-template-columns:1fr 1fr;column-gap:6px;width:max-content;max-width:94vw} }
-  #menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;border-radius:10px;min-height:44px;padding:8px 12px;font-size:15px;text-align:left}
-  #menu button.active{color:#ffb866}
-  #menu button.active svg{stroke:#ffb866}
-  #menu button:active{background:#ffffff22}
-  #lvlrow{display:flex;align-items:center;gap:8px;padding:2px 6px 2px 12px;min-height:44px;font-size:15px}
-  #lvlrow svg{width:20px;height:20px;stroke:#9fb6ff;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-  #lvlrow span{flex:1}
-  #menu #lvlrow button{width:38px;min-height:38px;padding:0;justify-content:center;font-size:20px;border:1px solid #ffffff30;background:#ffffff10}
-  #lvlrow b{min-width:24px;text-align:center}
-  #menu button svg{width:20px;height:20px;stroke:#9fb6ff;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-  [hidden]{display:none !important}
-  #update{background:#2fa86666;border-color:#2fa866;color:#fff;font-size:20px}
-  #gest{position:fixed;transform:translate(-50%,-100%);background:#000b;padding:5px 11px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap;z-index:5}
-  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px + var(--lift, 0px));transform:translateX(-50%);background:#000c;padding:9px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none}
-  #ioshint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#10172bf2;border:1px solid #ffffff40;border-radius:16px;padding:18px 20px;text-align:center;line-height:1.6;font-size:15px;z-index:5}
-  #ioshint button{margin-top:10px;min-height:40px}
-  #ioshint button,#tour button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:12px;padding:8px 14px}
-  #bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 22px);display:flex;gap:8px;justify-content:center;flex-wrap:wrap;pointer-events:none}
-  #bar button{pointer-events:auto}
-  button{font:inherit;color:#e8ecf5;background:#ffffff1c;border:1px solid #ffffff30;border-radius:14px;padding:12px 18px;min-height:48px;backdrop-filter:blur(6px)}
-  button:active{background:#ffffff40}
-  #msg{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 70px);text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;font-size:28px;font-weight:700;text-shadow:0 2px 20px #000}
-  #msg .okring{width:72px;height:72px;display:block;margin:0 auto 12px}
-  #msg .okring circle{fill:none;stroke:#9fb6ff;stroke-width:1.6;stroke-dasharray:176;stroke-dashoffset:176;transform:rotate(-90deg);transform-origin:center;animation:okdraw .9s .1s ease forwards}
-  #msg .okring path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:50;stroke-dashoffset:50;animation:okdraw .5s .85s ease forwards}
-  #msg .halo{position:absolute;left:50%;top:36px;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;border:1px solid #9fb6ff99;opacity:0;animation:okhalo 2.2s .8s ease-out forwards}
-  #msg .t{font-size:20px;font-weight:600;letter-spacing:.32em;text-transform:uppercase;padding-left:.32em;color:#e8ecf5}
-  @keyframes okdraw{to{stroke-dashoffset:0}}
-  @keyframes okhalo{0%{transform:scale(.7);opacity:.8}100%{transform:scale(3.6);opacity:0}}
-  #tour .ic svg{width:30px;height:30px;stroke:#7ee0a8;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-  #next{white-space:nowrap;display:block;margin:16px auto 0;padding:11px 24px;border-radius:22px;border:1px solid #9fb6ff88;background:#24345ee6;color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;text-shadow:none;visibility:hidden}
-  body.solved #next{visibility:visible;pointer-events:auto} #next:active{background:#3a5190}
-  body.solved #pvbox{visibility:hidden}
-  #fact{margin:12px auto 0;max-width:330px;padding:0 14px;box-sizing:border-box;font-size:13.5px;line-height:1.4;font-weight:400;color:#c3cde6;text-wrap:balance} #fact b{display:block;color:#e8ecf5;font-weight:600;margin-bottom:2px}
-  @media (orientation:portrait){ #fact{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(env(safe-area-inset-bottom) + 144px + var(--lift, 0px))} #next{position:fixed;left:50%;transform:translateX(-50%);margin:0;bottom:calc(env(safe-area-inset-bottom) + 88px + var(--lift, 0px))} }
-  @media (orientation:portrait) and (max-height:720px){ #msg{top:calc(env(safe-area-inset-top) + 10px)} #msg .okring{width:40px;height:40px;margin-bottom:6px} #msg .halo{top:20px} #msg .t{font-size:16px} #fact{position:static;margin:6px auto 0;font-size:12.5px;line-height:1.35} #fact b{display:none} }
-  @media (orientation:landscape) and (max-height:560px){ #msg{right:66%;top:50%;transform:translateY(-54%)} }
-  #msg .stars{color:#ffd34d;letter-spacing:.05em} #msg .stars i{font-style:normal;color:#ffffff30} #msg small.best{color:#7ee0a8;margin-top:4px}
-  #msg small.new{color:#ffd34d;margin-top:4px}
-  #msg small{display:block;font-size:14px;font-weight:400;margin-top:8px;letter-spacing:.08em;color:#aab6d6}
-  #keys{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;box-sizing:border-box;width:min(94vw,470px);max-height:88vh;overflow:auto;background:#10172bf7;border:1px solid #ffffff40;border-radius:16px;padding:16px 20px;font-size:14px;box-shadow:0 8px 34px #000a}
-  #keys[hidden]{display:none} #keys h3{margin:0 0 8px;font-size:17px} #keys table{width:100%;border-collapse:collapse} #keys td{padding:5px 0;border-top:1px solid #ffffff14;vertical-align:top} #keys td+td{text-align:right;padding-left:14px;color:#a9c8ff}
-  #keys button{display:block;margin:12px auto 0;padding:8px 26px;border-radius:10px;border:1px solid #ffffff40;background:#24345e;color:#fff;font-size:15px}
-  #work{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:#0a0e1a9c;opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s;pointer-events:none}
-  #work.on{opacity:1;visibility:visible}
-  #work .card{display:flex;align-items:center;gap:16px;background:#10172bf2;border:1px solid #ffffff30;border-radius:18px;padding:16px 22px 16px 18px;box-shadow:0 8px 34px #000a;max-width:86vw}
-  #work b{display:block;font-size:17px;margin-bottom:3px} #work span{font-size:13px;opacity:.75;font-variant-numeric:tabular-nums}
-  #workgrid{display:grid;grid-template-columns:repeat(3,13px);gap:4px;flex:none} #workgrid i{width:13px;height:13px;border-radius:3px;background:#ffffff24;transition:background .15s} #workgrid i.lit{background:#7fb2ff}
-  #work.busy.on #workgrid i{background:#7fb2ff;animation:workpulse 1.1s ease-in-out infinite} #workgrid i:nth-child(3n+2){animation-delay:.12s!important} #workgrid i:nth-child(3n){animation-delay:.24s!important} #workgrid i:nth-child(n+4){animation-delay:.18s} #workgrid i:nth-child(n+7){animation-delay:.36s}
-  @keyframes workpulse{0%,100%{opacity:.2;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
-  #pvbox{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:3;box-sizing:border-box;border-radius:4px;touch-action:manipulation;cursor:pointer}
-  #pvbox.off{background:#8d97b02e;border:1px dashed #ffffff30}
-  #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
-  #credit a{color:inherit}
-  #tour{position:fixed;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 20px));box-sizing:border-box;background:#10172bf0;border:1px solid #ffffff35;border-radius:18px;
-        padding:12px 14px 10px;z-index:6;display:none;box-shadow:0 6px 30px #0009;transition:border-color .3s}
-  #tour.show{display:block}
-  #tour .row{display:flex;align-items:center;gap:12px}
-  #tour .ic{font-size:30px;width:40px;text-align:center;flex:none}
-  #tour .tt{font-weight:700;font-size:17px}
-  #tour .tx{font-size:14px;opacity:.85;margin-top:2px;line-height:1.35}
-  #tour .ft{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
-  #tour .dots{display:flex;gap:5px}
-  #tour .dots i{width:7px;height:7px;border-radius:50%;background:#ffffff35}
-  #tour .dots i.d{background:#2fa866} #tour .dots i.c{background:#fff}
-  #tour .ft button{min-height:32px;padding:4px 12px;font-size:13px;border-radius:10px;margin-left:6px;white-space:nowrap}
-  @media (max-width:350px){ #tour .dots{display:none} #tour .ft{justify-content:flex-end} }
-  #tour.ok{border-color:#2fa866}
-  #tour.ok .ic{animation:pop .5s}
-  @keyframes pop{50%{transform:scale(1.4)}}
-  @media (orientation:landscape) and (max-height:560px){ #tour{left:10px;transform:none;width:min(290px,32vw)} #tour .ic{display:none} #tour .dots{display:none} #tour .ft{justify-content:flex-end} }
-  .finger{position:fixed;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:#ffffff55;border:2px solid #fff;box-shadow:0 0 14px #fff8;
-          pointer-events:none;z-index:4;opacity:0;transition:opacity .15s}
-  #spots i{position:fixed;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#ffc24a;border:2px solid #fff;box-shadow:0 0 0 2px #0008,0 0 12px #ffc24a;
-           pointer-events:none;z-index:3;animation:spot 1.2s ease-in-out infinite}
-  #spots i[hidden]{display:none}
-  #spots.middle i{background:#4ad8ff;box-shadow:0 0 0 2px #0008,0 0 12px #4ad8ff}
-  @keyframes spot{50%{transform:scale(1.35)}}
-  .ibtn.pulse{animation:pulse 1.2s infinite}
-  @keyframes pulse{50%{box-shadow:0 0 0 6px #4f7cff88;background:#4f7cff66}}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -292,16 +166,20 @@
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { SP, SIZE, CP, CR } from './js/consts.js';
-import { BLOB_CFG, brainMat, makePattern, basePattern, unpackCells } from './js/motifs.js';
-import { GENERATORS, MATERIALS, generate } from './js/generate.js';
+import { initTour } from './js/tour.js';
+import { initAlbum } from './js/albumui.js';
+import { initPwa, pageUrl, saveData } from './js/pwa.js';
+import { makeVolume } from './js/volume.js';
+import { SP, SIZE, CR } from './js/consts.js';
+import { brainMat, makePattern, basePattern, unpackCells } from './js/motifs.js';
+import { MATERIALS, generate } from './js/generate.js';
 import { makeLive } from './js/live.js';
 import { buildScan } from './js/scanmesh.js';
 import { buildRelief } from './js/relief.js';
 import * as P from './js/puzzle.js';
 import { photoMat, hasPhoto, storePhoto, photoPieces } from './js/photo.js';
 import { FACTS } from './js/facts.js';
-import { ACHIEVEMENTS, stickers, earned, addSticker } from './js/album.js';
+import { addSticker } from './js/album.js';
 import { t, lang, setLang, translatePage, missing } from './js/i18n.js';
 import { play, soundOn, setSound, unlockSound, setMusic } from './js/sound.js';
 
@@ -1099,40 +977,9 @@ function showCredit(m){ updateScanUI(m); const s = SCANS[m]; if (s && scanGeoms[
 if (window.ResizeObserver) new ResizeObserver(() => { const h = $('credit').offsetHeight; document.body.style.setProperty('--lift', Math.max(0, h + 9 - 22) + 'px'); }).observe($('credit'));
 const volMats = {}, stepsU = {value:14};            // samples per little cube: few while something moves, many for the still picture
 let seeMode = 1; try { seeMode = +(localStorage.getItem('cubeswap-see') ?? 1); } catch {}   // 0 solid slices, 1 dark is clear, 2 bright is clear
-// Real scan slices: every cell is a box whose faces show the scan itself (3D texture), so cut faces are genuine CT / MRI slices
-function makeVolume(key, buf){
-  const N = new Uint32Array(buf, 0, 1)[0], col = buf.byteLength >= 4 + N*N*N*4, data = new Uint8Array(buf, 4, N*N*N*(col ? 4 : 1)).slice();   // colour volumes (RGBA) or grey (1 byte)
-  const tex = new THREE.Data3DTexture(data, N, N, N);
-  tex.format = col ? THREE.RGBAFormat : THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.wrapS = tex.wrapT = tex.wrapR = THREE.RepeatWrapping; tex.needsUpdate = true;
-  volMats[key] = new THREE.ShaderMaterial({
-    transparent:true, depthWrite:false,
-    uniforms:{vol:{value:tex}, uShift:{value:new THREE.Vector3()}, uMode:{value:seeMode % 3}, uRainbow:{value:seeMode >= 3 ? 1 : 0}, uHalf:{value:SIZE*0.996/2}, uUVWScale:{value:1/(3*SIZE)}, uSteps:stepsU, uWin:{value:new THREE.Vector2(...(SCANS[key].win || [0.1, 0.75]))}},
-    vertexShader:'attribute vec3 aUVW; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo; varying vec3 vL; void main(){ vUVW = aUVW; vP = position; vL = normalize((inverse(modelMatrix) * vec4(-0.55, 0.65, 0.55, 0.0)).xyz); vRo = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:`precision highp sampler3D; uniform sampler3D vol; uniform vec3 uShift; uniform int uMode; uniform int uRainbow; uniform float uHalf; uniform float uUVWScale; uniform vec2 uWin; uniform int uSteps; varying vec3 vL; varying vec3 vUVW; varying vec3 vN; varying vec3 vP; varying vec3 vRo;
-      vec3 rainbow(float t){ float h = clamp(t, 0.0, 1.0) * 0.78; vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return k * mix(0.25, 1.0, smoothstep(0.0, 0.2, t)); }   // red, orange, yellow, green, blue, indigo, violet
-      vec3 tint(vec3 c){ return uRainbow == 1 ? rainbow(dot(c, vec3(0.3, 0.55, 0.15))) : c; }
-      vec3 samp(vec3 u){ vec3 q = clamp(u, 0.002, 0.998) - uShift; ${col ? 'return texture(vol, q).rgb;' : 'return texture(vol, q).rrr;'} }
-      void main(){
-        if (uMode == 0){ float l = 0.8 + 0.2 * max(dot(normalize(vN), normalize(vec3(0.3, 0.5, 0.8))), 0.0); gl_FragColor = vec4(tint(samp(vUVW)) * vec3(0.97, 0.98, 1.0) * l, 1.0); return; }
-        // see-through: march through this little box; the darkest (or brightest) tissue is clear, the rest becomes translucent
-        vec3 d = normalize(vP - vRo); vec3 inv = 1.0 / d; vec3 tb = (sign(d) * uHalf - vP) * inv; float tEx = max(min(tb.x, min(tb.y, tb.z)), 0.0);
-        float dt = tEx / float(uSteps); float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));      // every pixel starts a little deeper or shallower: no wood grain
-         vec3 L = normalize(vL) * 0.016; vec3 acc = vec3(0.0); float A = 0.0;
-        for (int s = 0; s < uSteps && A < 0.98; s++){
-          float t = (float(s) + j) * dt; vec3 c = samp(vUVW + d * t * uUVWScale); float lum = dot(c, vec3(0.3, 0.55, 0.15));
-          float o = uMode == 1 ? smoothstep(uWin.x, uWin.y, lum) : 1.0 - smoothstep(0.25, 0.9, lum);
-          if (o < 0.01) continue;
-          float slope = (lum - dot(samp(vUVW + d * t * uUVWScale + L), vec3(0.3, 0.55, 0.15))) * (uMode == 1 ? 1.0 : -1.0);     // tissue that thins out towards the light is lit, the other side lies in shadow
-          float a = 1.0 - exp(-o * dt * 6.0); acc += (1.0 - A) * a * tint(c) * clamp(0.92 + slope * 3.2, 0.3, 1.5); A += (1.0 - A) * a;
-        }
-        if (A < 0.004) discard; gl_FragColor = vec4(acc / A, A);
-      }`});
-  return slots.map(s => {
-    const g = new THREE.BoxGeometry(SIZE*0.996, SIZE*0.996, SIZE*0.996), P = g.attributes.position, uvw = new Float32Array(P.count*3), c = s.clone().multiplyScalar(SIZE/SP);
-    for (let k=0;k<P.count;k++){ uvw[k*3] = (c.x + P.getX(k))/(3*SIZE) + .5; uvw[k*3+1] = (c.y + P.getY(k))/(3*SIZE) + .5; uvw[k*3+2] = (c.z + P.getZ(k))/(3*SIZE) + .5; }
-    g.setAttribute('aUVW', new THREE.BufferAttribute(uvw, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.count*3), 3));
-    g.userData.volume = g.userData.keep = true; return g;
-  });
+function volumePieces(key, buf){
+  const {material, geoms} = makeVolume(buf, {win:SCANS[key].win, seeMode, stepsU, slots});
+  volMats[key] = material; return geoms;
 }
 // download with progress; report(fraction or null, megabytes)
 async function download(file, report){
@@ -1148,7 +995,7 @@ function loadScan(key){
   if (scanGeoms[key]) return Promise.resolve(scanGeoms[key]);
   return scanJobs[key] ||= (async () => {
     const S = SCANS[key], buf = await download(S.file, (f, mb) => showProgress(key, f, f === null ? t('Loading scan – {mb} MB', {mb:mb.toFixed(1)}) : t('Loading scan')));
-    const geoms = S.vol ? makeVolume(key, buf) : (await inBackground({scan:{buf, color:S.color, rot:S.rot, relief:S.relief, fill:S.fill}}, f => showProgress(key, f, t('Cutting into 27 cubes')), () => ({geoms:S.relief ? buildRelief(buf, S.relief) : buildScan(buf, S.color, S.rot, S.fill), mat:'brainMat'}))).geoms;
+    const geoms = S.vol ? volumePieces(key, buf) : (await inBackground({scan:{buf, color:S.color, rot:S.rot, relief:S.relief, fill:S.fill}}, f => showProgress(key, f, t('Cutting into 27 cubes')), () => ({geoms:S.relief ? buildRelief(buf, S.relief) : buildScan(buf, S.color, S.rot, S.fill), mat:'brainMat'}))).geoms;
     geoms.forEach(g => { if (g) g.userData.keep = true; });
     return scanGeoms[key] = geoms;
   })().finally(() => { delete scanJobs[key]; });                    // after a failure it is tried again the next time it is picked
@@ -1539,44 +1386,10 @@ function tap(x, y, now = performance.now()){                      // now: when t
 
 /* ---------- install as an app, share ---------- */
 function toast(t){ const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.opacity = 0, 2200); }
-let swReg = null;
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r => swReg = r).catch(() => {});
-// The scans are big (about 40 MB): an installed app fetches them for offline use by itself, in the browser only on request.
-const saveData = () => !!(navigator.connection && navigator.connection.saveData);
-let offlineBusy = false;
-async function offlineState(){                      // are all scans on the device?
-  if (!('caches' in window)) return false;
-  for (const k in SCANS) if (!(await caches.match(SCANS[k].file, {ignoreSearch:true}))) return false;
-  return true;
-}
-async function offlineLabel(){ if (!offlineBusy) $('offlinetxt').textContent = t(await offlineState() ? 'All pictures work offline ✓' : 'Save all pictures for offline (40 MB)'); }
-async function saveOffline(quiet){
-  if (offlineBusy) return;
-  const reg = await navigator.serviceWorker.ready; if (!reg.active) return;
-  if (await offlineState()){ if (!quiet) toast(t('All pictures work offline ✓')); return; }
-  const ch = new MessageChannel(); offlineBusy = true; if (!quiet) toast(t('Saving the pictures for offline use …'));
-  ch.port1.onmessage = e => {
-    const {done, total, end, failed} = e.data; $('offlinetxt').textContent = t('Saving … {k} of {n}', {k:done, n:total});
-    if (end){ offlineBusy = false; offlineLabel(); if (!quiet) toast(t(failed ? 'Not all pictures could be saved – try again later' : 'All pictures work offline ✓')); }
-  };
-  reg.active.postMessage('scans', [ch.port2]);
-}
-
-// ---- automatic update: compare the page we are running with the one on the server ----
-// The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
-const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const history_ = window.history;
-const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href, new URL('js/i18n.js', pageUrl).href, new URL('js/facts.js', pageUrl).href, new URL('js/album.js', pageUrl).href, new URL('js/photo.js', pageUrl).href];   // the game is more than one file: all of them count for updates
-let runningHash = null, updateReady = false;
-async function runningPageHash(){
-  try { if ('caches' in window){
-    let all = '';
-    for (const u of CODE_FILES){ const r = await caches.match(u, {ignoreSearch:true}); if (!r) return null; all += await r.text(); }
-    return hashText(all);
-  } } catch {}
-  return null;
-}
+const pwa = initPwa({toast, SCANS, save:() => saveGame(), inProgress:() => gameInProgress(),
+  settings:() => ({level, motif: motifPref, glass: glassMode, preview: previewOn, mode: curMode()})});
+const {offlineLabel, checkForUpdate} = pwa;
 const gameInProgress = () => moves > 0 && !solved;
 /* ---------- keep the game when the phone discards the page in the background ---------- */
 function saveGame(){
@@ -1590,49 +1403,6 @@ function saveGame(){
 setInterval(saveGame, 2000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 addEventListener('pagehide', saveGame);
-function applyUpdate(){
-  saveGame();
-  // keep the player's progress and settings across the reload
-  try { sessionStorage.setItem('cubeswap-resume', JSON.stringify({level, motif: motifPref, glass: glassMode, preview: previewOn, mode: curMode()})); } catch {}
-  location.reload();
-}
-async function checkForUpdate(){
-  if (!navigator.onLine || updateReady) return;
-  try {
-    if (swReg) swReg.update().catch(() => {});
-    if (runningHash === null) runningHash = await runningPageHash();
-    let all = '';
-    for (const u of CODE_FILES){ const res = await fetch(u, {cache:'no-store'}); if (!res.ok) return; all += await res.text(); }
-    const latest = hashText(all);
-    if (runningHash === null){ runningHash = latest; return; }
-    if (latest !== runningHash){
-      updateReady = true;
-      if (!gameInProgress()) applyUpdate();                         // nothing to lose: just load the new version
-      else { $('update').hidden = false; toast(t('A new version is ready – tap ⟳ at the bottom (or it loads after this level)')); }
-    }
-  } catch {}
-}
-$('update').onclick = applyUpdate;
-setTimeout(checkForUpdate, 4000);                                   // shortly after start
-setInterval(checkForUpdate, 30*60*1000);                            // every 30 minutes
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });   // app comes back to the front
-addEventListener('online', checkForUpdate);
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-let installEvt = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!standalone) $('install').hidden = false; });
-addEventListener('appinstalled', () => { $('install').hidden = true; toast(t('Installed – find Cube Swap on your home screen')); });
-if (isIOS && !standalone) $('install').hidden = false;       // iOS has no install prompt: show how to do it
-$('install').onclick = async () => {
-  if (installEvt){ installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('install').hidden = true; installEvt = null; }
-  else $('ioshint').hidden = false;
-};
-if ('serviceWorker' in navigator){
-  $('offline').hidden = false; $('offline').onclick = () => saveOffline();
-  if (standalone && !saveData()) setTimeout(() => saveOffline(true), 9000);
-  addEventListener('appinstalled', () => saveOffline(true));
-}
-$('ioshintclose').onclick = () => { $('ioshint').hidden = true; };
 // picture of the cube right now (rendered on demand, so it works without keeping the drawing buffer)
 // A small JPEG of the cube is prepared as soon as the menu opens, so Share does not have to wait for a big PNG
 // (a slow share also loses the browser's "user just tapped" permission).
@@ -1704,122 +1474,13 @@ $('photofile').onchange = async e => {
   if (await newLevel()) toast(t('Look straight at the front to see the whole photo'));
 };
 
-/* ---------- the album ---------- */
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-function openAlbum(){
-  endTour();
-  const a = stickers(doneMotifs), got = new Set(earned(a, ALL_MOTIFS).map(x => x.id)), body = $('albumbody');
-  body.textContent = ''; $('albumcount').textContent = t('{k} of {n}', {k:ALL_MOTIFS.filter(m => a[m]).length, n:ALL_MOTIFS.length});
-  const badges = el('div', 'badges');
-  for (const x of ACHIEVEMENTS) badges.appendChild(el('span', got.has(x.id) ? 'got' : '', x.icon + ' ' + x[lang]));
-  body.appendChild(badges);
-  for (const g of $('motif').querySelectorAll('optgroup')){
-    const list = [...g.querySelectorAll('option')].map(o => o.value).filter(m => ALL_MOTIFS.includes(m)); if (!list.length) continue;
-    body.appendChild(el('h4', '', g.label));
-    const grid = el('div', 'grid');
-    for (const m of list){
-      const e = a[m], b = el('button', 'card' + (e ? '' : ' open')), pic = el('i');
-      pic.style.backgroundPosition = spriteAt(m); b.append(pic, el('span', '', MOTIF_NAME[m]), el('em', '', e && e.stars ? '★'.repeat(e.stars) : ''));
-      b.onclick = () => showCard(m, e); grid.appendChild(b);
-    }
-    body.appendChild(grid);
-  }
-  $('card').hidden = true; $('album').hidden = false;
-}
-function showCard(m, e){
-  const c = $('cardbox'); c.textContent = '';
-  const pic = el('i'); pic.style.backgroundPosition = spriteAt(m);
-  const play_ = el('button', 'go', t('Play this picture')); play_.onclick = () => { if (moves > 0 && !solved && !confirm(t('Start a new puzzle?'))) return; closeAlbum(); pickMotif(m); };
-  const back = el('button', '', t('Back')); back.onclick = () => { $('card').hidden = true; };
-  c.append(pic, el('h3', '', MOTIF_NAME[m]), el('p', '', e ? fact(m) : t('Solve this picture to learn something about it.')));
-  if (e) c.append(el('small', '', t(e.n === 1 ? 'Solved once' : 'Solved {n} times', {n:e.n})));
-  c.append(play_, back); $('card').hidden = false;
-}
-const closeAlbum = () => { $('album').hidden = true; };
-$('albumbtn').onclick = openAlbum; $('albumclose').onclick = closeAlbum;
+/* ---------- the album (js/albumui.js) ---------- */
+const {closeAlbum} = initAlbum({ALL_MOTIFS, MOTIF_NAME, spriteAt, fact, pickMotif, endTour:() => endTour(), inProgress:() => gameInProgress(), get doneMotifs(){ return doneMotifs; }});
 
-/* ---------- interactive tour: fingers show each gesture, the step is done when the player does it ---------- */
-const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-const TOUR_TOUCH = [
-  {ic:'👆', t:'Turn the cube', x:'Drag with one finger.', ev:'rotate', demo:'rotate'},
-  {ic:'🔀', t:'Swap two cubes', x:'Tap one cube, then another one.', x2:'Now tap a second cube.', ev:'swap', demo:'swap', not:'rubik'},
-  {ic:'🔍', t:'Zoom', x:'Two fingers: pinch open or closed. Twist and move the cube at the same time.', ev:'zoom', demo:'zoom'},
-  {ic:'⟳', t:'Roll', x:'Two fingers: twist them around each other.', ev:'roll', demo:'roll'},
-  {ic:'✥', t:'Move a side layer', x:'Hold one finger on a dot – the middle cube of a side – until its layer shimmers. Then slide it out.', ev:'side', demo:'side', not:'rubik'},
-  {ic:'🧲', t:'Join again', x:'Tap the moved part and its neighbour with two fingers at the same time.', ev:'merge', demo:'merge', not:'rubik'},
-  {ic:'✥', t:'Move the middle layer', x:'Hold one finger on a dot – the middle cube of an edge – until the layer in between shimmers. Then slide it out. A finger on the seam between two cubes holds both layers.', ev:'middle', demo:'middle', not:'rubik'},
-  {ic:'📦', t:'Pack together', x:'Double-tap beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
-  {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a whole layer. Start beside the cube to turn the view.", ev:'turn', demo:'turnlayer', only:'rubik'},
-  {ic:'🌀', t:'Turn a cube', x:'Super Heavy: tap a cube, then drag over it. It turns and clicks into place. The ⟳ button shows what is still turned wrong.', ev:'rotcube', demo:'rotcube', only:'heavy'},
-  {ic:'↩', t:'Undo', x:'Undo takes back any step – swaps and moves.', ev:'undo', demo:'undo'},
-];
-const TOUR_MOUSE = [
-  {ic:'🖱️', t:'Turn the cube', x:'Drag with the mouse.', ev:'rotate', demo:'rotate'},
-  {ic:'🔀', t:'Swap two cubes', x:'Click one cube, then another one.', x2:'Now click a second cube.', ev:'swap', demo:'swap', not:'rubik'},
-  {ic:'✥', t:'Move a side layer', x:'Hold the mouse button on a dot – the middle cube of a side – until its layer shimmers, then drag. Or drag with the right button at once. A right-click puts it back.', ev:'side', demo:'side', not:'rubik'},
-  {ic:'✥', t:'Move the middle layer', x:'Hold the mouse button on a dot – the middle cube of an edge – until the layer in between shimmers, then drag.', ev:'middle', demo:'middle', not:'rubik'},
-  {ic:'🔍', t:'Zoom', x:'Turn the mouse wheel.', ev:'zoom', demo:null},
-  {ic:'📦', t:'Pack together', x:'Double-click beside the cube: everything goes back to its place.', ev:'pack', demo:'pack'},
-  {ic:'🧊', t:'Turn a layer', x:"Rubik's Cube: drag across the cubes to turn a layer.", ev:'turn', demo:'turnlayer', only:'rubik'},
-  {ic:'🌀', t:'Turn a cube', x:'Super Heavy: click a cube, then drag over it.', ev:'rotcube', demo:'rotcube', only:'heavy'},
-  {ic:'↩', t:'Undo', x:'Undo takes back any step.', ev:'undo', demo:'undo'},
-];
-const CHECK_SVG = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.8 2.8L16.5 9.5"/></svg>';
-const tour = {on:false, steps:TOUCH ? TOUR_TOUCH : TOUR_MOUSE, i:0, acc:0, done:false, t0:0, plan:null};
-function tourShow(){
-  const el = $('tour'), st = tour.steps[tour.i];
-  el.classList.add('show'); el.classList.remove('ok');
-  $('tourskip').hidden = false; $('tourend').textContent = t('✕ Close');
-  el.querySelector('.ic').textContent = st.ic; el.querySelector('.tt').textContent = t(st.t); el.querySelector('.tx').textContent = t(st.x);
-  el.querySelector('.dots').innerHTML = tour.steps.map((_,k) => `<i class="${k<tour.i?'d':k===tour.i?'c':''}"></i>`).join('');
-  $('undo').classList.toggle('pulse', st.ev === 'undo');
-  tour.acc = 0; tour.done = false; tour.t0 = performance.now(); tour.plan = null;
-  tour.settle = ['side','middle','merge','pack'].includes(st.demo) ? (st.demo === 'pack' ? 1.2 : 1) : 0;
-  if ((st.ev === 'side' || st.ev === 'middle') && !isWhole()) packTogether();      // a layer can only be learned on the whole cube
-}
-const isWhole = () => SOFF.every(o => o.lengthSq() < 1e-3);
-// what a pulled group of cubes is: a layer on the side, the middle layer, or something else (two layers, a row, a cube)
-function layerKind(slots){
-  const a = slots.length === 9 ? [0,1,2].find(k => slots.every(t => slotCoord(t, k) === slotCoord(slots[0], k))) : undefined;
-  return a === undefined ? 'other' : slotCoord(slots[0], a) === 1 ? 'middle' : 'side';
-}
-function startTour(){
-  tour.steps = (TOUCH ? TOUR_TOUCH : TOUR_MOUSE).filter(st => (!st.only || st.only === curMode()) && st.not !== curMode());
-  tour.on = true; tour.i = 0; tourShow();
-}
-function endTour(){
-  tour.on = false; showSpots([]); $('tour').classList.remove('show'); $('undo').classList.remove('pulse');
-  $('f0').style.opacity = $('f1').style.opacity = 0;
-  try { localStorage.setItem('cubeswap-tour', '1'); } catch {}
-}
-function tourNext(){
-  tour.i++;
-  if (tour.i < tour.steps.length) return tourShow();
-  // finished
-  const el = $('tour'); el.classList.add('ok'); $('undo').classList.remove('pulse');
-  el.querySelector('.ic').innerHTML = CHECK_SVG; el.querySelector('.tt').textContent = t("You're ready");
-  el.querySelector('.tx').textContent = t('Bring every piece back to its place. Open ☰ → How to play to see this tour again.');
-  el.querySelector('.dots').innerHTML = tour.steps.map(() => '<i class="d"></i>').join('');
-  $('tourskip').hidden = true; $('tourend').textContent = t('▶ Play');
-  tour.done = true; tour.plan = null; showSpots([]); $('f0').style.opacity = $('f1').style.opacity = 0;
-}
-function tourEv(name, amount){
-  if (!tour.on || tour.done) return;
-  const st = tour.steps[tour.i];
-  if (name === 'select' && st.x2){ $('tour').querySelector('.tx').textContent = t(st.x2); return; }
-  if (name !== st.ev){
-    if ((st.ev === 'side' || st.ev === 'middle') && ['side','middle','other'].includes(name)){       // the wrong part: say so and put it back
-      $('tour').querySelector('.tx').textContent = t('That was a different part. Hold exactly on a dot.');
-      setTimeout(() => { if (tour.on && !tour.done && tour.steps[tour.i] === st && !pull && !isWhole()) packTogether(); }, 900);
-    }
-    return;
-  }
-  if (name === 'rotate'){ tour.acc += amount; if (tour.acc < 160) return; }
-  tour.done = true; $('tour').classList.add('ok'); $('tour').querySelector('.ic').innerHTML = CHECK_SVG;
-  $('f0').style.opacity = $('f1').style.opacity = 0;
-  setTimeout(() => { if (tour.on && tour.done && tour.steps[tour.i] === st) tourNext(); }, 900);      // not if the tour was closed or started again
-}
-$('tourbtn').onclick = () => { if (tour.on) endTour(); else startTour(); };
+/* ---------- interactive tour (js/tour.js) ---------- */
+const {tour, startTour, endTour, tourEv, tourFrame, layerKind} = initTour({camera, root, cubes, slots, V, SOFF, AXDIR, pointers, pickCube, slotCoord, slotDisp, packTogether, clampDist, curMode,
+  get pull(){ return pull; }, get busy(){ return busy; }, get state(){ return state; }, get dist(){ return dist; }, set dist(v){ dist = v; }});
+
 // ☰ menu: share, how to play, install
 $('menubtn').onclick = e => {
   e.stopPropagation(); const open = $('menu').classList.toggle('show'); if (!open) setTimeout(applyPendingLevel, 0);
@@ -1839,90 +1500,6 @@ $('menu').addEventListener('click', e => {
   if (e.target.closest('#lvlrow')) return; setTimeout(closeMenu, 0);
 });
 addEventListener('pointerdown', e => { if (!$('menu').contains(e.target) && e.target !== $('menubtn') && !$('menubtn').contains(e.target) && $('menu').classList.contains('show')) closeMenu(); });
-$('tourskip').onclick = () => { if (tour.on && !tour.done) tourNext(); };
-$('tourend').onclick = endTour;
-
-// where things are on the screen
-function slotScreen(s){
-  const v = cubes[state[s]].getWorldPosition(new THREE.Vector3()).project(camera);
-  return [(v.x+1)/2*innerWidth, (1-v.y)/2*innerHeight];
-}
-const visibleAt = (s, p) => { const c = pickCube(p[0], p[1]); return !!c && c.userData.slot === s; };
-function okScreen(p){                  // not under the HUD, the preview, the tour card or the edges
-  const card = $('tour').getBoundingClientRect(), tools = $('tools').getBoundingClientRect();
-  if (p[1] < 40 || p[1] > tools.top - 12 || p[0] < 28 || p[0] > innerWidth - 28) return false;
-  if (p[0] > card.left - 12 && p[0] < card.right + 12 && p[1] > card.top - 12 && p[1] < card.bottom + 12) return false;
-  { const rc = $('pvbox').getBoundingClientRect(); if (p[0] > rc.left - 12 && p[1] < rc.bottom + 12) return false; }
-  return true;
-}
-function visibleSlots(){ const r = []; for (let s=0;s<27;s++){ const p = slotScreen(s); if (okScreen(p) && visibleAt(s, p)) r.push([s, p]); } return r; }
-function cubeCenter(){ const v = root.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x+1)/2*innerWidth, (1-v.y)/2*innerHeight]; }
-function freeArea(){                     // a spot beside the cube where two fingers fit (or null)
-  const top = 40, bottom = $('tools').getBoundingClientRect().top - 10;
-  const free = p => okScreen(p) && !pickCube(p[0], p[1]);
-  let best = null, bd = -Infinity;
-  for (let y = top+20; y < bottom-20; y += 20) for (let x = 40; x < innerWidth-40; x += 20) for (const vert of [false, true]){
-    const pts = [-85,-45,0,45,85].map(o => vert ? [x, y+o] : [x+o, y]);
-    if (!pts.every(free)) continue;
-    const c = cubeCenter(), d = -Math.abs(Math.hypot(x-c[0], y-c[1]) - 220) - (vert ? 30 : 0);   // close to the cube, but not on it
-    if (d > bd){ bd = d; best = [x, y, vert]; }
-  }
-  return best;
-}
-// Where a finger can hold the layer of this step: on each side that faces the player, the middle cube (side layer) or the middle cubes of its
-// edges (middle layer). Best first, with the direction on the screen in which the demo pulls it away from the centre.
-function tourSpots(kind){
-  const r = [], w = [9,3,1], onScreen = v => { const d = v.clone().applyQuaternion(root.quaternion), l = Math.hypot(d.x, d.y); return l > .2 ? [d.x/l, -d.y/l] : [0,-1]; };
-  for (let k=0;k<3;k++) for (const out of [1,-1]){
-    const face = AXDIR[k].clone().multiplyScalar(out), n = face.clone().applyQuaternion(root.quaternion); if (n.z <= .25) continue;
-    const edges = kind === 'side' ? [null] : [0,1,2].filter(j => j !== k).flatMap(j => [[j,1],[j,-1]]);
-    for (const e of edges){
-      const s = 13 + out*w[k] + (e ? e[1]*w[e[0]] : 0), p = slots[s].clone().multiplyScalar(V.k).add(face.clone().multiplyScalar(SIZE/2));
-      root.localToWorld(p); p.project(camera); const q = [(p.x+1)/2*innerWidth, (1-p.y)/2*innerHeight];
-      if (!okScreen(q) || !visibleAt(s, q)) continue;
-      const away = e ? AXDIR[e[0]].clone().multiplyScalar(e[1]) : face;
-      r.push({s, q, d:onScreen(away), score:n.z + (n.y > .3 ? .3 : 0) + (e ? Math.max(0, onScreen(away)[0])*.1 : 0)});
-    }
-  }
-  return r.sort((a, b) => b.score - a.score);
-}
-function showSpots(list, kind){
-  const box = $('spots');
-  while (box.children.length < list.length) box.appendChild(document.createElement('i'));
-  box.className = kind || '';
-  [...box.children].forEach((el, i) => { const p = list[i]; el.hidden = !p; if (p){ el.style.left = p.q[0]+'px'; el.style.top = p.q[1]+'px'; } });
-}
-function tourPlan(kind){
-  const c = cubeCenter();
-  if (kind === 'rotate' || kind === 'zoom' || kind === 'roll') return {c};
-  if (kind === 'rotcube' || kind === 'turnlayer'){ const vis = visibleSlots().sort((a,b) => Math.hypot(a[1][0]-c[0], a[1][1]-c[1]) - Math.hypot(b[1][0]-c[0], b[1][1]-c[1])); return vis.length ? {a:vis[0][1]} : {c}; }
-  if (kind === 'swap'){
-    const vis = visibleSlots(); if (vis.length < 2) return {c};
-    let best = null, bd = 0;
-    for (const a of vis) for (const b of vis){ const d = Math.hypot(a[1][0]-b[1][0], a[1][1]-b[1][1]); if (d > bd && d < 220){ bd = d; best = [a[1], b[1]]; } }
-    return best ? {a:best[0], b:best[1]} : {c};
-  }
-  if (kind === 'side' || kind === 'middle'){ const best = tourSpots(kind)[0]; return best ? {a:best.q, d:best.d} : {c}; }
-  if (kind === 'merge'){                 // a moved part and a neighbour it fits to
-    let best = null, bd = 1e9;
-    const vis = visibleSlots();
-    for (const [s, ps] of vis) for (const [t, pt] of vis){
-      const man = [0,1,2].reduce((m,ax) => m + Math.abs(slotCoord(s,ax)-slotCoord(t,ax)), 0);
-      if (man !== 1 || slotDisp(s).distanceTo(slotDisp(t)) <= 0.05) continue;
-      const d = Math.hypot(ps[0]-pt[0], ps[1]-pt[1]); if (d > 40 && d < bd){ bd = d; best = [ps, pt]; }
-    }
-    return best ? {a:best[0], b:best[1]} : {none:true};
-  }
-  if (kind === 'pack'){ const f = freeArea(); return f ? {c:[f[0], f[1]], vert:f[2]} : {zoomOut:true}; }
-  if (kind === 'undo'){ const r = $('undo').getBoundingClientRect(); return {c:[r.left+r.width/2, r.top+r.height/2]}; }
-  return null;
-}
-function placeFinger(id, p, press){
-  const el = $(id);
-  if (!p){ el.style.opacity = 0; return; }
-  el.style.left = p[0]+'px'; el.style.top = p[1]+'px'; el.style.opacity = 1;
-  el.style.transform = `scale(${press ? 0.8 : 1})`; el.style.background = press ? '#ffffffaa' : '#ffffff55';
-}
 // Where the card lies over the cube, the cube moves up and, if that is not enough, gets a little smaller.
 function makeRoom(fk){
   let lift = 0, zoom = 1;
@@ -1939,50 +1516,6 @@ function makeRoom(fk){
   const k = Math.abs(lift - tourLift) < .5 && Math.abs(zoom - camera.zoom) < .003 ? 1 : 1 - Math.pow(.85, fk);      // the last bit in one step
   tourLift += (lift - tourLift)*k; camera.zoom += (zoom - camera.zoom)*k; applyView(); touch();
 }
-function tourFrame(now){
-  if (!tour.on) return;
-  { const st = tour.steps[tour.i], teach = !tour.done && st && (st.demo === 'side' || st.demo === 'middle') && !pull && !busy && !V.intro && !tour.settle && isWhole();
-    showSpots(teach ? tourSpots(st.demo) : [], teach ? st.demo : ''); }
-  { const tr = $('tools').getBoundingClientRect(); $('tour').style.bottom = (tr.height ? innerHeight - tr.top + 10 : $('bar').offsetHeight + 8) + 'px'; }
-  const st = tour.steps[tour.i];
-  if (tour.settle && pointers.size > 0) tour.settle = 0;              // the player takes over
-  if (tour.settle){                                                  // bring the cube back to a comfortable size for this step
-    const target = camera.userMin * tour.settle;
-    dist += (target - dist) * 0.08; root.position.multiplyScalar(0.9);
-    if (Math.abs(target - dist) < 0.05 && root.position.length() < 0.02){ tour.settle = 0; tour.plan = null; tour.t0 = now; }
-  }
-  if (tour.done || !st || !st.demo || pointers.size > 0 || pull || busy || V.intro || tour.settle){ placeFinger('f0'); placeFinger('f1'); return; }
-  const P = 2600, cyc = Math.floor((now - tour.t0) / P), u = ((now - tour.t0) % P) / P;
-  if (!tour.plan || tour.plan.cyc !== cyc){ tour.plan = tourPlan(st.demo) || {}; tour.plan.cyc = cyc; }   // re-plan every cycle (the view may have changed)
-  const pl = tour.plan, ease = v => v<0 ? 0 : v>1 ? 1 : v*v*(3-2*v);
-  let f0 = null, f1 = null, pr0 = false, pr1 = false;
-  const on = u > .08 && u < .85, m = ease((u-.2)/.5);
-  if (pl.zoomOut){ dist = clampDist(dist*1.03); if (now - (tour.lastZ||0) > 250){ tour.plan = null; tour.lastZ = now; } }
-  else if (pl.none){                    // nothing separated (any more): show how to pull a row out first
-    $('tour').querySelector('.tx').textContent = t('First pull a layer out: hold one finger on the middle cube of a side, then slide. After that tap the layer and its neighbour with two fingers.');
-  }
-  else switch (st.demo){
-    case 'rotate': if (on) { f0 = [pl.c[0]-80 + 160*m, pl.c[1] + 30*Math.sin(m*3)]; pr0 = true; } break;
-    case 'swap':
-      if (pl.a){ if (u > .1 && u < .32) { f0 = pl.a; pr0 = u > .18 && u < .26; } else if (u > .45 && u < .7) { f0 = pl.b; pr0 = u > .53 && u < .62; } }
-      break;
-    case 'zoom': if (on){ const r = 30 + 60*m; f0 = [pl.c[0]-r*.8, pl.c[1]+r*.6]; f1 = [pl.c[0]+r*.8, pl.c[1]-r*.6]; pr0 = pr1 = true; } break;
-    case 'roll': if (on){ const a = -0.5 + 1.3*m; f0 = [pl.c[0]-65*Math.cos(a), pl.c[1]-65*Math.sin(a)]; f1 = [pl.c[0]+65*Math.cos(a), pl.c[1]+65*Math.sin(a)]; pr0 = pr1 = true; } break;
-    case 'side': case 'middle':
-      { const p = pl.a || pl.c, d = pl.d || [0,-1], w = 85*ease((u-.45)/.32); if (on){ f0 = [p[0]+d[0]*w, p[1]+d[1]*w]; pr0 = u > .14; } }
-      break;
-    case 'merge': if (pl.a && u > .2 && u < .55){ f0 = pl.a; f1 = pl.b; pr0 = pr1 = u > .3 && u < .42; } break;
-    case 'turnlayer': if (pl.a && u > .15 && u < .65){ f0 = [pl.a[0] + 100*ease((u-.15)/.5), pl.a[1]]; pr0 = true; } break;
-    case 'rotcube':
-      if (pl.a){ if (u > .08 && u < .3){ f0 = pl.a; pr0 = u > .14 && u < .24; } else if (u >= .34 && u < .74){ f0 = [pl.a[0] + 90*ease((u-.34)/.4), pl.a[1]]; pr0 = true; } }
-      break;
-    case 'pack': case 'undo':
-      if (u > .15 && u < .6){ f0 = pl.c; pr0 = (u > .22 && u < .3) || (st.demo === 'pack' && u > .36 && u < .44); }
-      break;
-  }
-  placeFinger('f0', f0, pr0); placeFinger('f1', f1, pr1);
-}
-
 /* ---------- loop ---------- */
 let lastFrameT = performance.now();
 // ---- draw only when something changed, and only as finely as the device manages while things move ----
@@ -2082,7 +1615,7 @@ frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
 if (!tourSeen) setTimeout(function go(){ let closed = false; try { closed = !!localStorage.getItem('cubeswap-tour'); } catch {} if (!closed && !tour.on) pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, missing, get puzzle(){return puzzle}, playPuzzle, get moves(){return moves}, get solved(){return solved}, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return pwa.updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, missing, get puzzle(){return puzzle}, playPuzzle, get moves(){return moves}, get solved(){return solved}, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>

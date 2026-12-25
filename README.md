@@ -34,7 +34,7 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - English and German (js/i18n.js): follows the device, switch in ☰. A new text needs an entry there; `node tools/test.js` reports missing ones.
 
 ## Files
-- `index.html` – game logic, input, tour · `js/motifs.js` – motif generators (pebbles, Lego, plants …) · `js/consts.js` – shared sizes · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
+- `index.html` + `style.css` – game logic and input · `js/tour.js` (tutorial), `js/albumui.js` (album), `js/pwa.js` (offline, update, install), `js/volume.js` (CT/MRI shader) · `js/motifs.js` – motif generators (pebbles, Lego, plants …) · `js/consts.js` – shared sizes · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
 - `models/brain.bin` – reduced brain model · `tools/reduce_model.py` + `.github/workflows/reduce-model.yml` – reduce big STL models · `tools/volume_to_stl.py` + `.github/workflows/scan-to-model.yml` – turn CT/MRI volumes (NIfTI/DICOM) into models
 
 Run locally: `python3 -m http.server` and open http://localhost:8000 · Test: `node tools/test.js` (needs Playwright)

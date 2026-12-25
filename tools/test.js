@@ -2,7 +2,7 @@
 const {chromium} = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
-const TYPES = {'.html':'text/html', '.js':'text/javascript', '.webp':'image/webp', '.png':'image/png', '.webmanifest':'application/manifest+json'};
+const TYPES = {'.html':'text/html', '.js':'text/javascript', '.css':'text/css', '.webp':'image/webp', '.png':'image/png', '.webmanifest':'application/manifest+json'};
 const server = http.createServer((req, res) => {
   const f = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
   fs.readFile(f, (err, data) => { if (err || !f.startsWith(ROOT + path.sep)){ res.writeHead(404); return res.end(); } res.writeHead(200, {'content-type':TYPES[path.extname(f)] || 'application/octet-stream'}); res.end(data); });
@@ -137,6 +137,12 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   check('all scans saved on request', await stored() === 18, String(await stored()));
   await o.context().setOffline(true); await o.reload(); await ready(o);
   check('starts offline', true);
+  // a program file that is missing in one of the two lists would be missing offline, or its updates would go unnoticed
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const program = ['style.css', ...fs.readdirSync(path.join(ROOT, 'js')).map(f => 'js/' + f)];
+  const inSw = read('sw.js').match(/const FILES = \[(.*?)\]/)[1], inUpdate = read('js/pwa.js').match(/const CODE_FILES = \[(.*?)\]/)[1];
+  const forgotten = program.filter(f => !inSw.includes(`'${f}'`) || (f !== 'js/genworker.js' && !inUpdate.includes(`'${f}'`)));
+  check('every program file is stored offline and watched for updates', !forgotten.length, forgotten.join(' '));
   check('no errors on the page', !errors.length, errors.join(' | '));
   await browser.close(); server.close(); process.exit(failed ? 1 : 0);
 })();
