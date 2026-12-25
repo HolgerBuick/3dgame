@@ -134,6 +134,7 @@
   <button id="lang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Language: English</span></button>
   <button id="tourbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>How to play</button>
   <button id="keysbtn"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>Mouse &amp; keyboard</button>
+  <button id="offline" hidden><svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5M12 11v9M8.5 16.5L12 20l3.5-3.5"/></svg><span id="offlinetxt">Save all pictures for offline (40 MB)</span></button>
   <button id="install" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>Install</button>
 </div>
 <div id="tools">
@@ -583,7 +584,7 @@ async function newLevel(restore, keepPieces){
   if (restore && restore.state){
     state = restore.state.slice(); moves = restore.moves|0; $('moves').textContent = moves;
     cubes.forEach((c, i) => { const q = restore.rots && restore.rots[i]; if (q){ c.userData.rot.fromArray(q); c.userData.rotVis.fromArray(q); } });
-    if (V.glass !== (glassMode !== 'off')) V.glass = glassMode !== 'off';
+    try { if (restore.history) history = thaw(restore.history); if (restore.soff) thaw(restore.soff).forEach((o, k) => SOFF[k].copy(o)); } catch { history = []; }
   }
   if (before) startMix(before); else startIntro();
   place(); refresh();
@@ -730,6 +731,9 @@ function setGlassMode(m){
 }
 $('glassmode').onclick = () => { preGlass = null; setGlassMode(GLASS_MODES[(GLASS_MODES.indexOf(glassMode)+1) % GLASS_MODES.length]); };
 // ---- undo: every action (swap, layer move, spread/zoom/pan gesture, pack together) goes on one stack ----
+// for the saved game: vectors and turns as plain numbers, and back
+const freeze = v => v && v.isVector3 ? {$v:v.toArray()} : v && v.isQuaternion ? {$q:v.toArray()} : Array.isArray(v) ? v.map(freeze) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, freeze(x)])) : v;
+const thaw = v => v && v.$v ? new THREE.Vector3().fromArray(v.$v) : v && v.$q ? new THREE.Quaternion().fromArray(v.$q) : Array.isArray(v) ? v.map(thaw) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, thaw(x)])) : v;
 function pushAction(h){ history.push(h); if (history.length > 200) history.shift(); }
 function viewSnapshot(){ return {pos:root.position.clone(), dist, q:root.quaternion.clone(), offs:SOFF.map(o=>o.clone())}; }
 function autoSolve(){
@@ -948,7 +952,7 @@ function paintProgress(f, text){
 /* ---------- choose and prepare the motif ---------- */
 let nextUp = null;                                                  // the puzzle after this one, prepared while you play
 const newSeed = () => (Math.random()*4294967295|0) || 1;
-function chooseMotif(){ if (motifPref !== 'mix') return motifPref; const all = MOTIFS.filter(x => x !== 'mix' && x !== shownMotif); return all[Math.random()*all.length|0]; }
+function chooseMotif(){ if (motifPref !== 'mix') return motifPref; const all = MOTIFS.filter(x => x !== 'mix' && x !== shownMotif && !(saveData() && SCANS[x] && SCANS[x].vol)); return all[Math.random()*all.length|0]; }
 function prepareNext(){
   if (pending || nextUp || !workerOK || document.hidden || navigator.deviceMemory <= 2 || (navigator.connection && navigator.connection.saveData)) return;
   const m = chooseMotif(), seed = newSeed(), mine = nextUp = {pref:motifPref, m, seed};
@@ -1470,7 +1474,26 @@ function tap(x, y, now = performance.now()){                      // now: when t
 function toast(t){ const el = $('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.opacity = 0, 2200); }
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r => swReg = r).catch(() => {});
-if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready.then(r => { const c = navigator.connection; if (r.active && !(c && c.saveData)) r.active.postMessage('scans'); }).catch(() => {}), 9000);
+// The scans are big (about 40 MB): an installed app fetches them for offline use by itself, in the browser only on request.
+const saveData = () => !!(navigator.connection && navigator.connection.saveData);
+let offlineBusy = false;
+async function offlineState(){                      // are all scans on the device?
+  if (!('caches' in window)) return false;
+  for (const k in SCANS) if (!(await caches.match(SCANS[k].file, {ignoreSearch:true}))) return false;
+  return true;
+}
+async function offlineLabel(){ if (!offlineBusy) $('offlinetxt').textContent = t(await offlineState() ? 'All pictures work offline ✓' : 'Save all pictures for offline (40 MB)'); }
+async function saveOffline(quiet){
+  if (offlineBusy) return;
+  const reg = await navigator.serviceWorker.ready; if (!reg.active) return;
+  if (await offlineState()){ if (!quiet) toast(t('All pictures work offline ✓')); return; }
+  const ch = new MessageChannel(); offlineBusy = true; if (!quiet) toast(t('Saving the pictures for offline use …'));
+  ch.port1.onmessage = e => {
+    const {done, total, end, failed} = e.data; $('offlinetxt').textContent = t('Saving … {k} of {n}', {k:done, n:total});
+    if (end){ offlineBusy = false; offlineLabel(); if (!quiet) toast(t(failed ? 'Not all pictures could be saved – try again later' : 'All pictures work offline ✓')); }
+  };
+  reg.active.postMessage('scans', [ch.port2]);
+}
 
 // ---- automatic update: compare the page we are running with the one on the server ----
 // The page we run is the copy stored by the service worker (or, without it, the first one we fetch).
@@ -1494,7 +1517,7 @@ function saveGame(){
   try {
     const base = {mode: curMode(), motif: motifPref, glass: glassMode, preview: previewOn};
     localStorage.setItem('cubeswap-save', JSON.stringify(
-      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), state, moves, rots: cubes.map(c => c.userData.rot.toArray())}));
+      {...base, glass: solved && preGlass ? preGlass : glassMode, level, shown: shownMotif, seed: genSeed, mix: puzzle && puzzle.mix, daily: puzzle && puzzle.daily, par, elapsed: Math.round(elapsed), state, moves, history: freeze(history.slice(-40)), soff: freeze(SOFF), rots: cubes.map(c => c.userData.rot.toArray())}));
   } catch {}
 }
 setInterval(saveGame, 2000);
@@ -1537,6 +1560,11 @@ $('install').onclick = async () => {
   if (installEvt){ installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('install').hidden = true; installEvt = null; }
   else $('ioshint').hidden = false;
 };
+if ('serviceWorker' in navigator){
+  $('offline').hidden = false; $('offline').onclick = () => saveOffline();
+  if (standalone && !saveData()) setTimeout(() => saveOffline(true), 9000);
+  addEventListener('appinstalled', () => saveOffline(true));
+}
 $('ioshintclose').onclick = () => { $('ioshint').hidden = true; };
 // picture of the cube right now (rendered on demand, so it works without keeping the drawing buffer)
 // A small JPEG of the cube is prepared as soon as the menu opens, so Share does not have to wait for a big PNG
@@ -1658,6 +1686,7 @@ $('menubtn').onclick = e => {
     const r = $('menubtn').getBoundingClientRect(), m = $('menu').style;
     m.bottom = (innerHeight - r.top + 10) + 'px'; m.top = 'auto'; m.left = 'auto'; m.right = Math.max(8, innerWidth - r.right) + 'px';
     prepareShare();
+    offlineLabel();
     const k = P.dailyStreak(); $('dailytxt').textContent = t('Puzzle of the day') + (P.dailyDone() ? ' ✓' : '') + (k > 1 ? t(' · {n} days', {n:k}) : '');
   }
 };

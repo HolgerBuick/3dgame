@@ -12,6 +12,7 @@ const DE = {
   'How to play':'Spielanleitung', 'Mouse & keyboard':'Maus & Tastatur', 'Mouse and keyboard':'Maus und Tastatur', 'Install':'Installieren', 'Undo':'Rückgängig', 'Hint':'Tipp', 'Show wrongly turned cubes':'Falsch gedrehte Würfel zeigen',
   'Glass':'Glas', 'Glass on':'Glas an', 'Glass off':'Glas aus', 'Slice mode':'Schnittmodus', 'Pattern':'Motiv', 'Solve':'Lösen', 'Update':'Aktualisieren', 'Menu':'Menü',
   'Preview of the finished picture (tap to hide / show)':'Vorschau des fertigen Bildes (antippen zum Aus- und Einblenden)',
+  'All pictures work offline ✓':'Alle Bilder auch offline ✓', 'Save all pictures for offline (40 MB)':'Alle Bilder offline speichern (40 MB)', 'Saving the pictures for offline use …':'Die Bilder werden gespeichert …', 'Saving … {k} of {n}':'Speichern … {k} von {n}', 'Not all pictures could be saved – try again later':'Nicht alle Bilder konnten gespeichert werden – später noch einmal versuchen',
   // mouse and keyboard
   'Turn the cube':'Würfel drehen', 'drag · arrow keys':'ziehen · Pfeiltasten', 'Roll':'Kippen', 'Q / E':'Q / E', 'Swap two cubes':'Zwei Würfel tauschen', 'click one, then the other':'erst den einen, dann den anderen anklicken',
   'Pull out a layer':'Schicht herausziehen', 'hold on the middle cube of a side or an edge, then drag · or right-drag · or Shift + drag':'auf dem mittleren Würfel einer Seite oder Kante halten, dann ziehen · oder rechts ziehen · oder Umschalt + ziehen',

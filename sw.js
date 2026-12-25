@@ -17,10 +17,17 @@ self.addEventListener('activate', e => {
     await self.clients.claim();
   })());
 });
-// the page asks for this a few seconds after the start: store the scans that are still missing, one after the other
+// the page asks for this (menu, or by itself in the installed app): store the scans that are still missing, one after the other
 self.addEventListener('message', e => {
   if (e.data !== 'scans') return;
-  e.waitUntil((async () => { const c = await caches.open(SCANS); for (const f of MODELS) try { if (!(await c.match(f))) await c.add(f); } catch { return; } })());
+  const port = e.ports[0];
+  e.waitUntil((async () => {
+    const c = await caches.open(SCANS); let done = 0, failed = 0;
+    for (const f of MODELS){
+      try { if (!(await c.match(f))) await c.add(f); done++; } catch { failed++; }
+      port?.postMessage({done, total:MODELS.length, failed, end:done + failed === MODELS.length});
+    }
+  })());
 });
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);

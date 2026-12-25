@@ -38,7 +38,7 @@ Run locally: `python3 -m http.server` and open http://localhost:8000 · Test: `n
 ## Drawing and offline storage
 
 - The picture is only drawn when something changes. While things move the resolution drops automatically if the device is slow; at rest the picture is drawn once more in full resolution (and the see-through scans with more samples).
-- `sw.js` keeps the program (`cube-swap-v…`) and the scans (`cube-swap-scans-…`) in separate caches, so an update does not download about 40 MB of scans again. When a file in `models/` is **replaced**, raise the number in `SCANS`; new files only need an entry in `MODELS`.
+- `sw.js` keeps the program (`cube-swap-v…`) and the scans (`cube-swap-scans-…`) in separate caches, so an update does not download about 40 MB of scans again. The installed app fetches all scans by itself; in the browser they are kept as they are played, or all at once with ☰ → *Save all pictures for offline*. When a file in `models/` is **replaced**, raise the number in `SCANS`; new files only need an entry in `MODELS`.
 
 ## Working out the pictures
 

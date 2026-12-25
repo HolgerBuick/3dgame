@@ -53,6 +53,22 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   check('German is complete', !words.length, JSON.stringify(words));
   check('German is shown', /Gelöst/i.test(await de.evaluate(() => document.getElementById('msg').textContent)));
   await de.screenshot({path:process.env.SHOT || require('os').tmpdir() + '/cube-swap-de.png'});
+  // the undo stack survives a reload
+  const u = await open('?p=town.2.0.5.9');
+  await u.evaluate(async () => { __game.swapSlots(0, 1); await new Promise(r => setTimeout(r, 700)); });
+  const was = await u.evaluate(() => __game.state.join()); await u.waitForTimeout(2500); await u.reload(); await ready(u);
+  await u.click('#undo'); await u.waitForTimeout(800);
+  check('undo after a reload', await u.evaluate(() => __game.moves) === 0 && was !== await u.evaluate(() => __game.state.join()));
+  // offline: nothing big by itself in the browser; everything on request
+  const o = await open('', {serviceWorkers:'allow'});
+  const stored = () => o.evaluate(async () => (await (await caches.open('cube-swap-scans-1')).keys()).length);
+  await o.waitForTimeout(11000);
+  check('the browser does not fetch all scans by itself', await stored() < 3, String(await stored()));
+  await o.click('#menubtn'); await o.click('#offline');
+  for (let i=0;i<120 && await stored() < 18;i++) await o.waitForTimeout(500);
+  check('all scans saved on request', await stored() === 18, String(await stored()));
+  await o.context().setOffline(true); await o.reload(); await ready(o);
+  check('starts offline', true);
   check('no errors on the page', !errors.length, errors.join(' | '));
   await browser.close(); server.close(); process.exit(failed ? 1 : 0);
 })();
