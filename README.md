@@ -24,11 +24,16 @@ A transparent 3×3×3 cube puzzle in HTML + JavaScript (Three.js, bundled in `ve
 - Slice motifs (CT / MRI): every cell is a box whose faces show the real scan slices (3D texture, `tools/volume_to_grid.py` + `.github/workflows/scan-to-volume.yml`).
 - Motifs: real landscapes (Matterhorn, Everest, Fuji; Crater Lake, Meteor Crater, Grand Canyon: Terrain Tiles on AWS, tools/heights.py, js/relief.js), the Stanford dragon (laser scan, Stanford 3D Scanning Repository), brain, skull and heart (Wikimedia Commons scans), CT abdomen, CT head and CT body surface, real colour photographs of the Visible Human and a micro-CT of an iguana (extracted from real CT volumes), and generated ones: pebbles, beads, crystals, large crystals, planet, forest, fish, town, and mathematical ones: 3D Hilbert curve (as a snake), knots and a classic 3x3x3 Rubik's Cube; plus connected scenes that run through the whole cube (js/scenes.js, js/scenes2.js): a garden with vegetables below the soil, fruit with visible flesh at the cuts, a Christmas village, a fun fair, musical instruments, Ancient Egypt, a farm, minimal surfaces, strange attractors, the Hopf fibration, a fractal tree, Kepler's nested solids, Voronoi foam, romanesco, seashells, a Klein bottle with Moebius bands, atomic orbitals, forest in four seasons, fish shoals, town, castle with a dragon, quartz crystals, space, octopus, sailing ship, steam train, clockwork, a Lego town, molecules, a coral reef, a block world, pipe works, a ski mountain with an ice cave, a Japanese garden, a living cell and a volcano island with dinosaurs. Moving pictures (js/living.js, js/live.js): a living sea, a marble run and moving planets; every small cube is a window into the moving scene, so what leaves one piece appears in the piece that belongs next to it. For the scan slice motifs the menu offers three views: solid slices, see-through with dark tissue clear, or see-through with bright tissue clear (a small ray-marching shader per cube). A tap on the background (outside the cubes) cycles the views (also with rainbow colours). Scan grids are 160³ (visible human: 128³ colour).
 
+## Puzzles, records, language
+- **Share** sends a link to the very same puzzle (`?p=motif.level.mode.seed.mix`, js/puzzle.js). ☰ → *Puzzle of the day* is the same for everybody on one date.
+- After solving: stars (normal mode: 3 = no swap more than needed), time, new records and the days in a row for the daily puzzle.
+- English and German (js/i18n.js): follows the device, switch in ☰. A new text needs an entry there; `node tools/test.js` reports missing ones.
+
 ## Files
 - `index.html` – game logic, input, tour · `js/motifs.js` – motif generators (pebbles, Lego, plants …) · `js/consts.js` – shared sizes · `sw.js` + `manifest.webmanifest` + `icons/` – installable offline app
 - `models/brain.bin` – reduced brain model · `tools/reduce_model.py` + `.github/workflows/reduce-model.yml` – reduce big STL models · `tools/volume_to_stl.py` + `.github/workflows/scan-to-model.yml` – turn CT/MRI volumes (NIfTI/DICOM) into models
 
-Run locally: `python3 -m http.server` and open http://localhost:8000
+Run locally: `python3 -m http.server` and open http://localhost:8000 · Test: `node tools/test.js` (needs Playwright)
 
 ## Drawing and offline storage
 

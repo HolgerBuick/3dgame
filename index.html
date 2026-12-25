@@ -72,7 +72,7 @@
   @keyframes okdraw{to{stroke-dashoffset:0}}
   @keyframes okhalo{0%{transform:scale(.7);opacity:.8}100%{transform:scale(3.6);opacity:0}}
   #tour .ic svg{width:30px;height:30px;stroke:#7ee0a8;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-  #next{display:block;margin:16px auto 0;padding:11px 24px;border-radius:22px;border:1px solid #9fb6ff88;background:#24345ee6;color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;text-shadow:none;visibility:hidden}
+  #next{white-space:nowrap;display:block;margin:16px auto 0;padding:11px 24px;border-radius:22px;border:1px solid #9fb6ff88;background:#24345ee6;color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;text-shadow:none;visibility:hidden}
   body.solved #next{visibility:visible;pointer-events:auto} #next:active{background:#3a5190}
   body.solved #pvbox{visibility:hidden}
   #fact{margin:12px auto 0;max-width:330px;padding:0 14px;box-sizing:border-box;font-size:13.5px;line-height:1.4;font-weight:400;color:#c3cde6;text-wrap:balance} #fact b{display:block;color:#e8ecf5;font-weight:600;margin-bottom:2px}
@@ -95,8 +95,6 @@
   #pvbox.off{background:#8d97b02e;border:1px dashed #ffffff30}
   #credit{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 3px);text-align:center;font-size:10px;opacity:.45}
   #credit a{color:inherit}
-  #help{position:fixed;left:8px;right:calc(34vmin + 16px);top:calc(env(safe-area-inset-top) + 62px);text-align:left;font-size:13px;opacity:.65;pointer-events:none;transition:opacity 1s}
-  #help{display:none}
   #tour{position:fixed;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 20px));box-sizing:border-box;background:#10172bf0;border:1px solid #ffffff35;border-radius:18px;
         padding:12px 14px 10px;z-index:6;display:none;box-shadow:0 6px 30px #0009;transition:border-color .3s}
   #tour.show{display:block}
@@ -108,7 +106,8 @@
   #tour .dots{display:flex;gap:5px}
   #tour .dots i{width:7px;height:7px;border-radius:50%;background:#ffffff35}
   #tour .dots i.d{background:#2fa866} #tour .dots i.c{background:#fff}
-  #tour .ft button{min-height:32px;padding:4px 12px;font-size:13px;border-radius:10px;margin-left:6px}
+  #tour .ft button{min-height:32px;padding:4px 12px;font-size:13px;border-radius:10px;margin-left:6px;white-space:nowrap}
+  @media (max-width:350px){ #tour .dots{display:none} #tour .ft{justify-content:flex-end} }
   #tour.ok{border-color:#2fa866}
   #tour.ok .ic{animation:pop .5s}
   @keyframes pop{50%{transform:scale(1.4)}}
@@ -132,6 +131,7 @@
   <button id="seethru" hidden><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Scan view: see-through</span></button>
   <button id="slicereset" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3.5V8h-4.5"/></svg>Reset slice</button>
   <button id="sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg><span id="soundtxt">Sound: on</span></button>
+  <button id="lang"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Language: English</span></button>
   <button id="tourbtn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>How to play</button>
   <button id="keysbtn"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>Mouse &amp; keyboard</button>
   <button id="install" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>Install</button>
@@ -244,7 +244,6 @@
 <div class="finger" id="f0"></div><div class="finger" id="f1"></div>
 <div id="tour"><div class="row"><div class="ic"></div><div><div class="tt"></div><div class="tx"></div></div></div>
   <div class="ft"><div class="dots"></div><div><button id="tourskip">Skip step</button><button id="tourend">✕ Close</button></div></div></div>
-<div id="help">1 finger: rotate · tap two cubes: swap<br>hold 1 finger on the middle cube of a side (outer layer) or of an edge (middle layer) until it shimmers, then slide: pull the layer out · on a seam: both layers<br>2 fingers: pinch = zoom · twist = roll · slide = move, all at once<br>quick 2-finger tap on two separated parts: join them · double-tap beside: pack together</div>
 <div id="msg"></div>
 <div id="credit"></div>
 <div id="bar">
@@ -261,8 +260,10 @@ import { makeLive } from './js/live.js';
 import { buildScan } from './js/scanmesh.js';
 import { buildRelief } from './js/relief.js';
 import * as P from './js/puzzle.js';
+import { t, lang, setLang, translatePage, missing } from './js/i18n.js';
 import { play, soundOn, setSound, unlockSound } from './js/sound.js';
 
+translatePage(document.body);
 /* ---------- setup ---------- */
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
@@ -698,17 +699,17 @@ function checkWin(){
   document.body.classList.add('solved'); play('solved'); if (navigator.vibrate) try { navigator.vibrate([30, 60, 30]); } catch {}
   let result = '';
   if (own){
-    const r = P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [`${moves} ${moves === 1 ? 'move' : 'moves'}`, P.clock(elapsed)];
+    const r = P.record(puzzle.mode, puzzle.level, moves, elapsed), parts = [t(moves === 1 ? '1 move' : '{n} moves', {n:moves}), P.clock(elapsed)];
     if (puzzle.mode === 'normal'){ const n = P.stars(moves, par); parts.unshift(`<span class="stars">${'★'.repeat(n)}<i>${'★'.repeat(3-n)}</i></span>`); }
     result = `<small>${parts.join(' · ')}</small>`;
-    const news = [r.moves && 'fewest moves', r.time && 'fastest time'].filter(Boolean);
-    if (news.length) result += `<small class="best">New record: ${news.join(' and ')}</small>`;
-    if (puzzle.daily){ const k = P.solveDaily(puzzle.daily); result += `<small class="best">Puzzle of the day solved · ${k} ${k === 1 ? 'day' : 'days'} in a row</small>`; }
+    const news = [r.moves && t('fewest moves'), r.time && t('fastest time')].filter(Boolean);
+    if (news.length) result += `<small class="best">${t('New record: {what}', {what:news.join(t(' and '))})}</small>`;
+    if (puzzle.daily){ const k = P.solveDaily(puzzle.daily); result += `<small class="best">${t(k === 1 ? 'Puzzle of the day solved · 1 day in a row' : 'Puzzle of the day solved · {n} days in a row', {n:k})}</small>`; }
   }
-  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">Solved</div>${result}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${FACT[shownMotif]}</div>` : ''}<button id="next">Next puzzle ›</button>`;
+  $('msg').innerHTML = `<div class="halo"></div><svg class="okring" viewBox="0 0 64 64"><circle cx="32" cy="32" r="28"/><path d="M20 33l9 9 16-19"/></svg><div class="t">${t('Solved')}</div>${result}${FACT[shownMotif] ? `<div id="fact"><b>${MOTIF_NAME[shownMotif]}</b>${t(FACT[shownMotif])}</div>` : ''}<button id="next">${t('Next puzzle ›')}</button>`;
   $('next').onclick = () => { if (solved && !pending) newLevel(); };       // a new picture of the chosen motif
   $('msg').style.opacity = 1;
-  spin = 0.004; spinT0 = performance.now(); $('help').style.opacity = 0; refresh();
+  spin = 0.004; spinT0 = performance.now(); refresh();
 }
 
 function select(slot){
@@ -724,7 +725,7 @@ $('hint').onclick = e => { hintOn = !hintOn; e.currentTarget.classList.toggle('o
 function setGlassMode(m){
   if (!GLASS_MODES.includes(m)) m = 'clear';                  // old saved value 'color'
   glassMode = m; V.glass = m !== 'off';
-  const b = $('glassmode'); b.classList.toggle('on', m !== 'off'); b.title = m === 'off' ? 'Glass off' : 'Glass on';
+  const b = $('glassmode'); b.classList.toggle('on', m !== 'off'); b.title = t(m === 'off' ? 'Glass off' : 'Glass on');
   refresh();
 }
 $('glassmode').onclick = () => { preGlass = null; setGlassMode(GLASS_MODES[(GLASS_MODES.indexOf(glassMode)+1) % GLASS_MODES.length]); };
@@ -773,12 +774,12 @@ function packTogether(){
 }
 function setMode(m, quiet){
   if (m === curMode()) return;
-  if (!quiet && moves > 0 && !solved && !confirm('Start a new level in this mode?')) return;
+  if (!quiet && moves > 0 && !solved && !confirm(t('Start a new level in this mode?'))) return;
   superMode = m === 'heavy'; rubikMode = m === 'rubik'; try { localStorage.setItem('cubeswap-mode', m); } catch {}
-  $('heavytxt').textContent = 'Super Heavy: ' + (superMode ? 'on' : 'off'); $('heavy').classList.toggle('active', superMode);
-  $('rubiktxt').textContent = "Rubik's Cube: " + (rubikMode ? 'on' : 'off'); $('rubik').classList.toggle('active', rubikMode);
+  $('heavytxt').textContent = t(superMode ? 'Super Heavy: on' : 'Super Heavy: off'); $('heavy').classList.toggle('active', superMode);
+  $('rubiktxt').textContent = t(rubikMode ? "Rubik's Cube: on" : "Rubik's Cube: off"); $('rubik').classList.toggle('active', rubikMode);
   $('rothint').hidden = m === 'normal';
-  if (!quiet){ shownMotif && !pending ? newLevel(null, true) : newLevel(); toast(m === 'heavy' ? 'Super Heavy: tap a cube, then drag over it to turn it' : m === 'rubik' ? "Rubik's Cube: drag across the cubes to turn a layer" : 'Normal mode'); }
+  if (!quiet){ shownMotif && !pending ? newLevel(null, true) : newLevel(); toast(t(m === 'heavy' ? 'Super Heavy: tap a cube, then drag over it to turn it' : m === 'rubik' ? "Rubik's Cube: drag across the cubes to turn a layer" : 'Normal mode')); }
 }
 const setSuper = (on, quiet) => setMode(on ? 'heavy' : 'normal', quiet);
 $('heavy').onclick = () => setMode(superMode ? 'normal' : 'heavy');
@@ -792,13 +793,13 @@ function buildMotifPanel(){
   for (const g of $('motif').querySelectorAll('optgroup')){
     const opts = [...g.querySelectorAll('option')], single = opts.length === 1;
     if (single){ const o = opts[0], b = document.createElement('button'); b.className = 'item' + (o.value === cur ? ' cur' : ''); b.textContent = o.textContent; b.onclick = () => pickMotif(o.value); b.style.fontWeight = '600'; panel.appendChild(b); continue; }
-    const d = document.createElement('div'); d.className = 'grp' + (openCats.has(g.label) || opts.some(o => o.value === cur) && !openCats.has('~'+g.label) || cur === 'mix' && !openCats.size && g.label === 'Nature' ? ' open' : '');
+    const d = document.createElement('div'); d.className = 'grp' + (openCats.has(g.label) || opts.some(o => o.value === cur) && !openCats.has('~'+g.label) || cur === 'mix' && !openCats.size && g.label === t('Nature') ? ' open' : '');
     d.innerHTML = '<button class="head"><span class="chev">▸</span><span></span><span class="cnt"></span></button><div class="items"></div>';
-    d.querySelector('.head span:nth-child(2)').textContent = g.label; { const k = opts.filter(o => doneMotifs.has(o.value)).length; d.querySelector('.cnt').textContent = k ? k + ' of ' + opts.length + ' solved' : opts.length; }
+    d.querySelector('.head span:nth-child(2)').textContent = g.label; { const k = opts.filter(o => doneMotifs.has(o.value)).length; d.querySelector('.cnt').textContent = k ? t('{k} of {n} solved', {k, n:opts.length}) : opts.length; }
     d.querySelector('.head').onclick = () => { const open = d.classList.toggle('open'); openCats.delete(g.label); openCats.delete('~'+g.label); openCats.add(open ? g.label : '~'+g.label); };
     for (const o of opts){
       const b = document.createElement('button'), n = MOTIFS.indexOf(o.value)-1, rows = Math.ceil((MOTIFS.length-1)/8), name = o.textContent.replace(/^\S+ /, '');      // the pictures lie in the order of MOTIFS, 8 in a row (tools/thumbs.js, tools/sprite.py)
-      b.className = 'tile' + (o.value === cur ? ' cur' : '') + (doneMotifs.has(o.value) ? ' done' : ''); b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = name; if (doneMotifs.has(o.value)) b.setAttribute('aria-label', name + ', solved');
+      b.className = 'tile' + (o.value === cur ? ' cur' : '') + (doneMotifs.has(o.value) ? ' done' : ''); b.innerHTML = '<i></i><span></span>'; b.lastChild.textContent = name; if (doneMotifs.has(o.value)) b.setAttribute('aria-label', t('{name}, solved', {name}));
       b.firstChild.style.backgroundPosition = (n%8)/7*100 + '% ' + Math.floor(n/8)/(rows-1)*100 + '%'; b.onclick = () => pickMotif(o.value); d.querySelector('.items').appendChild(b);
     }
     panel.appendChild(d);
@@ -821,18 +822,19 @@ function setLevel(n){
 }
 function applyPendingLevel(){
   if (pendingLevel === null) return; const n = pendingLevel; pendingLevel = null;
-  if (moves > 0 && !solved && !confirm('Start a new puzzle at level ' + n + '?')){ $('lvtxt').textContent = level; return; }
+  if (moves > 0 && !solved && !confirm(t('Start a new puzzle at level {n}?', {n}))){ $('lvtxt').textContent = level; return; }
   level = n; newLevel(null, true);                 // same picture, new shuffle: no waiting
 }
 $('lvdn').onclick = e => { e.stopPropagation(); setLevel((pendingLevel ?? level)-1); };
 $('lvup').onclick = e => { e.stopPropagation(); setLevel((pendingLevel ?? level)+1); };
-$('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = level; if (moves > 0 && !solved && !confirm('Start a new puzzle?')) return; newLevel(); };
+$('newpuz').onclick = () => { pendingLevel = null; $('lvtxt').textContent = level; if (moves > 0 && !solved && !confirm(t('Start a new puzzle?'))) return; newLevel(); };
 
 
 
 /* ---------- content: 27 pieces, one per cube (brain model or generated pebbles) ---------- */
 const MOTIFS = ['mix','brain','pebbles','beads','crystals','bigcrystals','planet','lego','plants','forest','fish','town','hilbert','knot','pipes','coral','castle','voxel','space','octopus','ship','train','clockwork','volcano','christmas','fair','fruit','music','egypt','farm','marbles','ski','japan','cell','sea','orrery','gyroid','attractor','hopf','fractaltree','platonic','foam','romanesco','shells','klein','orbitals','lattice','rubik','skull','heart','abdomen','torso','headct','ctabdomen','mrihead','cthead','mni','mrit2','visiblehuman','iguana','mrisurface','mnibrain','mountains','canyons','dragon'];
 const MOTIF_NAME = {mix:'Mix', brain:'Brain', pebbles:'Pebbles', beads:'Beads', crystals:'Crystals', bigcrystals:'Large crystals', planet:'Planet', lego:'Lego', plants:'Garden', fruit:'Fruit', christmas:'Christmas village', fair:'Fun fair', music:'Music', egypt:'Ancient Egypt', farm:'Farm', marbles:'Marble run', ski:'Ski mountain', japan:'Japanese garden', cell:'Living cell', sea:'Living sea', orrery:'Moving planets', mountains:'Famous mountains', canyons:'Canyons & craters', dragon:'Stanford dragon', gyroid:'Minimal surface', attractor:'Strange attractor', hopf:'Linked rings', fractaltree:'Fractal tree', platonic:"Kepler's solids", forest:'Forest', fish:'Fish', town:'Town', hilbert:'Hilbert snake', coral:'Coral reef', lattice:'Molecules', foam:'Voronoi foam', romanesco:'Romanesco', shells:'Seashells', klein:'Klein bottle', orbitals:'Atomic orbitals', skull:'Skull', heart:'Heart', abdomen:'CT abdomen', torso:'CT body surface', ctabdomen:'CT slices', cthead:'CT head slices', mni:'MRI brain slices', mrit2:'MRI T2 slices', visiblehuman:'Visible Human', iguana:'Iguana CT', mrisurface:'MRI head surface', mnibrain:'MRI brain surface', mrihead:'MRI slices', headct:'CT head', rubik:"Rubik's Cube", knot:'Knots', pipes:'Pipes', castle:'Castle', voxel:'Voxel terrain', space:'Space', octopus:'Octopus', ship:'Sailing ship', train:'Steam train', clockwork:'Clockwork', volcano:'Volcano & dinosaurs'};
+for (const k in MOTIF_NAME) MOTIF_NAME[k] = t(MOTIF_NAME[k]);
 let motifPref = 'mix'; const scanGeoms = {};
 // scanned models from Wikimedia Commons (reduced with tools/reduce_model.py): file, colour, material, orientation, credit line
 const SCANS = {
@@ -924,14 +926,14 @@ async function inBackground(job, report, here){
   await new Promise(r => setTimeout(r, 250)); return here();
 }
 const makeMotif = (m, seed) => SCANS[m] ? loadScan(m).then(geoms => ({geoms, mat:null}))
-  : inBackground({motif:m, seed}, f => showProgress(m, f, 'Cutting into 27 cubes'), () => generate(m, seed));
+  : inBackground({motif:m, seed}, f => showProgress(m, f, t('Cutting into 27 cubes')), () => generate(m, seed));
 
 /* ---------- "still working" message ---------- */
 let pending = null, veilTimer = 0;                                  // pending: motif that is being prepared; the old puzzle stays until it is ready
 function showPending(m){
   pending = m; clearTimeout(veilTimer);
   $('workname').textContent = (MOTIF_ICON[m] || '🎲') + ' ' + MOTIF_NAME[m];
-  const known = progress[m]; paintProgress(known ? known[0] : null, known ? known[1] : SCANS[m] ? 'Loading scan' : 'Designing the picture');
+  const known = progress[m]; paintProgress(known ? known[0] : null, known ? known[1] : t(SCANS[m] ? 'Loading scan' : 'Designing the picture'));
   veilTimer = setTimeout(() => { $('work').classList.add('on'); $('work').setAttribute('aria-hidden', 'false'); }, 120);   // quick ones need no message
 }
 function hidePending(){ pending = null; clearTimeout(veilTimer); $('work').classList.remove('on'); $('work').setAttribute('aria-hidden', 'true'); }
@@ -965,7 +967,7 @@ async function applyMotif(restore){
   try { res = await (ready ? ready.job : makeMotif(m, seed)); }
   catch (err){
     if (mine !== wanted) return false;
-    console.warn('Motif not available, using pebbles', err); toast(SCANS[m] ? 'Scan not available right now – showing pebbles instead' : 'That did not work – showing pebbles instead');
+    console.warn('Motif not available, using pebbles', err); toast(t(SCANS[m] ? 'Scan not available right now – showing pebbles instead' : 'That did not work – showing pebbles instead'));
     try { res = await inBackground({motif:'pebbles', seed}, () => {}, () => generate('pebbles', seed)); } catch { res = generate('pebbles', seed); }
   }
   if (mine !== wanted) return false;
@@ -978,7 +980,7 @@ async function applyMotif(restore){
 let shownMotif = null;
 const MOTIF_ICON = {mix:'🎲', brain:'🧠', pebbles:'🪨', beads:'🔮', crystals:'💎', bigcrystals:'💠', planet:'🪐', lego:'🧱', plants:'🌻', fruit:'🍉', christmas:'🎄', fair:'🎡', music:'🎹', egypt:'🐫', farm:'🚜', marbles:'🔵', ski:'⛷️', japan:'🌸', cell:'🦠', sea:'🐠', orrery:'☀️', mountains:'🏔️', canyons:'🏜️', dragon:'🐉', gyroid:'🌀', attractor:'🦋', hopf:'🪢', fractaltree:'🌳', platonic:'⭐', forest:'🌲', fish:'🐟', town:'🏙️', hilbert:'🐍', coral:'🪸', lattice:'⚛️', foam:'🫧', romanesco:'🥦', shells:'🐚', klein:'♾️', orbitals:'🔴', skull:'💀', heart:'🫀', abdomen:'🩻', torso:'🧍', ctabdomen:'🔬', cthead:'🔭', mni:'🧠', mrit2:'🧲', visiblehuman:'🧍', iguana:'🦎', mrisurface:'🙂', mnibrain:'🧠', mrihead:'🧲', headct:'🗿', rubik:'🟧', knot:'➰', pipes:'🚰', castle:'🏰', voxel:'🟩', space:'🚀', octopus:'🐙', ship:'⛵', train:'🚂', clockwork:'⚙️', volcano:'🌋'};
 function updateMotifLabel(){      // the button shows the motif on screen; with "Mix" the list says which one it is
-  const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? 'Mix: ' + MOTIF_NAME[shownMotif] : 'Mix');
+  const o = $('motif').querySelector('option[value=mix]'); if (o) o.textContent = '🎲 ' + (shownMotif && motifPref === 'mix' ? t('Mix: {name}', {name:MOTIF_NAME[shownMotif]}) : t('Mix'));
   $('motifico').textContent = MOTIF_ICON[shownMotif || motifPref] || '🎲';
 }
 
@@ -994,8 +996,8 @@ function updateScanUI(m){                        // slicing only for the scan vo
   $('slicebtn').hidden = !vol; if (!vol && sliceMode) setSliceMode(false);
 }
 const SEE_TXT = ['solid slices', 'see-through (dark clear)', 'see-through (bright clear)', 'solid, rainbow colours', 'see-through, rainbow (dark clear)', 'see-through, rainbow (bright clear)'];
-function applySee(){ touch(); full.pr = full.max; $('seethru').querySelector('span').textContent = 'Scan view: ' + SEE_TXT[seeMode]; for (const k in volMats){ volMats[k].uniforms.uMode.value = seeMode % 3; volMats[k].uniforms.uRainbow.value = seeMode >= 3 ? 1 : 0; } try { localStorage.setItem('cubeswap-see', seeMode); } catch(e){} }
-function cycleSee(d, quiet){ seeMode = (seeMode + d + 6) % 6; applySee(); if (!quiet) toast('Scan view: ' + SEE_TXT[seeMode]); }
+function applySee(){ touch(); full.pr = full.max; $('seethru').querySelector('span').textContent = t('Scan view: {v}', {v:t(SEE_TXT[seeMode])}); for (const k in volMats){ volMats[k].uniforms.uMode.value = seeMode % 3; volMats[k].uniforms.uRainbow.value = seeMode >= 3 ? 1 : 0; } try { localStorage.setItem('cubeswap-see', seeMode); } catch(e){} }
+function cycleSee(d, quiet){ seeMode = (seeMode + d + 6) % 6; applySee(); if (!quiet) toast(t('Scan view: {v}', {v:t(SEE_TXT[seeMode])})); }
 $('seethru').onclick = () => cycleSee(1);
 function applySlice(){ touch();
   $('slicereset').hidden = !slice.some(v => v > 0.0005);
@@ -1003,7 +1005,7 @@ function applySlice(){ touch();
 }
 function setSliceMode(on){
   sliceMode = on; $('slicebtn').classList.toggle('on', on); sliceDrag = null;
-  if (on) toast('Slice mode: drag along the cube – the scan slides through (tap the background: scan view)');
+  if (on) toast(t('Slice mode: drag along the cube – the scan slides through (tap the background: scan view)'));
 }
 $('slicebtn').onclick = () => setSliceMode(!sliceMode);
 $('slicereset').onclick = () => { slice.fill(0); applySlice(); };
@@ -1077,8 +1079,8 @@ const scanJobs = {};                                               // running do
 function loadScan(key){
   if (scanGeoms[key]) return Promise.resolve(scanGeoms[key]);
   return scanJobs[key] ||= (async () => {
-    const S = SCANS[key], buf = await download(S.file, (f, mb) => showProgress(key, f, f === null ? 'Loading scan – ' + mb.toFixed(1) + ' MB' : 'Loading scan'));
-    const geoms = S.vol ? makeVolume(key, buf) : (await inBackground({scan:{buf, color:S.color, rot:S.rot, relief:S.relief, fill:S.fill}}, f => showProgress(key, f, 'Cutting into 27 cubes'), () => ({geoms:S.relief ? buildRelief(buf, S.relief) : buildScan(buf, S.color, S.rot, S.fill), mat:'brainMat'}))).geoms;
+    const S = SCANS[key], buf = await download(S.file, (f, mb) => showProgress(key, f, f === null ? t('Loading scan – {mb} MB', {mb:mb.toFixed(1)}) : t('Loading scan')));
+    const geoms = S.vol ? makeVolume(key, buf) : (await inBackground({scan:{buf, color:S.color, rot:S.rot, relief:S.relief, fill:S.fill}}, f => showProgress(key, f, t('Cutting into 27 cubes')), () => ({geoms:S.relief ? buildRelief(buf, S.relief) : buildScan(buf, S.color, S.rot, S.fill), mat:'brainMat'}))).geoms;
     geoms.forEach(g => { if (g) g.userData.keep = true; });
     return scanGeoms[key] = geoms;
   })().finally(() => { delete scanJobs[key]; });                    // after a failure it is tried again the next time it is picked
@@ -1091,7 +1093,7 @@ const GEST_LABEL = {zoom:'🔍 zoom', roll:'⟳ roll', pan:'✥ move all'};
 function showGesture(mode, x, y){
   const el = $('gest');
   if (!mode || !tour.on){ el.style.opacity = 0; return; }
-  el.textContent = GEST_LABEL[mode]; el.style.left = Math.min(innerWidth-70, Math.max(70, x))+'px'; el.style.top = Math.max(40, y-70)+'px'; el.style.opacity = 1;
+  el.textContent = t(GEST_LABEL[mode]); el.style.left = Math.min(innerWidth-70, Math.max(70, x))+'px'; el.style.top = Math.max(40, y-70)+'px'; el.style.opacity = 1;
 }
 const ray = new THREE.Raycaster();
 
@@ -1180,7 +1182,7 @@ $('keysbtn').onclick = () => showKeys(true); $('keysclose').onclick = () => show
 const ARROWS = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]};
 // Shift + arrow: the layer (with 1: the cube, with 2: the row) of the selected cube slides one step in that direction
 function nudge([dx, dy]){
-  if (rubikMode) return toast("Rubik's Cube: drag across the cubes to turn a layer"); if (selected === null) return toast('Click a cube first, then Shift + arrow moves its layer');
+  if (rubikMode) return toast(t("Rubik's Cube: drag across the cubes to turn a layer")); if (selected === null) return toast(t('Click a cube first, then Shift + arrow moves its layer'));
   if (busy) return; const ax = screenAxis(dx, dy), slots = pullGroup(selected, ax.a, pullSize()); pushAction({type:'layer', slots, from:slots.map(t => SOFF[t].clone())}); V.packing = false; clearTimeout(selTimer);
   slots.forEach(t => { const o = SOFF[t].addScaledVector(AXDIR[ax.a], ax.sign*.4); if (o.length() < .1) o.set(0,0,0); if (o.length() > 7) o.setLength(7); }); tourEv('layer');
 }
@@ -1250,7 +1252,7 @@ canvas.addEventListener('pointerdown', e=>{
     gestureSnap = viewSnapshot();
   }
   vel.x = vel.y = 0; spin = 0;
-  $('help').style.opacity = 0;
+ 
 });
 canvas.addEventListener('pointermove', e=>{
   if (pull && e.pointerId === pull.id) return movePull(e);
@@ -1475,7 +1477,7 @@ if ('serviceWorker' in navigator) setTimeout(() => navigator.serviceWorker.ready
 const hashText = t => { let h = 2166136261; for (let i=0;i<t.length;i++){ h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const history_ = window.history;
 const pageUrl = location.href.split('#')[0].split('?')[0];
-const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href];   // the game is more than one file: all of them count for updates
+const CODE_FILES = [pageUrl, new URL('js/consts.js', pageUrl).href, new URL('js/motifs.js', pageUrl).href, new URL('js/mathmotifs.js', pageUrl).href, new URL('js/scenes.js', pageUrl).href, new URL('js/scenes2.js', pageUrl).href, new URL('js/scenes3.js', pageUrl).href, new URL('js/scenes4.js', pageUrl).href, new URL('js/living.js', pageUrl).href, new URL('js/live.js', pageUrl).href, new URL('js/relief.js', pageUrl).href, new URL('js/mathmotifs2.js', pageUrl).href, new URL('js/mathmotifs3.js', pageUrl).href, new URL('js/generate.js', pageUrl).href, new URL('js/genworker.js', pageUrl).href, new URL('js/scanmesh.js', pageUrl).href, new URL('js/puzzle.js', pageUrl).href, new URL('js/sound.js', pageUrl).href, new URL('js/i18n.js', pageUrl).href];   // the game is more than one file: all of them count for updates
 let runningHash = null, updateReady = false;
 async function runningPageHash(){
   try { if ('caches' in window){
@@ -1516,7 +1518,7 @@ async function checkForUpdate(){
     if (latest !== runningHash){
       updateReady = true;
       if (!gameInProgress()) applyUpdate();                         // nothing to lose: just load the new version
-      else { $('update').hidden = false; toast('A new version is ready – tap ⟳ at the bottom (or it loads after this level)'); }
+      else { $('update').hidden = false; toast(t('A new version is ready – tap ⟳ at the bottom (or it loads after this level)')); }
     }
   } catch {}
 }
@@ -1529,7 +1531,7 @@ const standalone = matchMedia('(display-mode: standalone)').matches || navigator
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!standalone) $('install').hidden = false; });
-addEventListener('appinstalled', () => { $('install').hidden = true; toast('Installed – find Cube Swap on your home screen'); });
+addEventListener('appinstalled', () => { $('install').hidden = true; toast(t('Installed – find Cube Swap on your home screen')); });
 if (isIOS && !standalone) $('install').hidden = false;       // iOS has no install prompt: show how to do it
 $('install').onclick = async () => {
   if (installEvt){ installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === 'accepted') $('install').hidden = true; installEvt = null; }
@@ -1553,15 +1555,15 @@ function prepareShare(){
 $('share').onclick = async () => {
   const mine = solved && moves > 0 && !history.some(h => h.type === 'solve');
   const url = pageUrl + (puzzle && !pending ? '?p=' + P.linkCode(puzzle) + (mine ? '&beat=' + moves : '') : '');     // the link opens this very puzzle
-  const text = mine ? `I solved this Cube Swap puzzle in ${moves} moves (${P.clock(elapsed)}). Can you beat that?` : 'Cube Swap: can you solve this puzzle?';
+  const text = mine ? t('I solved this Cube Swap puzzle in {n} moves ({time}). Can you beat that?', {n:moves, time:P.clock(elapsed)}) : t('Cube Swap: can you solve this puzzle?');
   const data = {title:'Cube Swap', text: text + ' ' + url, url};
   if (!shareFile && sharePrep) await Promise.race([sharePrep, new Promise(r => setTimeout(r, 700))]);   // very quick tap: give the picture a moment, never longer
   if (shareFile) try { if (navigator.canShare && navigator.canShare({files:[shareFile]})) data.files = [shareFile]; } catch {}
   if (navigator.share){                                  // straight away: no waiting before the share sheet opens
     try { await navigator.share(data); } catch (e){ if (e.name !== 'AbortError') { delete data.files; try { await navigator.share(data); } catch {} } }
   } else {
-    try { await navigator.clipboard.writeText(url); toast('Link copied – paste it anywhere to share'); }
-    catch { prompt('Copy this link to share the game:', url); }
+    try { await navigator.clipboard.writeText(url); toast(t('Link copied – paste it anywhere to share')); }
+    catch { prompt(t('Copy this link to share the game:'), url); }
   }
 };
 
@@ -1572,13 +1574,15 @@ function playPuzzle(p){
   return newLevel({shown:p.m, seed:p.seed, mix:p.mix, daily:p.daily});
 }
 $('daily').onclick = () => {
-  if (pending || moves > 0 && !solved && !confirm('Start the puzzle of the day?')) return;
+  if (pending || moves > 0 && !solved && !confirm(t('Start the puzzle of the day?'))) return;
   endTour(); playPuzzle(P.dailyPuzzle(DAILY_MOTIFS));
 };
 
-const soundLabel = () => { $('soundtxt').textContent = 'Sound: ' + (soundOn() ? 'on' : 'off'); };
+const soundLabel = () => { $('soundtxt').textContent = t(soundOn() ? 'Sound: on' : 'Sound: off'); };
 $('sound').onclick = () => { setSound(!soundOn()); unlockSound(); play('select'); soundLabel(); }; soundLabel();
 for (const ev of ['pointerdown', 'pointerup', 'keydown']) addEventListener(ev, unlockSound, true);
+
+$('lang').onclick = () => { saveGame(); setLang(lang === 'de' ? 'en' : 'de'); location.reload(); };
 
 /* ---------- interactive tour: fingers show each gesture, the step is done when the player does it ---------- */
 const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
@@ -1609,8 +1613,8 @@ const tour = {on:false, steps:TOUCH ? TOUR_TOUCH : TOUR_MOUSE, i:0, acc:0, done:
 function tourShow(){
   const el = $('tour'), st = tour.steps[tour.i];
   el.classList.add('show'); el.classList.remove('ok');
-  $('tourskip').hidden = false; $('tourend').textContent = '✕ Close';
-  el.querySelector('.ic').textContent = st.ic; el.querySelector('.tt').textContent = st.t; el.querySelector('.tx').textContent = st.x;
+  $('tourskip').hidden = false; $('tourend').textContent = t('✕ Close');
+  el.querySelector('.ic').textContent = st.ic; el.querySelector('.tt').textContent = t(st.t); el.querySelector('.tx').textContent = t(st.x);
   el.querySelector('.dots').innerHTML = tour.steps.map((_,k) => `<i class="${k<tour.i?'d':k===tour.i?'c':''}"></i>`).join('');
   $('undo').classList.toggle('pulse', st.ev === 'undo');
   tour.acc = 0; tour.done = false; tour.t0 = performance.now(); tour.plan = null;
@@ -1630,16 +1634,16 @@ function tourNext(){
   if (tour.i < tour.steps.length) return tourShow();
   // finished
   const el = $('tour'); el.classList.add('ok'); $('undo').classList.remove('pulse');
-  el.querySelector('.ic').innerHTML = CHECK_SVG; el.querySelector('.tt').textContent = "You're ready";
-  el.querySelector('.tx').textContent = 'Bring every piece back to its place. Open ☰ → How to play to see this tour again.';
+  el.querySelector('.ic').innerHTML = CHECK_SVG; el.querySelector('.tt').textContent = t("You're ready");
+  el.querySelector('.tx').textContent = t('Bring every piece back to its place. Open ☰ → How to play to see this tour again.');
   el.querySelector('.dots').innerHTML = tour.steps.map(() => '<i class="d"></i>').join('');
-  $('tourskip').hidden = true; $('tourend').textContent = '▶ Play';
+  $('tourskip').hidden = true; $('tourend').textContent = t('▶ Play');
   tour.done = true; tour.plan = null; $('f0').style.opacity = $('f1').style.opacity = 0;
 }
 function tourEv(name, amount){
   if (!tour.on || tour.done) return;
   const st = tour.steps[tour.i];
-  if (name === 'select' && st.x2){ $('tour').querySelector('.tx').textContent = st.x2; return; }
+  if (name === 'select' && st.x2){ $('tour').querySelector('.tx').textContent = t(st.x2); return; }
   if (name !== st.ev) return;
   if (name === 'rotate'){ tour.acc += amount; if (tour.acc < 160) return; }
   tour.done = true; $('tour').classList.add('ok'); $('tour').querySelector('.ic').innerHTML = CHECK_SVG;
@@ -1654,7 +1658,7 @@ $('menubtn').onclick = e => {
     const r = $('menubtn').getBoundingClientRect(), m = $('menu').style;
     m.bottom = (innerHeight - r.top + 10) + 'px'; m.top = 'auto'; m.left = 'auto'; m.right = Math.max(8, innerWidth - r.right) + 'px';
     prepareShare();
-    const k = P.dailyStreak(); $('dailytxt').textContent = 'Puzzle of the day' + (P.dailyDone() ? ' ✓' : '') + (k > 1 ? ` · ${k} days` : '');
+    const k = P.dailyStreak(); $('dailytxt').textContent = t('Puzzle of the day') + (P.dailyDone() ? ' ✓' : '') + (k > 1 ? t(' · {n} days', {n:k}) : '');
   }
 };
 const closeMenu = () => { $('menu').classList.remove('show'); setTimeout(applyPendingLevel, 0); };
@@ -1761,7 +1765,7 @@ function tourFrame(now){
   const on = u > .08 && u < .85, m = ease((u-.2)/.5);
   if (pl.zoomOut){ dist = clampDist(dist*1.03); if (now - (tour.lastZ||0) > 250){ tour.plan = null; tour.lastZ = now; } }
   else if (pl.none){                    // nothing separated (any more): show how to pull a row out first
-    $('tour').querySelector('.tx').textContent = 'First pull a layer out: hold one finger on the middle cube of a side, then slide. After that tap the layer and its neighbour with two fingers.';
+    $('tour').querySelector('.tx').textContent = t('First pull a layer out: hold one finger on the middle cube of a side, then slide. After that tap the layer and its neighbour with two fingers.');
   }
   else switch (st.demo){
     case 'rotate': if (on) { f0 = [pl.c[0]-80 + 160*m, pl.c[1] + 30*Math.sin(m*3)]; pr0 = true; } break;
@@ -1875,14 +1879,14 @@ root.visible = false; place(); refresh();                          // nothing to
 const query = new URLSearchParams(location.search), linked = P.readCode(query.get('p'), MOTIFS), beat = parseInt(query.get('beat'), 10);
 if (query.has('p')) history_.replaceState(null, '', pageUrl);        // a reload goes on with the saved game
 const inSave = savedGame && savedGame.state && savedGame.moves > 0 && !savedGame.state.every((c, i) => c === i);
-if (linked && (!inSave || confirm('Open the shared puzzle? The one you were playing is replaced.'))){
-  playPuzzle(linked).then(ok => { if (ok && beat > 0) toast(`To beat: ${beat} ${beat === 1 ? 'move' : 'moves'}`); });
+if (linked && (!inSave || confirm(t('Open the shared puzzle? The one you were playing is replaced.')))){
+  playPuzzle(linked).then(ok => { if (ok && beat > 0) toast(t(beat === 1 ? 'To beat: 1 move' : 'To beat: {n} moves', {n:beat})); });
 } else newLevel(savedGame && savedGame.state ? savedGame : null).then(ok => { if (ok && savedGame && savedGame.state && moves > 0 && isSolved()) checkWin(); });
 frame();
 let tourSeen = false; try { tourSeen = !!localStorage.getItem('cubeswap-tour'); } catch {}
-if (!tourSeen) setTimeout(function go(){ pending ? setTimeout(go, 300) : startTour(); }, 1200);
+if (!tourSeen) setTimeout(function go(){ let closed = false; try { closed = !!localStorage.getItem('cubeswap-tour'); } catch {} if (!closed && !tour.on) pending ? setTimeout(go, 300) : startTour(); }, 1200);
 // debug / test hook
-window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, get puzzle(){return puzzle}, playPuzzle, get moves(){return moves}, get solved(){return solved}, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
+window.__game = {get living(){return living}, get pull(){return pull}, layerOf, layersAt, pickHit, screenAxis, get dist(){return dist}, get grabSet(){return grabSet}, mark, SOFF, V, root, get pending(){return pending}, get nextUp(){return nextUp}, get workerOK(){return workerOK}, full, get slowMs(){return slowMs}, renderer, touch, get rotDrag(){return rotDrag}, setSuper, setMode, get superMode(){return superMode}, get rubikMode(){return rubikMode}, get layerTurn(){return layerTurn}, startTurn, commitTurn, rubikScramble, ROT24, isId, wrongRot, updateRotDrag, finishRotDrag, tour, startTour, endTour, checkForUpdate, get updateReady(){return updateReady}, makePattern, basePattern, get previewOn(){return previewOn}, pRoot, tryMerge, pickCube, slotDisp, get history(){return history}, get twoMode(){return twoMode}, missing, get puzzle(){return puzzle}, playPuzzle, get moves(){return moves}, get solved(){return solved}, get state(){return state;}, solveNow(){state=[...Array(27).keys()];place();refresh();}, swapSlots, slice, applySlice, select, isSolved, cubes, camera, root};
 </script>
 </body>
 </html>

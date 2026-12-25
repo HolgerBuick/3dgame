@@ -44,6 +44,15 @@ const check = (name, ok, extra = '') => { console.log((ok ? 'ok   ' : 'FAIL ') +
   const before = await print(p); await p.waitForTimeout(2500); await p.reload(); await ready(p);
   check('it is still there after a reload', before === await print(p) && await p.evaluate(() => !!__game.puzzle.daily));
   for (const mode of ['rubik', 'heavy', 'normal']){ await p.evaluate(m => __game.setMode(m), mode); await p.waitForTimeout(300); await ready(p); check('mode ' + mode, await p.evaluate(() => __game.puzzle.mode) === mode); }
+  // German: every text of the page has a translation
+  const de = await open('?p=gyroid.1.0.5.9', {locale:'de-DE'});
+  await de.click('#menubtn'); await de.click('#tourbtn');
+  for (let i=0;i<12 && await de.isVisible('#tourskip');i++){ await de.click('#tourskip'); await de.waitForTimeout(100); }
+  await de.click('#tourend'); await de.click('#motifwrap'); await de.click('#motifwrap'); await de.click('#solvebtn'); await de.waitForTimeout(1500);
+  const words = await de.evaluate(() => [...__game.missing]);
+  check('German is complete', !words.length, JSON.stringify(words));
+  check('German is shown', /Gelöst/i.test(await de.evaluate(() => document.getElementById('msg').textContent)));
+  await de.screenshot({path:process.env.SHOT || require('os').tmpdir() + '/cube-swap-de.png'});
   check('no errors on the page', !errors.length, errors.join(' | '));
   await browser.close(); server.close(); process.exit(failed ? 1 : 0);
 })();
